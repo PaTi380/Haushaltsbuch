@@ -214,8 +214,10 @@ textarea.io{width:100%;min-height:160px;font-family:ui-monospace,Menlo,Consolas,
 .doc .bs-title{font-size:19pt;font-weight:700;color:#1E3B2F;letter-spacing:.01em;line-height:1.1}
 .doc .bs-sub{font-size:9.5pt;color:#5b6b60;margin-top:2pt}
 .doc .bs-hello{margin:4pt 0 12pt;font-size:11pt;line-height:1.45}
-.doc table.bs-tiles{border-collapse:separate;border-spacing:5pt 0;margin:0 -5pt 12pt;width:calc(100% + 10pt)}
-.doc table.bs-tiles td{width:33.3%;border:0.8pt solid #9DB38A;background:#EDF2E9;border-radius:5pt;padding:7pt 9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc table.bs-tiles{border-collapse:separate;border-spacing:0;margin:0 0 12pt;width:100%}
+.doc table.bs-tiles td{width:33.3%;height:1px;border:0;padding:0 0 0 6pt}
+.doc table.bs-tiles td:first-child{padding-left:0}
+.doc .bs-tile{box-sizing:border-box;height:100%;border:0.8pt solid #9DB38A;background:#EDF2E9;border-radius:5pt;padding:7pt 9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .doc .bs-tiles .l{display:block;font-size:8.5pt;font-weight:700;color:#557048}
 .doc .bs-tiles .v{display:block;font-size:12pt;font-weight:700;color:#1E3B2F;margin:1pt 0}
 .doc .bs-tiles .s{display:block;font-size:9pt;color:#3d4a42}
@@ -986,9 +988,9 @@ function docBestaetigung(b){
    <div class="bs-sub">${T("Bestätigt am","Confirmed on","Bevestigd op")} ${D(todayISO())}</div></td></tr></table>
   <p class="bs-hello">${anr}<br>${T("vielen Dank für Ihre Buchung! Hiermit bestätigen wir Ihren Aufenthalt verbindlich. Wir freuen uns auf Ihren Besuch in der Vulkaneifel.","thank you for your booking! We hereby confirm your stay. We look forward to welcoming you to the Volcanic Eifel.","hartelijk dank voor uw boeking! Hierbij bevestigen wij uw verblijf definitief. Wij verheugen ons op uw bezoek aan de Vulkaaneifel.")}</p>
   <table class="bs-tiles"><tr>
-   <td><span class="l">${T("Anreise","Arrival","Aankomst")}</span><span class="v">${D(b.anreise)}</span><span class="s">${esc(wd(b.anreise))}${st.checkinAb?` · ${T("ab","from","vanaf")} ${esc(uhr(st.checkinAb))}`:""}</span></td>
-   <td><span class="l">${T("Abreise","Departure","Vertrek")}</span><span class="v">${D(b.abreise)}</span><span class="s">${esc(wd(b.abreise))}${st.checkoutBis?` · ${T("bis","by","uiterlijk")} ${esc(uhr(st.checkoutBis))}`:""}</span></td>
-   <td><span class="l">${T("Gäste","Guests","Gasten")}</span><span class="v">${gTxt}</span><span class="s">${nN}${b.hund?` · ${T("mit Hund","with dog","met hond")}`:""}</span></td>
+   <td><div class="bs-tile"><span class="l">${T("Anreise","Arrival","Aankomst")}</span><span class="v">${D(b.anreise)}</span><span class="s">${esc(wd(b.anreise))}${st.checkinAb?` · ${T("ab","from","vanaf")} ${esc(uhr(st.checkinAb))}`:""}</span></div></td>
+   <td><div class="bs-tile"><span class="l">${T("Abreise","Departure","Vertrek")}</span><span class="v">${D(b.abreise)}</span><span class="s">${esc(wd(b.abreise))}${st.checkoutBis?` · ${T("bis","by","uiterlijk")} ${esc(uhr(st.checkoutBis))}`:""}</span></div></td>
+   <td><div class="bs-tile"><span class="l">${T("Gäste","Guests","Gasten")}</span><span class="v">${gTxt}</span><span class="s">${nN}${b.hund?` · ${T("mit Hund","with dog","met hond")}`:""}</span></div></td>
   </tr></table>
   <table class="bs-kv">
    <tr><td class="k">${T("Unterkunft","Property","Accommodatie")}</td><td>${esc(st.objName)}</td></tr>
@@ -1282,6 +1284,7 @@ function docCss(){ const out=[]; [...document.styleSheets].forEach(s=>{ let rule
     rules.forEach(r=>{ if(r.selectorText && r.selectorText.includes(".doc")) out.push(r.cssText.replace(/\.doc\s+/g,"").replace(/\.doc(?![\w-])/g,"body")); }); });
   return out.join("\n"); }
 function printDoc(html, name){
+  html = html.replace(/(id="|url\(#|href="#)(v[qk][a-z]+)/g, "$1$2p"); /* eigene IDs im Druckbereich, sonst greift der Zuschnitt im Logo nicht (Vorschau ist beim Drucken ausgeblendet) */
   const pr = $("#print-root"); pr.innerHTML = `<div class="doc">${html}</div>`;
   const old = document.title; document.title = name;
   setTimeout(()=>{ window.print(); document.title = old; }, 50);
