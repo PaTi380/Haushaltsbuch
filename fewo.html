@@ -170,6 +170,9 @@ table.yr tr.sumrow td{font-weight:700;border-top:2px solid var(--line)}
 @media (max-width:560px){.cd .hol-t{display:none}}
 .cd .bk{display:block;color:#fff;font-size:11px;line-height:1.5;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 -5px}
 .cd .bk.start{margin-left:0;border-top-left-radius:8px;border-bottom-left-radius:8px}
+.ch-zu,.cd .bk.ch-zu{background:repeating-linear-gradient(45deg,#5f6b66,#5f6b66 4px,#8a958f 4px,#8a958f 8px)!important}
+.cd .bk.end{margin-right:0;border-top-right-radius:8px;border-bottom-right-radius:8px}
+.noteitem .nsp{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:6px}
 .cd .bk.tent{background:repeating-linear-gradient(45deg,#2f8a5a,#2f8a5a 4px,#6fb58d 4px,#6fb58d 8px)!important}
 .cd .dep{font-size:11px;color:var(--muted)}
 .nt{display:block;font-size:11px;line-height:1.45;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface-2);color:var(--fg);border-left:3px solid var(--muted)}
@@ -1289,6 +1292,7 @@ function viewUebersicht(v){
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
   const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b> Anfrage: prüfen, Status auf „Bestätigt“ setzen und Bestätigung senden · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
+  S.notes.forEach(n=>{ const z=zuSperre(n); if(z && z.offen.length) todo.push(`<button class="todo" data-act="goN" data-d="${n.d}"><b>Kalender sperren</b> ${esc(zuLabel(n))} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""} bei ${z.offen.map(k=>PLAT_NAME[k]).join(" und ")} (Anreise wieder ab ${fD(addDays(zuEnde(n),1))})</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
   S.bookings.filter(b=>!b._draft && b.status!=="storniert").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
   S.bookings.filter(b=>!b._draft && !isPlat(b)).forEach(b=>{ const c=calc(b); if(!b.anreise||c.n<=0) return;
@@ -1342,7 +1346,11 @@ function steuerTable(y, L){
 /* ---------- Kalender ---------- */
 function easter(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return `${y}-${String(mo).padStart(2,"0")}-${String(da).padStart(2,"0")}`; }
 const holCache={}; function holidays(y){ if(holCache[y]) return holCache[y]; const e=easter(y), H={}; H[`${y}-01-01`]="Neujahr"; H[addDays(e,-2)]="Karfreitag"; H[addDays(e,1)]="Ostermontag"; H[`${y}-05-01`]="Tag der Arbeit"; H[addDays(e,39)]="Christi Himmelfahrt"; H[addDays(e,50)]="Pfingstmontag"; H[addDays(e,60)]="Fronleichnam"; H[`${y}-10-03`]="Tag der Dt. Einheit"; H[`${y}-11-01`]="Allerheiligen"; H[`${y}-12-25`]="1. Weihnachtstag"; H[`${y}-12-26`]="2. Weihnachtstag"; H[`${y}-04-27`]=(H[`${y}-04-27`]?H[`${y}-04-27`]+" · ":"")+"Koningsdag (NL)"; return holCache[y]=H; }
-const NOTE_ART = {notiz:["Notiz","n"], erinnerung:["Erinnerung","r"], eigennutzung:["Eigennutzung","e"], wartung:["Wartung/Reinigung","w"], blockiert:["Blockiert","b"]};
+const NOTE_ART = {notiz:["Notiz","n"], blockiert:["Geschlossen (z. B. Urlaub)","b"], eigennutzung:["Eigennutzung","e"], erinnerung:["Erinnerung","r"], wartung:["Wartung/Reinigung","w"]};
+const ZU_ART = ["blockiert","eigennutzung"]; const isZu = n => ZU_ART.includes(n.art);
+const zuLabel = n => n.t || (n.art==="eigennutzung"?"Eigennutzung":"Geschlossen");
+const zuEnde = n => n.bis || n.d; /* letzte geschlossene Nacht */
+function zuSperre(n){ if(!isZu(n) || zuEnde(n) < todayISO()) return null; const sp=n.sperre||{}; const plats=["booking","airbnb"]; return {plats, offen:plats.filter(k=>!sp[k])}; }
 function notesOn(d){ return S.notes.filter(n=>n.d<=d && (n.bis||n.d)>=d); }
 function viewKalender(v){
   const T=todayISO(); const ym=S.ui.calYm||T.slice(0,7); const sel=S.ui.calDay||T;
@@ -1353,23 +1361,24 @@ function viewKalender(v){
     const occ=B.filter(b=>b.anreise<=d && b.abreise>d), dep=B.filter(b=>b.abreise===d), ns=notesOn(d); const hol=holidays(+d.slice(0,4))[d];
     return `<button class="cd${d===T?" today":""}${d===sel?" sel":""}${occ.length?" occ":""}${hol?" hol":""}" data-act="calDay" data-d="${d}" title="${esc(hol||"")}"><span class="dn">${+d.slice(8)}${hol?` <span class="hol-t">${esc(hol)}</span>`:""}</span>
       ${occ.map(b=>`<span class="bk ch-${b.channel}${b.anreise===d?" start":""}${!isPlat(b)&&OFFEN.includes(b.status)?" tent":""}">${b.anreise===d?esc(bookingLabel(b)).slice(0,18):"&nbsp;"}</span>`).join("")}
+      ${ns.filter(isZu).map(n=>`<span class="bk ch-zu${n.d===d?" start":""}${zuEnde(n)===d?" end":""}">${n.d===d||d.endsWith("-01")?esc(zuLabel(n)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${dep.length&&!occ.length?`<span class="dep">Abreise</span>`:""}
-      ${ns.map(n=>`<span class="nt nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}">${esc(n.t||"").slice(0,16)}</span>`).join("")}</button>`; };
+      ${ns.filter(n=>!isZu(n)).map(n=>`<span class="nt nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}">${esc(n.t||"").slice(0,16)}</span>`).join("")}</button>`; };
   const selB = B.filter(b=>b.anreise<=sel && b.abreise>=sel), selN = notesOn(sel);
   const edit = S.notes.find(n=>n.id===S.ui.noteEdit) || null; const nf = edit || {d:sel, bis:"", art:"notiz", t:""};
   v.innerHTML = `<div class="calwrap"><div class="panel">
     <div class="toolbar"><button class="btn" data-act="calNav" data-v="-1" aria-label="Vormonat">←</button><h2 style="min-width:150px;text-align:center">${MON_DE[m-1]} ${y}</h2><button class="btn" data-act="calNav" data-v="1" aria-label="Nächster Monat">→</button><button class="btn" data-act="calNav" data-v="0">Heute</button><span class="sp"></span>
-      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Direkt</span><span><i class="ch-tent"></i>Anfrage</span></span></div>
+      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Direkt</span><span><i class="ch-tent"></i>Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span></span></div>
     <div class="cal"><div class="wd">Mo</div><div class="wd">Di</div><div class="wd">Mi</div><div class="wd">Do</div><div class="wd">Fr</div><div class="wd">Sa</div><div class="wd">So</div>${cells.map(cell).join("")}</div>
-    <p class="hint">Gelb hinterlegt: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. Eigennutzung und Blockiert werden bei neuen Buchungen als Überschneidung gemeldet.</p></div>
+    <p class="hint">Gelb hinterlegt: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. „Geschlossen“ und „Eigennutzung“ gelten für die Nächte vom ersten bis zum letzten Tag (Anreise ab dem Tag danach möglich); sie werden bei Buchungen als Überschneidung gemeldet und erinnern ans Sperren bei Booking.com und Airbnb.</p></div>
    <div class="panel"><h3>${fD(sel,"de",true)}${sel===T?' <span class="pill acc">Heute</span>':''}${holidays(+sel.slice(0,4))[sel]?` <span class="pill warn">${esc(holidays(+sel.slice(0,4))[sel])}</span>`:""}</h3>
     ${selB.length?`<div class="list" style="margin-bottom:12px">${selB.map(b=>`<button class="item" data-act="goB" data-id="${b.id}"><span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}</span>${stPill(b)}<span class="s">${b.anreise===sel?(sel===T?"Anreise heute":"Anreise an diesem Tag"):b.abreise===sel?(sel===T?"Abreise heute":"Abreise an diesem Tag"):"Gäste im Haus"} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}</span></button>`).join("")}</div>`:`<p class="hint">Keine Gäste.</p>`}
-    ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div></div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
+    ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div>${(()=>{ const z=zuSperre(n); return z?`<div class="nsp">${z.plats.map(k=>`<label class="chk"><input type="checkbox" data-nsp="${k}" data-id="${n.id}" ${(n.sperre||{})[k]?"checked":""}> bei ${PLAT_NAME[k]} gesperrt</label>`).join("")}</div>`:""; })()}</div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
     <form id="noteForm" onsubmit="return false" class="noteform"><h3>${edit?"Eintrag bearbeiten":"Neuer Eintrag"}</h3><div class="grid">
       <label class="f" for="n_d">Von<input id="n_d" type="date" value="${esc(nf.d)}"></label>
       <label class="f" for="n_bis">Bis (optional)<input id="n_bis" type="date" value="${esc(nf.bis||"")}"></label>
       <label class="f" for="n_art">Art<select id="n_art">${Object.entries(NOTE_ART).map(([k,[l]])=>`<option value="${k}"${nf.art===k?" selected":""}>${l}</option>`).join("")}</select></label>
-      <label class="f wide" for="n_t">Text<textarea id="n_t" placeholder="z. B. Handwerker Sauna 9 Uhr, Brennholz nachfüllen, eigener Besuch">${esc(nf.t)}</textarea></label></div>
+      <label class="f wide" for="n_t">Text<textarea id="n_t" placeholder="z. B. Urlaub, Handwerker Sauna 9 Uhr, Brennholz nachfüllen (bei „Geschlossen“ optional)">${esc(nf.t)}</textarea></label></div>
       <div class="toolbar" style="margin:8px 0 0"><button class="btn primary" data-act="noteSave">${edit?"Änderung speichern":"Eintragen"}</button>${edit?`<button class="btn" data-act="noteCancel">Abbrechen</button>`:""}</div></form>
    </div></div>`;
 }
@@ -1577,6 +1586,7 @@ function onField(ev){
   const el = ev.target;
   if(el.dataset.mo && ev.type==="change"){ const b=curB(); if(!b) return; b.meldeOk=el.checked; b.meldeOkAm=el.checked?todayISO():""; b._touched=true; save(); deferRender(); toast(el.checked?"Meldeschein abgehakt":"Haken entfernt"); return; }
   if(el.dataset.kz && ev.type==="change"){ const b=curB(); if(!b) return; b.kautionZurueck=el.checked; b._touched=true; save(); deferRender(); return; }
+  if(el.dataset.nsp && ev.type==="change"){ const n=S.notes.find(x=>x.id===el.dataset.id); if(!n) return; n.sperre=Object.assign({}, n.sperre||{}, {[el.dataset.nsp]:el.checked}); save(); deferRender(); return; }
   if(el.dataset.sp && ev.type==="change"){ const b=curB(); if(!b) return; b.sperre=Object.assign({}, b.sperre||{}, {[el.dataset.sp]:el.checked}); b._touched=true; save(); deferRender(); return; }
   if(el.id==="bFilter" && ev.type==="change"){ S.ui.bFilter=el.value; saveUi(); deferRender(); return; }
   if(el.id==="stYear" && ev.type==="change"){ S.ui.stYear=el.value; saveUi(); deferRender(); return; }
@@ -1670,10 +1680,16 @@ document.addEventListener("click", async ev=>{
     case "calNav": { const v=+t.dataset.v; if(!v){ S.ui.calYm=todayISO().slice(0,7); S.ui.calDay=todayISO(); } else { const cur=S.ui.calYm||todayISO().slice(0,7); const d=new Date(+cur.slice(0,4), +cur.slice(5,7)-1+v, 1); S.ui.calYm=iso(d).slice(0,7); } ru(); break; }
     case "noteEdit": S.ui.noteEdit=t.dataset.id; ru(); break;
     case "noteCancel": S.ui.noteEdit=null; ru(); break;
-    case "noteDel": if(arm(t,"Wirklich?")){ S.notes=S.notes.filter(n=>n.id!==t.dataset.id); rr(); } break;
-    case "noteSave": { const d=$("#n_d").value, bis=$("#n_bis").value, art=$("#n_art").value, tx=$("#n_t").value.trim(); if(!d||!tx){ toast("Bitte Datum und Text eintragen"); break; }
+    case "noteDel": if(arm(t,"Wirklich?")){ const n0=S.notes.find(n=>n.id===t.dataset.id); S.notes=S.notes.filter(n=>n.id!==t.dataset.id); rr();
+      const fr=n0&&isZu(n0)&&zuEnde(n0)>=todayISO() ? Object.keys(n0.sperre||{}).filter(k=>n0.sperre[k]) : []; if(fr.length) toast(`Gelöscht – bei ${fr.map(k=>PLAT_NAME[k]).join(" und ")} wieder freigeben`); } break;
+    case "goN": S.ui.tab="kalender"; S.ui.calYm=t.dataset.d.slice(0,7); S.ui.calDay=t.dataset.d; S.ui.noteEdit=null; ru(); window.scrollTo(0,0); break;
+    case "noteSave": { const d=$("#n_d").value, bis=$("#n_bis").value, art=$("#n_art").value, tx=$("#n_t").value.trim(); const zu=ZU_ART.includes(art);
+      if(!d||(!tx&&!zu)){ toast(d?"Bitte einen Text eintragen":"Bitte ein Datum eintragen"); break; }
+      if(bis && bis<d){ toast("„Bis“ liegt vor „Von“"); break; }
       const rec={ d, bis: bis && bis>d ? bis : "", art, t:tx }; const ex=S.notes.find(n=>n.id===S.ui.noteEdit);
-      if(ex) Object.assign(ex, rec); else S.notes.push({id:uid(), ...rec}); S.notes.sort((x,y)=>x.d.localeCompare(y.d)); S.ui.noteEdit=null; S.ui.calDay=d; rr(); toast("Eingetragen"); break; }
+      if(ex) Object.assign(ex, rec); else S.notes.push({id:uid(), ...rec}); S.notes.sort((x,y)=>x.d.localeCompare(y.d)); S.ui.noteEdit=null; S.ui.calDay=d; rr();
+      const last=rec.bis||d, hit=zu ? S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.anreise && b.abreise && b.anreise<=last && b.abreise>d) : [];
+      toast(hit.length ? `Eingetragen – Achtung, Überschneidung mit ${hit.map(b=>bookingLabel(b)).join(", ")}` : zu ? "Eingetragen – jetzt bei Booking.com und Airbnb sperren" : "Eingetragen"); break; }
     case "newI": { const ni=newInvoice(); S.invoices.push(ni); S.ui.selI=ni.id; S.ui.subI="daten"; rr(); break; }
     case "selI": S.ui.selI=t.dataset.id; ru(); break;
     case "subI": S.ui.subI=t.dataset.v; ru(); break;
