@@ -320,7 +320,7 @@ function newBooking(st){ st = st || S.settings; return { id:uid(), created:today
   gTyp:"privat", gFirma:"", gFirmaAdr:"", gName:"", gStrasse:"", gPlz:"", gOrt:"", gLand:"", gEmail:"", gTel:"", gGeb:"", begleit:"",
   anreise:"", abreise:"", erw:2, kinder:0, preisModus:"gesamt", preis:"", hund:false, hundAnz:1, hundGeb:st.hundGebuehr,
   extras:[], saunaOpt:true, saunaTage:0, dusche:false, kautionArt:"keine", kautionBetrag:"", kautionZahlung:"ueberweisung",
-  zahlFrist:"", vertragDatum:todayISO(), notizen:"", sonder:"" }; }
+  zahlFrist:"", vertragDatum:todayISO(), notizen:"", sonder:"", meldeOk:false, meldeOkAm:"" }; }
 function newGarage(st){ st = st || S.settings; return { id:uid(), lang:"de", mName:"", mAdr:"", kennz:"", fahrzeug:"", beginn:"", ende:"", entgelt:"0", oeffner:1, datum:todayISO(), zusatz:"" }; }
 /* ================= Speicher: Firebase (Haushaltsbuch-Projekt) oder lokaler Testmodus ================= */
 const CFG = window.FB_CONFIG || {};
@@ -637,6 +637,9 @@ function calc(b){
 }
 function gbFreiAnz(b){ return Math.min(num(b.erw), b.gbFrei===undefined||b.gbFrei==="" ? (b.gTyp==="firma"?num(b.erw):0) : num(b.gbFrei)); }
 function staffelOk(){ const st=S.settings; return !!st.stornoStaffel && num(st.stornoStaffelTage) > 0 && num(st.stornoStaffelTage) < num(st.stornoTage); }
+function meldeBox(b){ if(b._draft || b.status==="storniert" || b.status==="storniert_bezahlt" || !b.anreise) return "";
+  const T=todayISO(), frist=addDays(b.anreise,-1), spaet=!b.meldeOk && frist<T && b.anreise>=T;
+  return `<div class="check ${b.meldeOk?"ok":spaet?"warn":"info"}" style="margin:0 0 14px"><b>Meldeschein</b><span>${b.meldeOk?`Online-Check-in erledigt${b.meldeOkAm?` (abgehakt am ${fD(b.meldeOkAm)})`:""}.`:`Online-Check-in (AVS) bis ${fD(frist)}${spaet?" – Frist ist vorbei, bitte beim Gast nachhaken":""}. Im AVS-Portal prüfen und abhaken.`} <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-mo="1" ${b.meldeOk?"checked":""}> erledigt</label></span></div>`; }
 function overlaps(b){ if(!b.anreise||!b.abreise) return []; return S.bookings.filter(o=>o.id!==b.id && !o._draft && o.status!=="storniert" && o.status!=="storniert_bezahlt" && o.anreise && o.abreise && o.anreise < b.abreise && b.anreise < o.abreise); }
 function noteClash(b){ if(!b.anreise||!b.abreise) return []; const last=addDays(b.abreise,-1); return (S.notes||[]).filter(n=>(n.art==="eigennutzung"||n.art==="blockiert") && n.d<=last && (n.bis||n.d)>=b.anreise); }
 function guestLabel(b){ return bookingLabel(b); }
@@ -1374,8 +1377,10 @@ function editorBooking(b){
   const warnOv = (()=>{ if(b.status==="storniert") return ""; const c0=calc(b); if(b.anreise && b.abreise && c0.n<=0) return `<div class="check err" style="margin-bottom:12px"><b>Fehler</b><span>Die Abreise liegt nicht nach der Anreise. Diese Buchung wird so nicht ins Haushaltsbuch übernommen.</span></div>`;
     const ov=overlaps(b), nc=noteClash(b); if(!ov.length && !nc.length) return "";
     return `<div class="check err" style="margin-bottom:12px"><b>Achtung</b><span>${ov.length?`Überschneidung mit ${ov.map(o=>`${esc(bookingLabel(o))} (${fD(o.anreise)}–${fD(o.abreise)}, ${esc(CH_LABEL(o))})`).join(", ")}. Bitte sofort klären, sonst droht eine Doppelbelegung.`:""}${nc.length?` Im Kalender eingetragen: ${nc.map(n=>`${(NOTE_ART[n.art]||[""])[0]} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""}`).join(", ")}.`:""}</span></div>`; })();
-  if(sub==="uebersicht") body = warnOv + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
+  const mbTop = !b.meldeOk && b.anreise && b.anreise>=todayISO() && b.anreise<=addDays(todayISO(),3);
+  if(sub==="uebersicht") body = warnOv + (mbTop?meldeBox(b):"") + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
+     ${mbTop?"":`<div style="margin-top:14px">${meldeBox(b)}</div>`}
      ${!b._draft&&!isPlat(b)&&b.kautionArt==="kaution"&&num(b.kautionBetrag)>0?`<div class="check ${b.kautionZurueck?"ok":"info"}" style="margin-top:14px"><b>Kaution</b><span>${money(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"bar bei Anreise":"per Überweisung"}. <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-kz="1" ${b.kautionZurueck?"checked":""}> zurückgezahlt</label></span></div>`:""}
      ${b._draft?"":`<div class="toolbar" style="margin-top:16px">${b.status==="storniert"||b.status==="storniert_bezahlt"?`<button class="btn" data-act="reakt">Wieder aktivieren</button>`:`<button class="btn" data-act="stornoFrei">Storniert (kostenlos)</button><button class="btn" data-act="stornoBez">Storniert, Gast zahlt trotzdem</button>`}</div>`}`;
   else if(sub==="daten") body = formBooking(b);
@@ -1487,7 +1492,7 @@ function viewUebersicht(v){
   const cy=by[y]||{n:0,b:0,c:0}; const offen=L.filter(x=>x.b.anreise>=T && !x.d.sicher);
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
   const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b> ${b.status==="anfrage"?"Anfrage: Vertrag senden":"Vertrag versendet: auf Unterschrift warten, dann bestätigen"} · ${fD(b.anreise)}</button>`));
-  S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.anreise>=T && b.anreise<=addDays(T,2)).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Anreise ${fD(b.anreise)}</b> ${esc(bookingLabel(b))}: Online-Check-in und Gästemeldung prüfen</button>`));
+  S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
   S.bookings.filter(b=>!b._draft && b.status!=="storniert").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
   S.bookings.filter(b=>!b._draft && !isPlat(b)).forEach(b=>{ const c=calc(b); if(!b.anreise||c.n<=0) return;
@@ -1782,6 +1787,7 @@ const STRUCT = new Set(["gTyp","preisModus","hund","kautionArt","steuerModus","s
 document.addEventListener("input", onField); document.addEventListener("change", onField);
 function onField(ev){
   const el = ev.target;
+  if(el.dataset.mo && ev.type==="change"){ const b=curB(); if(!b) return; b.meldeOk=el.checked; b.meldeOkAm=el.checked?todayISO():""; b._touched=true; save(); deferRender(); toast(el.checked?"Meldeschein abgehakt":"Haken entfernt"); return; }
   if(el.dataset.kz && ev.type==="change"){ const b=curB(); if(!b) return; b.kautionZurueck=el.checked; b._touched=true; save(); deferRender(); return; }
   if(el.dataset.sp && ev.type==="change"){ const b=curB(); if(!b) return; b.sperre=Object.assign({}, b.sperre||{}, {[el.dataset.sp]:el.checked}); b._touched=true; save(); deferRender(); return; }
   if(el.id==="bFilter" && ev.type==="change"){ S.ui.bFilter=el.value; saveUi(); deferRender(); return; }
