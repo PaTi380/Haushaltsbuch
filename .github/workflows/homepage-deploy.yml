@@ -38,6 +38,12 @@ jobs:
       - name: Anmeldung prüfen
         run: gcloud auth print-access-token > /dev/null && echo "Anmeldung bei Google ok"
 
-      - name: Firebase Hosting
+      - name: Test-Website anlegen (falls noch nicht vorhanden)
         working-directory: _homepage
-        run: npx --yes firebase-tools@latest deploy --only hosting --project haushaltsbuch-b4f70 --non-interactive
+        run: npx --yes firebase-tools@latest hosting:sites:create fewo-vulkaneifeloase-test --project haushaltsbuch-b4f70 --non-interactive || echo "Test-Website existiert bereits"
+
+      - name: Firebase Hosting (live = Platzhalter, test = komplette Homepage)
+        working-directory: _homepage
+        run: |
+          test ! -e site/mappe.js || { echo "mappe.js darf nicht veröffentlicht werden"; exit 1; }
+          npx --yes firebase-tools@latest deploy --only hosting --project haushaltsbuch-b4f70 --non-interactive

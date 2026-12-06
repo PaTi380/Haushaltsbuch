@@ -1,0 +1,334 @@
+{
+/* ---------- Sprache ---------- */
+const LANGS=["de","en","fr","nl"], LOC=["de-DE","en-GB","fr-FR","nl-NL"];
+let L=0;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DE={}; $$("[data-t]").forEach(el=>{DE[el.dataset.t]=el.innerHTML});
+const t=(k,v)=>{let s=(window.T_DYN[k]||[])[L]??(window.T_DYN[k]||[])[0]??k; if(v)for(const x in v)s=s.split("{"+x+"}").join(v[x]); return s};
+const pick=a=>a[L]??a[0];
+function applyLang(){
+  document.documentElement.lang=LANGS[L];
+  $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
+  $("#lang").value=LANGS[L]; renderStatic(); renderCal(); renderSum();
+}
+try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
+$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang();});
+
+/* ---------- Ansichten: jede Seite zeigt nur ihren Bereich, damit nichts vom Scrollen abhängt ---------- */
+const VIEWS={wohnung:["wohnung","grundriss"],sauna:["sauna"],buchen:["buchen"],umgebung:["umgebung"],hausregeln:["hausregeln"],anreise:["anreise"],gaestebuch:["gaestebuch","gaestemappe"],gaestemappe:["gaestemappe"],faq:["faq"],kontakt:["kontakt"]};
+const SECTIONS=()=>$$("body > section");
+let view="", saved={view:"",y:0};
+function top0(){try{window.scrollTo(0,0)}catch(x){} try{document.querySelector(".nav").scrollIntoView({block:"start"})}catch(x){}}
+function show(v,keep){ v=VIEWS[v]?v:""; view=v; $("#modal").hidden=true;
+  SECTIONS().forEach(s=>s.classList.toggle("off", !!v && !VIEWS[v].includes(s.id)));
+  $("#backbar").hidden=!v; $("footer").classList.remove("off");
+  try{ if(location.hash.slice(1)!==(v||"")) history.replaceState(null,"",v?"#"+v:location.pathname+location.search); }catch(x){}
+  if(!keep) top0(); if(v==="wohnung") setTimeout(draw,30); }
+document.addEventListener("click",e=>{const a=e.target.closest('a[href^="#"]'); if(!a||a.dataset.open!==undefined) return; const id=a.getAttribute("href").slice(1); if(!id) return;
+  e.preventDefault(); links.classList.remove("open"); show(id==="start"?"":id);});
+window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+$("#back").addEventListener("click",()=>show(""));
+
+/* ---------- Menü ---------- */
+const links=$("#links"), burger=$("#burger");
+burger.addEventListener("click",()=>{const o=links.classList.toggle("open"); burger.setAttribute("aria-expanded",o)});
+links.addEventListener("click",e=>{if(e.target.closest("a")){links.classList.remove("open");burger.setAttribute("aria-expanded","false")}});
+function go(el){ const s=el.closest("body > section"); if(s&&s.id&&VIEWS[s.id]) show(s.id); else top0(); }
+
+/* Formulare: im Artefakt-Rahmen feuert "submit" nicht – daher Klick und Enter selbst abfangen */
+function onSend(sel,fn){const f=$(sel), b=f.querySelector('button[type=submit]'); b.type="button";
+  b.addEventListener("click",e=>{e.preventDefault(); fn(f);});
+  f.addEventListener("submit",e=>{e.preventDefault(); fn(f);});
+  f.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"&&!/checkbox|radio/.test(e.target.type)){e.preventDefault(); fn(f);}});}
+
+/* ---------- Datum und Geld ---------- */
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const pd=s=>{const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=pd(s); d.setDate(d.getDate()+n); return ymd(d)};
+const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const today=ymd(new Date());
+const fmtD=s=>pd(s).toLocaleDateString(LOC[L],{day:"numeric",month:"long",year:"numeric"});
+const fmtDs=s=>pd(s).toLocaleDateString(LOC[L],{weekday:"short",day:"numeric",month:"short"});
+const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).format(x);
+const r2=x=>Math.round(x*100)/100;
+
+/* ---------- Preislogik (wie Privatpreis im Verwaltungsprogramm) ---------- */
+const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:5,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15};
+function bkRate(p,n,nr){p=Math.max(1,p); const red=p<=3?P.bel[p-1]:0; const std=P.std*(1-red/100)+(p>3?(p-3)*P.extra:0);
+  const wk=n>=P.weeklyAb; const rab=wk?(nr?P.weeklyOhne:P.weekly):(nr?P.nonref:0); return r2(std*(1-rab/100));}
+function privat(A,Pp,n,nr){const B=r2(bkRate(Pp,n,nr)*n*(1-P.genius/100)), gb=r2(P.gb*A*n), max=r2(B-gb);
+  const base=r2(B-P.bkSteuer*Pp*n), konto=r2(B-r2(base*P.prov/100)-r2(B*P.zahl/100)), min=r2(konto-gb);
+  return Math.ceil(max-(max-min)*P.share/100);}
+const saunaPrice=d=>d<=0?0:d<=7?P.sauna[d]:P.sauna[7]+(d-7)*P.saunaFolgetag; /* wie Verwaltungsprogramm: ab Tag 8 je 15 € */
+
+/* ---------- Beispielbelegung ---------- */
+const busy=new Set();
+[[9,4],[22,3],[37,7],[58,4],[76,6],[95,5],[118,8]].forEach(([o,l])=>{for(let i=0;i<l;i++)busy.add(add(today,o+i))});
+const nightsFree=(a,b)=>{for(let d=a;d<b;d=add(d,1)) if(busy.has(d)) return false; return true};
+
+/* ---------- Zustand ---------- */
+const S={a:null,b:null,view:today.slice(0,8)+"01",qview:today.slice(0,8)+"01",erw:2,kind:0,sauna:0};
+const nights=()=>S.a&&S.b?diff(S.a,S.b):0;
+
+/* ---------- Kalender ---------- */
+const cal=$("#cal");
+function month(first){
+  const d0=pd(first), y=d0.getFullYear(), m=d0.getMonth(), days=new Date(y,m+1,0).getDate(), lead=(d0.getDay()+6)%7;
+  const wd=[...Array(7)].map((_,i)=>new Date(2024,0,1+i).toLocaleDateString(LOC[L],{weekday:"narrow"}));
+  let h=`<div class="mon"><h4>${d0.toLocaleDateString(LOC[L],{month:"long",year:"numeric"})}</h4><div class="days">${wd.map(w=>`<span class="wd">${w}</span>`).join("")}`;
+  for(let i=0;i<lead;i++) h+=`<span class="d d0"></span>`;
+  const out=S.a&&!S.b;
+  for(let i=1;i<=days;i++){const s=`${y}-${pad(m+1)}-${pad(i)}`; let cls="d", dis=false;
+    if(s<today) dis=true;
+    else if(out&&s>S.a){ if(!nightsFree(S.a,s)){dis=true; if(busy.has(s)) cls+=" busy";} }
+    else if(busy.has(s)){cls+=" busy"; dis=true;}
+    if(s===S.a||s===S.b) cls+=" sel"; else if(S.a&&S.b&&s>S.a&&s<S.b) cls+=" mid";
+    h+=`<button type="button" class="${cls}" data-d="${s}" ${dis?"disabled":""} aria-label="${fmtD(s)}">${i}</button>`;}
+  return h+"</div></div>";
+}
+const nextM=f=>ymd(new Date(pd(f).getFullYear(),pd(f).getMonth()+1,1));
+function renderCal(){
+  const f=S.view; cal.innerHTML=month(f)+month(nextM(f));
+  const hint = S.a&&!S.b ? t("pick_out") : t("pick_in");
+  $("#calhint").textContent=hint; $("#qhint").textContent=hint;
+  $("#prev").disabled = f<=today.slice(0,8)+"01";
+  const q=S.qview; $("#qcal").innerHTML=month(q)+month(nextM(q)); $("#qprev").disabled = q<=today.slice(0,8)+"01";
+  $("#qa").textContent = S.a ? fmtDs(S.a) : t("q_pick"); $("#qb").textContent = S.b ? fmtDs(S.b) : t("q_pick");
+  $("#qa").classList.toggle("set",!!S.a); $("#qb").classList.toggle("set",!!S.b);
+}
+function pickDay(d,src){ const err=src==="q"?$("#qres"):$("#berr"); if(src==="q"){err.hidden=false; err.innerHTML="";} else err.textContent="";
+  const msg=m=>{ if(src==="q") err.innerHTML=`<span style="color:var(--sun)">${m}</span>`; else err.textContent=m; };
+  if(!S.a||S.b||d<=S.a){ if(busy.has(d)) return; S.a=d; S.b=null; S.sauna=0; $("#o_sauna").value=0; }
+  else { if(diff(S.a,d)<P.minN){ msg(t("min2")); return; } if(!nightsFree(S.a,d)){ msg(t("blocked")); return; } S.b=d; }
+  if(src==="q"){ S.view=S.a.slice(0,8)+"01"; if(S.b){ $("#qpanel").hidden=true; quickResult(); } }
+  else S.qview=S.view;
+  renderCal(); renderSum(); }
+cal.addEventListener("click",e=>{const b=e.target.closest("button[data-d]"); if(b&&!b.disabled) pickDay(b.dataset.d,"m");});
+$("#qcal").addEventListener("click",e=>{const b=e.target.closest("button[data-d]"); if(b&&!b.disabled) pickDay(b.dataset.d,"q");});
+const shiftM=(k,n)=>{const d=pd(S[k]); S[k]=ymd(new Date(d.getFullYear(),d.getMonth()+n,1)); renderCal();};
+$("#prev").addEventListener("click",()=>shiftM("view",-1)); $("#next").addEventListener("click",()=>shiftM("view",1));
+$("#qprev").addEventListener("click",()=>shiftM("qview",-1)); $("#qnext").addEventListener("click",()=>shiftM("qview",1));
+
+/* Schnellsuche oben: eigener Kalender mit Belegung */
+function openQ(reset){ if(reset){S.a=null;S.b=null;} S.qview=(S.a||today).slice(0,8)+"01"; $("#qpanel").hidden=false; $("#qres").hidden=true; renderCal(); renderSum(); }
+$("#qa").addEventListener("click",()=>openQ(true));
+$("#qb").addEventListener("click",()=>openQ(false));
+$("#qg").addEventListener("change",()=>{ if(S.a&&S.b) quickResult(); });
+function quickResult(){ S.erw=Math.min(3,+$("#qg").value); S.kind=0; $("#o_erw").value=S.erw; $("#o_kind").value=0; renderSum();
+  const r=$("#qres"), q=quote(); r.hidden=false;
+  r.innerHTML=`<span style="color:var(--ok)">${t("q_free",{n:q.n,p:q.Pp,t:M(q.total)})}</span> <a href="#buchen" class="btn" style="min-height:40px;margin-top:6px">${t("q_go")}</a>`; }
+onSend("#quick",()=>{ if(S.a&&S.b){ $("#qpanel").hidden=true; quickResult(); } else { openQ(false); const r=$("#qres"); r.hidden=false; r.innerHTML=`<span style="color:var(--sun)">${t("q_need")}</span>`; } });
+
+/* ---------- Formular ---------- */
+$$("[data-st]").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.st, d=+b.dataset.d;
+  if(k==="erw") S.erw=Math.max(1,Math.min(4-S.kind,S.erw+d));
+  if(k==="kind") S.kind=Math.max(0,Math.min(4-S.erw,S.kind+d));
+  if(k==="sauna") S.sauna=Math.max(0,Math.min(nights()||0,S.sauna+d));
+  $("#o_"+k).value=S[k]; renderSum();}));
+$("#beruf").addEventListener("change",e=>{$("#firmaw").hidden=!e.target.checked; renderSum()});
+["hund","eauto"].forEach(id=>$("#"+id).addEventListener("change",renderSum));
+$$("input[name=rate]").forEach(r=>r.addEventListener("change",renderSum));
+const rateNR=()=>$("input[name=rate]:checked").value==="nr";
+
+function quote(){
+  const n=nights(); if(!n) return null;
+  const A=S.erw, Pp=S.erw+S.kind, nr=rateNR(), beruf=$("#beruf").checked;
+  const acc=privat(A,Pp,n,nr), gb=beruf?0:r2(P.gb*A*n), sauna=saunaPrice(S.sauna), dog=$("#hund").checked?P.dog:0;
+  const total=r2(acc+gb+sauna+dog), free=add(S.a,-P.storno);
+  const late = free<today;
+  const due = nr || free<=today ? null : free;
+  return {n,A,Pp,nr,beruf,acc,gb,sauna,dog,total,free,due,late,week:n>=P.weeklyAb};
+}
+function renderSum(){
+  const q=quote(), el=$("#sum");
+  $("#r_flex_d").textContent = S.a ? (add(S.a,-P.storno)<today ? t("flex_late") : t("flex_d",{d:fmtD(add(S.a,-P.storno))})) : t("flex_d0");
+  if(!q){ el.innerHTML=`<h3>${t("sum_t")}</h3><p class="small">${t("sum_empty")}</p><div class="pay"><span>Visa</span><span>Mastercard</span><span>Apple Pay</span><span>Google Pay</span><span>iDEAL</span><span>Bancontact</span><span>PayPal</span></div>`; return; }
+  const row=(a,b,c="")=>`<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
+  el.innerHTML=`<h3>${t("sum_t")}</h3>
+  <p style="margin:0 0 10px;font-weight:700">${fmtDs(S.a)} – ${fmtDs(S.b)}<br><span class="small">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></p>
+  <table>
+   ${row(`${t("acc")}${q.week?` <span class="small">(${t("weekly")})</span>`:""}${q.nr?` <span class="small">(${t("nrate")})</span>`:""}`,M(q.acc))}
+   ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:q.A,n:q.n}),M(q.gb),"muted")}
+   ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
+   ${q.dog?row(t("dog"),M(q.dog)):""}
+   ${row(t("total"),M(q.total),"tot")}
+   ${row(`<span class="small">${t("incl")} · ${t("per",{p:M(r2(q.total/q.n))})}</span>`,"","muted")}
+  </table>
+  <p class="small" style="margin:8px 0 0">${t("dep_note")}</p>
+  ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
+  ${$("#eauto").checked?`<p class="small">${t("eauto")}</p>`:""}
+  <p style="margin:12px 0 4px;font-weight:700">${t("due")}: ${q.due?t("due_d",{d:fmtD(q.due)}):t("due_now")}</p>
+  <p class="small" style="margin:0">${q.nr?t("st_nr"):q.late?t("st_late"):t("st_flex",{d:fmtD(q.free)})}</p>
+  <p class="small" style="margin:8px 0 0">${t("paywith")}</p>`;
+  if(S.sauna>q.n){S.sauna=q.n; $("#o_sauna").value=q.n;}
+}
+
+onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
+  if(!q){err.textContent=t("e_dates"); go($("#buchen")); return;}
+  if(!$("#nm").value.trim()){err.textContent=t("e_name"); $("#nm").focus(); return;}
+  if(!/^\S+@\S+\.\S+$/.test($("#em").value.trim())){err.textContent=t("e_mail"); $("#em").focus(); return;}
+  if($("#beruf").checked&&!$("#firma").value.trim()){err.textContent=t("e_firma"); $("#firma").focus(); return;}
+  if(!$("#agb").checked||!$("#wid").checked){err.textContent=t("e_agb"); return;}
+  err.textContent=""; showDone(q);});
+["nm","em","firma","agb","wid"].forEach(id=>$("#"+id).addEventListener("input",()=>$("#berr").textContent=""));
+
+/* ---------- Ablauf nach dem Absenden (simuliert) ---------- */
+const ADR="Dauner Straße 23, 54552 Üdersdorf";
+const AVS="https://selfcheck-in-meldeschein.avs.de/?hash=C7AC0E732829C9B67CD0881E4441A96D955D9B03C5EE96ED9BB5F87CF1216A30";
+let flow=null;
+function showDone(q){ flow={q,stage:1,dep:0}; drawFlow(); openModal(); }
+function drawFlow(){
+  const {q,stage}=flow, due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
+  const li=(i,a,b)=>`<li class="${i<stage?"done":i===stage?"now":""}"><span class="dot">${i<stage?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
+  const mail=[`Neue Anfrage – Vulkaneifeloase`,`${$("#nm").value} · ${$("#em").value}${$("#tel").value?" · "+$("#tel").value:""}`,`${fmtD(S.a)} – ${fmtD(S.b)} (${q.n} Nächte)`,`${q.A} Erwachsene, ${S.kind} Kinder · Rate: ${q.nr?"nicht erstattbar":"flexibel"}`,`Sauna vorab: ${S.sauna} Tage · Hund: ${q.dog?"ja (Freigabe nötig)":"nein"} · E-Auto: ${$("#eauto").checked?"ja":"nein"}`,`${q.beruf?"Beruflich: "+$("#firma").value+"\n":""}Ankunft ca. ${$("#ankunft").value} Uhr · ${$("#stamm").checked?"war schon einmal zu Gast (kontaktlos möglich)":"erster Besuch – persönlich begrüßen"}`,`Gesamt ${M(q.total)} (Kaution legt ihr bei der Bestätigung fest)`,$("#msg").value?`Nachricht: ${$("#msg").value}`:""].filter(Boolean).join("\n");
+  let h=`<h3>${t("ok_t")}</h3><p class="small">${t("ok_note")}</p><ol class="tl">
+   ${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d"))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
+  if(stage===2) h+=`<div class="card" style="background:var(--soft)"><b class="small">${t("dep_choose")}</b><div class="paym">${[0,100,150,200].map(v=>`<button type="button" data-dep="${v}" class="${v===flow.dep?"on":""}">${v?M(v):t("dep_none")}</button>`).join("")}</div><button class="btn" data-act="host">${t("host_ok")}</button></div>`;
+  if(stage===3) h+=`<button class="btn" data-act="pay">${t("paynow")}</button>`;
+  if(stage>=4) h+=`<div class="card" style="background:var(--soft)"><p style="margin:0 0 10px">${t("pay_ok")}</p><p style="margin:0 0 12px"><b>${t("adr_after")}:</b><br>${ADR}</p><a class="btn ghost" href="${AVS}">${t("avs")}</a></div>`;
+  h+=`<details style="margin-top:16px"><summary class="small" style="cursor:pointer;min-height:44px">${t("mail_h")}</summary><div class="mail">${esc(mail)}</div></details>`;
+  $("#mbody").innerHTML=h;
+  if(flow.stage===1) setTimeout(()=>{ if(flow&&flow.stage===1){flow.stage=2; drawFlow();} },900);
+}
+function drawPay(){
+  const q=flow.q, sum=r2(q.total+flow.dep);
+  const methods=[["Karte","Card","Carte","Kaart"][L],"Apple Pay","Google Pay","iDEAL","Bancontact","PayPal",t("pay_ub")];
+  $("#mbody").innerHTML=`<h3>${t("pay_t")}</h3><p class="small">${t("pay_p")}</p>
+   <table style="width:100%;font-size:15px;margin:8px 0"><tr><td>${fmtDs(S.a)} – ${fmtDs(S.b)}</td><td style="text-align:right">${M(q.total)}</td></tr>${flow.dep?`<tr><td>${t("dep")}</td><td style="text-align:right">${M(flow.dep)}</td></tr>`:""}<tr><td><b>${t("total")}</b></td><td style="text-align:right"><b>${M(sum)}</b></td></tr></table>
+   <div class="paym">${methods.map((m,i)=>`<button type="button" data-pm="${i}" class="${i===0?"on":""}">${esc(m)}</button>`).join("")}</div>
+   <button class="btn" style="width:100%" data-act="paid">${t("pay_btn",{p:M(sum)})}</button>`;
+}
+
+/* ---------- Dialoge ---------- */
+const modal=$("#modal");
+function openModal(){ saved={view,y:window.scrollY}; SECTIONS().forEach(s=>s.classList.add("off")); $("#backbar").hidden=true; $("footer").classList.add("off"); modal.hidden=false; top0(); try{$("#mx").focus({preventScroll:true})}catch(x){} }
+let lbI=-1;
+function lbDraw(){ const D=window.T_DYN, n=D.wph.length, c=pick(D.wph[lbI]); $("#mbody").innerHTML=`<figure class="lb"><img src="img/w${String(lbI+1).padStart(2,"0")}.jpg" alt="${esc(c)}"><figcaption><span>${esc(c)} <span class="small">· ${lbI+1} ${pick(D.wph_of)} ${n}</span></span><span class="lbnav"><button type="button" data-lb="-1" aria-label="Zurück">‹</button><button type="button" data-lb="1" aria-label="Weiter">›</button></span></figcaption></figure>`; }
+function openLB(i){ lbI=i; modal.querySelector(".card").classList.add("wide"); lbDraw(); openModal(); }
+function closeModal(){ lbI=-1; modal.querySelector(".card").classList.remove("wide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
+$("#mx").addEventListener("click",closeModal);
+modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
+  const lb=e.target.closest("[data-lb]"); if(lb&&lbI>=0){ const n=window.T_DYN.wph.length; lbI=(lbI+ +lb.dataset.lb+n)%n; lbDraw(); return; }
+  const a=e.target.closest("[data-act]"); if(a){ const k=a.dataset.act;
+    if(k==="host"){flow.stage=3; drawFlow();} if(k==="pay") drawPay(); if(k==="paid"){flow.stage=4; drawFlow();} }
+  const dp=e.target.closest("[data-dep]"); if(dp){ flow.dep=+dp.dataset.dep; $$("[data-dep]").forEach(b=>b.classList.toggle("on",b===dp)); }
+  const pm=e.target.closest("[data-pm]"); if(pm){ $$("[data-pm]").forEach(b=>b.classList.toggle("on",b===pm)); }});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden) closeModal(); if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
+$("#wph").addEventListener("click",e=>{const b=e.target.closest("[data-ph]"); if(b) openLB(+b.dataset.ph);});
+document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); if(!o) return; e.preventDefault(); const k=o.dataset.open;
+  if(k==="mb") $("#mbody").innerHTML=`<h3>${t("mb")}</h3><ul>${window.T_DYN.mb_list.map(x=>`<li style="margin-bottom:8px">${pick(x)}</li>`).join("")}</ul><p class="small">${t("mb_note")}</p>`;
+  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf</p><p>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_p")}</p>`;
+  if(k==="rules") $("#mbody").innerHTML=`<h3>${pick(["Hausregeln","House rules","Règlement intérieur","Huisregels"])}</h3>${window.T_DYN.rules.map(r=>`<p><b>${pick(r[0])}</b><br><span class="small">${pick(r[1])}</span></p>`).join("")}`;
+  if(k==="ds") $("#mbody").innerHTML=`<h3>${t("ds")}</h3><p class="small">${t("ds_p")}</p>`;
+  openModal();});
+
+/* ---------- Gästebuch, Gästemappe, Kontakt ---------- */
+onSend("#gbform",f=>{ const err=$("#gberr");
+  if($("#gbc").value.trim().toUpperCase()!=="VEO-TEST"){err.textContent=t("e_code"); return;}
+  if(!$("#gbn").value.trim()||!$("#gbt").value.trim()){err.textContent=t("e_text"); return;}
+  err.textContent=""; f.innerHTML=`<p style="margin:0;font-weight:700">${t("gb_ok")}</p>`;});
+onSend("#mform",()=>{
+  if($("#mcode").value.trim().toUpperCase()!=="EIFEL"){ $("#merr").textContent=t("e_code"); return; }
+  $("#merr").textContent=""; const c=$("#mcontent"); c.hidden=false; renderMappe(); go(c);});
+function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=window.T_DYN, MX=D0.mpx;
+  if(!MX){ c.innerHTML=`<div class="card" style="margin-top:20px"><p style="margin:0">${["Die Gästemappe wird gerade an den Server angebunden und ist in dieser Testversion noch leer.","The guest folder is being connected to the server and is still empty in this test version.","Le livret d'accueil est en cours de connexion au serveur et reste vide dans cette version de test.","De gastenmap wordt aan de server gekoppeld en is in deze testversie nog leeg."][L]}</p></div>`; return; }
+  const PX=k=>pick(MX[k]);
+  const sv=(d,w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I={key:sv('<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>'),wifi:sv('<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>'),
+    tel:sv('<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'),sauna:sv('<path d="M8 3c-1.5 2 1.5 3 0 5M12 3c-1.5 2 1.5 3 0 5M16 3c-1.5 2 1.5 3 0 5"/><path d="M3 12h18v8H3zM3 16h18"/>'),
+    food:sv('<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 0-3 3-3 7h3v11"/>'),out:sv('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h11"/>')};
+  const ic=d=>`<span class="ic">${sv(d,16)}</span>`;
+  const SYM={MODE:'<span class="kb">MODE</span>',PWR:ic('<path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/>'),SUN:ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    B1:`<span class="ic"><svg width="18" height="14" viewBox="0 0 18 14" aria-label="▂▄▆"><rect x="1" y="9" width="3" height="4" fill="currentColor"/><rect x="5.5" y="6" width="3" height="7" fill="none" stroke="currentColor"/><rect x="10" y="3.5" width="3" height="9.5" fill="none" stroke="currentColor"/><rect x="14.5" y="1" width="2.5" height="12" fill="none" stroke="currentColor"/></svg></span>`,
+    B2:`<span class="ic"><svg width="18" height="14" viewBox="0 0 18 14" aria-label="▂▄▆█"><rect x="1" y="9" width="3" height="4" fill="currentColor"/><rect x="5.5" y="6" width="3" height="7" fill="currentColor"/><rect x="10" y="3.5" width="3" height="9.5" fill="currentColor"/><rect x="14.5" y="1" width="2.5" height="12" fill="currentColor"/></svg></span>`};
+  const sym=s=>s.replace(/\{(MODE|PWR|SUN|B1|B2)\}/g,(m,k)=>SYM[k]);
+  const hd=(i,k)=>`<div class="mhd">${I[i]}<h3>${PX(k)}</h3></div>`;
+  const tel=(n,l,cls="")=>`<div class="tel ${cls}"><span>${l}</span><a href="tel:${n.replace(/\s/g,"").replace(/^0/,"+49")}">${n}</a></div>`;
+  const ex=pick(MX.pin_x).split("→")[1].trim();
+  const food=MX.food.map(([cat,list])=>`<div class="fg${list.length>1?" full":""}"><h4>${pick(MX.cat[cat])}</h4><div>`+list.map(([n,k,adr,ph])=>`<div class="fi"><b>${esc(n)}</b>${k?` <span class="k">· ${pick(MX.kind[k])}</span>`:""}<br><span class="k">${esc(adr)}</span><div class="ln"><a href="tel:${ph.replace(/\s/g,"").replace(/^0/,"+49")}">${ph}</a><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n+", "+adr)}" target="_blank" rel="noopener">${PX("map")} ↗</a></div></div>`).join("")+`</div></div>`).join("");
+  c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${t("mp_t")}</h3><div class="mgrid">
+  <div class="card tall">${hd("key","key_h")}<p>${PX("key_p1")}</p><p>${PX("key_p2")}</p>
+    <div class="pin"><b>${PX("pin_l")}</b><span>${PX("pin_r")}</span><div class="dg" aria-hidden="true">${[...ex].map((d,i)=>(i===2?"<i>·</i>":"")+`<span>${d}</span>`).join("")}</div><span class="small">${PX("pin_x")}</span></div>
+    <p class="small">${PX("key_loc")}</p><p class="small">${PX("key_s")}</p></div>
+  <div class="card">${hd("tel","call_h")}${tel(MX.host_tel,PX("host"),"host")}${tel("112",PX("e112"))}${tel("110",PX("e110"))}${tel("116 117",PX("e116"))}</div>
+  <div class="card">${hd("wifi","wifi_h")}<p>${PX("wifi_p")}</p></div>
+  <div class="card w2">${hd("out","dep_h")}<p>${PX("dep_p")}</p></div>
+  <div class="card wide">${hd("sauna","sauna_h")}<div class="s3">
+    <div><h4>${PX("s_bed")}</h4><ol>${MX.s_steps.map(x=>`<li>${sym(pick(x))}</li>`).join("")}</ol><p style="margin-top:10px">${sym(PX("s_off"))}</p></div>
+    <div><h4>${PX("s_vor_h")}</h4><ul>${MX.s_vor.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div>
+    <div><h4>${PX("s_nach_h")}</h4><div class="warn">${PX("s_warn")}</div><ul>${MX.s_nach.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div></div>
+    <div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(P.sauna[d])}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div></div>
+  <div class="card wide">${hd("food","food_h")}<p class="small">${PX("food_p")}</p><div class="food">${food}</div></div>
+  </div>`;}
+onSend("#kform",f=>{
+  if(!$("#kn").value.trim()||!/^\S+@\S+\.\S+$/.test($("#ke").value.trim())||!$("#km").value.trim()){$("#kerr").textContent=t("e_msg"); return;}
+  f.innerHTML=`<p style="margin:0;font-weight:700">${t("ko_ok")}</p>`;});
+
+/* ---------- Statische Listen ---------- */
+const ICON=['<path d="M4 3v8a2 2 0 0 0 2 2h0V21M8 3v8M6 3v5M16 21V3c2 0 4 3 4 7h-4"/>','<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0"/>','<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 15h18"/>','<path d="M12 22V12M12 12c-4 0-7-3-7-7 4 0 7 3 7 7zm0 0c4 0 7-3 7-7-4 0-7 3-7 7z"/>','<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>','<path d="M8 20c0-4 3-4 3-8M13 20c0-4 3-4 3-8M4 20h16"/>'];
+const RICON=['<path d="M4 15h13v3H4zM19 15v3M19 12c0-2-2-2-2-4"/>','<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>','<path d="M5 9a2 2 0 1 0 0-.1M9 5a2 2 0 1 0 0-.1M15 5a2 2 0 1 0 0-.1M19 9a2 2 0 1 0 0-.1M8 17c0-3 2-5 4-5s4 2 4 5a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z"/>','<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M17 11l2 2 3-3"/>','<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>','<path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3 1-5 1-8z"/>','<path d="M8 20c0-4 3-4 3-8M13 20c0-4 3-4 3-8M4 20h16"/>','<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h4"/>','<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'];
+const sv=(p,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const GAL=[["u15",0],["u21",0],["u04",0],["u01",0],["u22",0],["u05",0],["u06",0],["u10",1],["u08",0],["u03",0],["u09",0],["u11",0],["u12",0],["u02",1],["u14",0],["u20",0]];
+function renderStatic(){
+  const D=window.T_DYN;
+  $("#equip").innerHTML=D.eq.map((g,i)=>`<div class="card"><h3>${sv(ICON[i],20)}${pick(D.eq_head[i])}</h3><ul>${g.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div>`).join("");
+  $("#rules").innerHTML=D.rules.map((r,i)=>`<div class="card">${sv(RICON[i])}<div><b>${pick(r[0])}</b><span class="small">${pick(r[1])}</span></div></div>`).join("");
+  const tm=m=>m===0?["ab Haustür","from the door","depuis la porte","vanaf de deur"][L]:m>=60?(m/60)+" "+["Std.","hr","h","uur"][L]:m+" "+["Min.","min","min","min"][L];
+  $("#tips").innerHTML=["n","t"].map(g=>`<h3 class="tgrp">${pick(D.tip_grp[g])}</h3><div class="tlist">${D.tips.filter(x=>x[3]===g).sort((a,b)=>a[1]-b[1]).map(x=>`<div class="ti"><span class="km">${tm(x[1])}</span><div><b>${pick(x[0])}</b><span class="small">${pick(x[2])}</span></div></div>`).join("")}</div>`).join("");
+  $("#faqlist").innerHTML=D.faq.map(x=>`<details><summary>${pick(x[0])}</summary><p>${pick(x[1])}</p></details>`).join("");
+  const h=D.stab_h[L]; $("#stab").innerHTML=`<tr><td><b>${h[0]}</b></td><td><b>${h[1]}</b></td></tr>`+[1,2,3,4,5,6,7].map(d=>`<tr><td>${d}</td><td>${M(P.sauna[d])}</td></tr>`).join("");
+  $("#wph").innerHTML=D.wph.map((c,i)=>`<button type="button" data-ph="${i}" aria-label="${esc(pick(c))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(pick(c))}" loading="lazy"><span class="cap">${esc(pick(c))}</span></button>`).join("")+D.wph_soon.map(x=>`<div class="soon">${pick(x)}</div>`).join("");
+  if(!$("#gal").children.length) $("#gal").innerHTML=GAL.map(([f,p])=>`<figure class="${p?"p":""}"><img src="img/${f}.jpg" alt="" loading="lazy"></figure>`).join("");
+  $$("#gal img").forEach(i=>i.alt=pick(D.alt));
+  renderMappe(); room(cur);
+}
+$("#gp").addEventListener("click",()=>$("#gal").scrollBy({left:-$("#gal").clientWidth*.8,behavior:"smooth"}));
+$("#gn").addEventListener("click",()=>$("#gal").scrollBy({left:$("#gal").clientWidth*.8,behavior:"smooth"}));
+$("#gal").addEventListener("keydown",e=>{if(e.key==="ArrowRight")$("#gn").click(); if(e.key==="ArrowLeft")$("#gp").click();}); $("#gal").tabIndex=0;
+
+/* ---------- 3D-Grundriss (schematisch nach dem Raumplan der Gastgeber, nicht maßstabsgetreu) ---------- */
+const ROOMS=[["wohn",[[3.25,0],[8.85,0],[8.85,3.93],[7.62,3.93],[7.15,2.55],[6.8,2.35],[5.05,2.97],[3.25,3.03]]],
+ ["kueche",[[0.1,0],[3.18,0],[3.18,3.25],[0.1,3.25]]],
+ ["s1",[[8.85,0],[11.7,0],[11.7,3.95],[8.85,3.95]]],
+ ["sauna",[[0.1,3.3],[3.18,3.3],[3.18,6.45],[2.2,6.45],[0.1,5.2]]],
+ ["bad",[[3.25,3.1],[5.02,3.1],[5.84,5.1],[3.25,5.1]]],
+ ["s2",[[3.25,5.2],[5.86,5.2],[6.9,8.0],[3.25,8.0]]],
+ ["flur",[[5.45,3.97],[11.7,3.97],[11.7,5.18],[8.88,5.18],[8.88,6.65],[6.39,6.65]]]];
+const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
+const cv=$("#cv"), ctx=cv.getContext("2d"), stage=$("#stage"); let yaw=-0.6, pitch=0.95, cur="wohn"; const lbls={};
+ROOMS.forEach(r=>{const s=document.createElement("span"); s.className="lbl"; s.dataset.room=r[0]; stage.appendChild(s); lbls[r[0]]=s; s.addEventListener("click",ev=>{ev.stopPropagation(); room(r[0])});});
+function room(k){cur=k; const R=window.T_DYN.rooms[k]; $("#rname").textContent=pick(R[0]); $("#rtext").textContent=pick(R[1]); for(const x in lbls){lbls[x].textContent=pick(window.T_DYN.rooms[x][0]); lbls[x].classList.toggle("on",x===k);}
+  $("#rchips").innerHTML=ROOMS.map(r=>`<button type="button" data-room="${r[0]}" class="${r[0]===k?"on":""}">${esc(pick(window.T_DYN.rooms[r[0]][0]))}</button>`).join(""); draw();}
+$("#rchips").addEventListener("click",e=>{const b=e.target.closest("[data-room]"); if(b) room(b.dataset.room);});
+function draw(){
+  const W=stage.clientWidth,H=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1); cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  const col=v=>{const e=document.createElement("i"); e.style.color=`var(${v})`; stage.appendChild(e); const c=getComputedStyle(e).color; e.remove(); return c;};
+  const cx=5.9, cy=4.0, sc=Math.min(W,H*1.5)/14.5, ox=W/2, oy=H/2+10, wh=1.0;
+  const pr=(x,y,z)=>{const X=x-cx,Y=y-cy,xr=X*Math.cos(yaw)-Y*Math.sin(yaw),yr=X*Math.sin(yaw)+Y*Math.cos(yaw); return [ox+xr*sc, oy+yr*sc*Math.cos(pitch)-z*sc*Math.sin(pitch), yr];};
+  const faces=[];
+  ROOMS.forEach(([k,c])=>{
+    faces.push({k,floor:1,pts:c.map(p=>pr(p[0],p[1],0)),d:-99});
+    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],wh),pr(a[0],a[1],wh)]; faces.push({k,pts:p,d:(p[0][2]+p[1][2])/2});}});
+  faces.sort((a,b)=>a.d-b.d);
+  const green=col("--moss"), sun=col("--sun"), card=col("--card"), line=col("--green");
+  faces.forEach(f=>{ctx.beginPath(); f.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();
+    if(f.floor){ctx.fillStyle=f.k===cur?sun:green; ctx.globalAlpha=f.k===cur?.55:.22; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1; ctx.stroke();}
+    else {ctx.fillStyle=card; ctx.globalAlpha=.82; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1.2; ctx.stroke();}});
+  ROOMS.forEach(([k,c])=>{const m=ctr(c), p=pr(m[0],m[1],wh*1.25); lbls[k].style.left=p[0]+"px"; lbls[k].style.top=p[1]+"px";});
+  window.__floors=faces.filter(f=>f.floor);
+}
+let drag=null;
+stage.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false}; stage.setPointerCapture(e.pointerId); stage.style.cursor="grabbing";});
+stage.addEventListener("pointermove",e=>{if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>4) drag.moved=true; yaw=drag.yaw+dx*0.008; pitch=Math.max(0.45,Math.min(1.35,drag.pitch+dy*0.005)); draw();});
+stage.addEventListener("pointerup",e=>{ if(drag&&!drag.moved){ const r=stage.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+    for(const f of (window.__floors||[]).slice().reverse()){ let ins=false; const p=f.pts; for(let i=0,j=p.length-1;i<p.length;j=i++){ if(((p[i][1]>y)!==(p[j][1]>y))&&(x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])) ins=!ins; } if(ins){room(f.k);break;} } }
+  drag=null; stage.style.cursor="";});
+const ro=new ResizeObserver(draw); ro.observe(stage);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+
+applyLang();
+if(location.hash.length>1) show(location.hash.slice(1));
+}

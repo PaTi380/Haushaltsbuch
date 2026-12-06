@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "haushaltsbuch-b4f70"
+  },
+  "targets": {
+    "haushaltsbuch-b4f70": {
+      "hosting": {
+        "live": [
+          "fewo-vulkaneifeloase"
+        ],
+        "test": [
+          "fewo-vulkaneifeloase-test"
+        ]
+      }
+    }
   }
 }
