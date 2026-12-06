@@ -35,6 +35,9 @@ jobs:
           workload_identity_provider: projects/63840596336/locations/global/workloadIdentityPools/github/providers/github
           service_account: github-deploy@haushaltsbuch-b4f70.iam.gserviceaccount.com
 
+      - name: Anmeldung prüfen
+        run: gcloud auth print-access-token > /dev/null && echo "Anmeldung bei Google ok"
+
       - name: Firebase Hosting
         working-directory: _homepage
         run: npx --yes firebase-tools@latest deploy --only hosting --project haushaltsbuch-b4f70 --non-interactive
