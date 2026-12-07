@@ -312,6 +312,8 @@ function defaultSettings(){ return {
   tbVorteil:100, tbGewinn:18, tbHebesatz:16.5,
   kostenAufenthalt:0, kostenNacht:0, saunaKwh:18, stromPreis:0.35,
   aufteilProzent:30, aufteilFix:5,
+  /* Homepage fewo-vulkaneifeloase.de */
+  hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false,
 }; }
 
 function fixChannel(b){ if(b && !CHANNEL[b.channel]) b.channel="direkt"; return b; }
@@ -427,6 +429,15 @@ function viewFromCore(core, ext){
   v.hbNotiz = core.notiz || "";
   return v;
 }
+/* Zugangscode für die digitale Gästemappe der Homepage (nur Direktbuchungen ab „Bestätigt“, bis zur Abreise) */
+const MAPPE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function mappeCodeNeu(){ const r=new Uint32Array(8); crypto.getRandomValues(r); return [...r].map(x=>MAPPE_ABC[x%MAPPE_ABC.length]).join(""); }
+const mappeOk = b => !b._draft && !isPlat(b) && ["bestaetigt","bezahlt","abgeschlossen"].includes(b.status) && !!b.abreise && b.abreise >= todayISO();
+function ensureMappe(b){ if(mappeOk(b) && !b.mappeCode){ b.mappeCode=mappeCodeNeu(); b._touched=true; } }
+const mappeFmt = c => c ? c.slice(0,4)+"-"+c.slice(4) : "";
+const mappeLink = b => `${b.hpTest ? "https://fewo-vulkaneifeloase-test.web.app" : String(S.settings.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#mappe=${b.mappeCode}`;
+function mappeBox(b){ if(!b.mappeCode || !mappeOk(b)) return "";
+  return `<div class="check info" style="margin-top:14px"><b>Gästemappe</b><span>Zugangscode <b>${mappeFmt(b.mappeCode)}</b> (gilt bis zum Tag nach der Abreise). ${S.settings.hpMappe||b.hpTest?"Steht in der Buchungsbestätigung.":"Noch nicht in der Bestätigung – erst nach dem Livegang der Homepage in den Einstellungen einschalten."} <button class="btn" style="margin-left:6px" data-act="copyMappe">Link kopieren</button></span></div>`; }
 function extOf(v){ const o = clean(v); ["core","_d","_draft","_base","_dirty","_touched","hbNotiz","src"].forEach(k=>delete o[k]); return o; }
 function coreFromView(v, prev){
   const R=FR(), c=calc(v); const p = v.channel==="booking"?"Booking.com":v.channel==="airbnb"?"Airbnb":"Privat";
@@ -480,6 +491,7 @@ async function syncAll(){
     for(const n of S.notes){ const j=JSON.stringify(n); if(lastNote[n.id]===j) continue; lastNote[n.id]=j; await store.setField(COLV+"/kalender", ["m", n.id], n).catch(x=>{ delete lastNote[n.id]; showErr(x); throw x; }); }
     for(const id of Object.keys(lastNote)){ if(!S.notes.some(n=>n.id===id)){ delete lastNote[id]; await store.setField(COLV+"/kalender", ["m", id], undefined).catch(x=>showErr(x)); } }
     await w(COLV+"/rechnungen", {r:S.invoices, next:S.nextInvoiceNo});
+    S.bookings.forEach(ensureMappe);
     for(const v of S.bookings){ if(v._draft || !(v._touched || S.ext[v.id])) continue; const e=extOf(v); const j=JSON.stringify(e); S.ext[v.id]=e; if(lastExt[v.id]===j) continue; lastExt[v.id]=j;
       await store.setField(COLV+"/buchungen", ["m", v.id], e).catch(x=>{ delete lastExt[v.id]; showErr(x); throw x; }); }
     for(const v of S.bookings){ await persistCore(v); v._dirty=false; }
@@ -490,6 +502,7 @@ async function syncAll(){
 async function persistCore(v){
   if(v._draft) return;
   const prev = coreById(v.id);
+  if(v.hpTest){ if(prev) await writeCore(v.id, null, prev); return; } /* Test von der Test-Website: nie ins Haushaltsbuch */
   const needCore = isPlat(v) || !OFFEN.includes(v.status);
   if(!needCore){ if(prev) await writeCore(v.id, null, prev); return; }
   if(!v.anreise || !v.abreise || nightsBetween(v.anreise, v.abreise) <= 0) return;
@@ -801,6 +814,7 @@ function docBestaetigung(b){
   <h2 class="bs-h">${T("Vor Ihrer Anreise","Before you arrive","Voor uw aankomst")}</h2>
   <div class="bs-note"><b>${T("Online-Check-in","Online check-in","Online inchecken")}:</b> ${T("Bitte füllen Sie spätestens einen Tag vor der Anreise den digitalen Meldeschein aus.","Please complete the digital registration form no later than one day before arrival.","Vul uiterlijk één dag voor aankomst het digitale inschrijfformulier in.")}
    ${st.checkinLink?`<br><a href="${esc(st.checkinLink)}">${esc(st.checkinLink.replace(/^https?:\/\//,"").split(/[/?]/)[0])}</a>`:""}</div>
+  ${b.mappeCode && mappeOk(b) && (st.hpMappe || b.hpTest)?`<div class="bs-note"><b>${T("Digitale Gästemappe","Digital guest folder","Digitale gastenmap")}:</b> ${T("Schlüsselübergabe, WLAN, Sauna-Anleitung und unsere Tipps finden Sie online","Key handover, Wi-Fi, sauna instructions and our tips are online","Sleuteloverdracht, wifi, saunahandleiding en onze tips vindt u online")}: <a href="${esc(mappeLink(b))}">${esc(mappeLink(b).replace(/^https?:\/\//,"").split("#")[0])}</a> · ${T("Zugangscode","Access code","Toegangscode")} <b>${mappeFmt(b.mappeCode)}</b></div>`:""}
   ${b.saunaOpt?`<p>${T("Sauna: Bitte bringen Sie eigene Saunatücher mit. Aufgussessenzen und Duschtücher sind in der Wohnung vorhanden.","Sauna: please bring your own sauna towels. Infusion essences and shower towels are provided in the apartment.","Sauna: neem alstublieft uw eigen saunahanddoeken mee. Opgietessences en douchehanddoeken zijn in de woning aanwezig.")}</p>`:""}
   ${b.sonder?`<p>${esc(b.sonder).replace(/\n/g,"<br>")}</p>`:""}
   <p class="bs-end">${T("Wir freuen uns auf Sie!","We look forward to seeing you!","Wij verheugen ons op uw komst!")}<br><b>${esc(st.vName)}</b></p>
@@ -1146,7 +1160,7 @@ function viewBookings(v){
 }
 function listBookings(){ const l=filteredBookings(); if(!l.length) return `<div class="empty">Keine Buchungen in dieser Auswahl.</div>`;
   return l.map(b=>{ const d=hbD(b); return `<button class="item${b.status==="storniert"?" off":""}" data-act="selB" data-id="${b.id}" aria-selected="${b.id===S.ui.selB}">
-    <span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}</span>${b.status!=="storniert"&&overlaps(b).length?`<span class="pill err">Überschneidung</span>`:stPill(b)}
+    <span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}${b.hpTest?` <span class="pill err">Test</span>`:b.quelle==="homepage"?` <span class="pill">Homepage</span>`:""}</span>${b.status!=="storniert"&&overlaps(b).length?`<span class="pill err">Überschneidung</span>`:stPill(b)}
     <span class="s">${b.anreise?fD(b.anreise).slice(0,6)+"–"+fD(b.abreise):"Datum offen"} · ${d?d.n:0} N. · ${num(b.erw)+num(b.kinder)} P.${d?` · Konto ${money(d.netto+d.bar)} · Urlaub ${money(d.urlaub)}`:""}</span></button>`; }).join(""); }
 function zettel(b){ const d=hbD(b); if(!d) return `<p class="hint">Sobald Daten und Preis eingetragen sind, siehst du hier, wie sich das Geld aufteilt.</p>`; const R=FR();
   const plat=isPlat(b); const offen = !plat && OFFEN.includes(b.status);
@@ -1172,6 +1186,8 @@ function editorBooking(b){
   if(sub==="uebersicht") body = warnOv + (mbTop?meldeBox(b):"") + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
      ${mbTop?"":`<div style="margin-top:14px">${meldeBox(b)}</div>`}
+     ${b.hpTest?`<div class="check err" style="margin-top:14px"><b>Test</b><span>Diese Anfrage kam von der Test-Website. Sie wird nie ins Haushaltsbuch übernommen – zum Ausprobieren gern bestätigen, danach löschen.</span></div>`:""}
+     ${mappeBox(b)}
      ${!b._draft&&!isPlat(b)&&b.kautionArt==="kaution"&&num(b.kautionBetrag)>0?`<div class="check ${b.kautionZurueck?"ok":"info"}" style="margin-top:14px"><b>Kaution</b><span>${money(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"bar bei Anreise":"per Überweisung"}. <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-kz="1" ${b.kautionZurueck?"checked":""}> zurückgezahlt</label></span></div>`:""}
      ${b._draft?"":`<div class="toolbar" style="margin-top:16px">${b.status==="storniert"||b.status==="storniert_bezahlt"?`<button class="btn" data-act="reakt">Wieder aktivieren</button>`:`<button class="btn" data-act="stornoFrei">Storniert (kostenlos)</button><button class="btn" data-act="stornoBez">Storniert, Gast zahlt trotzdem</button>`}</div>`}`;
   else if(sub==="daten") body = formBooking(b);
@@ -1540,6 +1556,10 @@ function viewSettings(v){ const s=S.settings;
   </div><div style="margin:10px 0">${C("Zwischenstufe verwenden (Staffel)","stornoStaffel",s.stornoStaffel)}</div>
   ${s.stornoStaffel?`<div class="grid">${F("Zwischenstufe gilt bis Tage vor Anreise","stornoStaffelTage",s.stornoStaffelTage,{type:"number",hint:`Muss kleiner sein als die kostenfreie Frist (${esc(s.stornoTage)} Tage). Beispiel: kostenfrei bis 30 Tage, 50 % bis 8 Tage, danach 90 %.${staffelOk()?"":" <b>Derzeit ungültig, Stufe wird nicht verwendet.</b>"}`})}${F("Zwischenstufe %","stornoStaffelProzent",s.stornoStaffelProzent,{type:"number"})}</div>`:""}
   </fieldset>
+  <fieldset><legend>Homepage</legend><div class="grid">
+   ${F("Adresse der Homepage","hpUrl",s.hpUrl,{wide:true})}
+   ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
+  </div><div style="margin:10px 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div></fieldset>
   <fieldset><legend>An- und Abreise</legend><div class="grid">
    ${F("Anreise ab (Uhr)","checkinAb",s.checkinAb,{ph:"15:00",review:!s.checkinAb})}${F("Abreise bis (Uhr)","checkoutBis",s.checkoutBis,{ph:"10:00",review:!s.checkoutBis})}
    ${F("Link Online-Check-in","checkinLink",s.checkinLink,{wide:true})}
@@ -1658,6 +1678,7 @@ document.addEventListener("click", async ev=>{
       if(k==="garage"){ html=docGarage(g); name=`Garagenvertrag_${safeName(g.mName)}_${g.beginn}`; }
       a==="print"?printDoc(html,name):wordDoc(html,name); break; }
     case "copyMail": copy(mails(b)[+t.dataset.i][1]); break;
+    case "copyMappe": copy(mappeLink(b)); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }

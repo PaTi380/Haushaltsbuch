@@ -10,7 +10,7 @@ const pick=a=>a[L]??a[0];
 function applyLang(){
   document.documentElement.lang=LANGS[L];
   $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
-  $("#lang").value=LANGS[L]; renderStatic(); renderCal(); renderSum();
+  $("#lang").value=LANGS[L]; renderStatic(); renderCal(); renderSum(); if(typeof calNote==="function") calNote();
 }
 try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
 $("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang();});
@@ -27,7 +27,7 @@ function show(v,keep){ v=VIEWS[v]?v:""; view=v; $("#modal").hidden=true;
   if(!keep) top0(); if(v==="wohnung") setTimeout(draw,30); }
 document.addEventListener("click",e=>{const a=e.target.closest('a[href^="#"]'); if(!a||a.dataset.open!==undefined) return; const id=a.getAttribute("href").slice(1); if(!id) return;
   e.preventDefault(); links.classList.remove("open"); show(id==="start"?"":id);});
-window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+window.addEventListener("hashchange",()=>{ if(!mappeHash()) show(location.hash.slice(1)); });
 $("#back").addEventListener("click",()=>show(""));
 
 /* ---------- Menü ---------- */
@@ -49,6 +49,15 @@ const pd=s=>{const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d)};
 const add=(s,n)=>{const d=pd(s); d.setDate(d.getDate()+n); return ymd(d)};
 const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 const today=ymd(new Date());
+
+/* ---------- Server: nur auf fewo-vulkaneifeloase.de und der Test-Website; im Artefakt/lokal läuft alles als Demo ---------- */
+const HOST=location.host;
+const HAS_API=/^((www\.)?fewo-vulkaneifeloase\.de|fewo-vulkaneifeloase(-test)?\.(web\.app|firebaseapp\.com))$/.test(HOST) || window.VEO_API===true;
+const IS_TEST=/^fewo-vulkaneifeloase-test\./.test(HOST) || window.VEO_API===true;
+const T0=Date.now();
+async function api(path,body){
+  const r=await fetch("/api/"+path, body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});
+  let j={}; try{ j=await r.json(); }catch(x){} return Object.assign({status:r.status}, j); }
 const fmtD=s=>pd(s).toLocaleDateString(LOC[L],{day:"numeric",month:"long",year:"numeric"});
 const fmtDs=s=>pd(s).toLocaleDateString(LOC[L],{weekday:"short",day:"numeric",month:"short"});
 const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).format(x);
@@ -63,10 +72,18 @@ function privat(A,Pp,n,nr){const B=r2(bkRate(Pp,n,nr)*n*(1-P.genius/100)), gb=r2
   return Math.ceil(max-(max-min)*P.share/100);}
 const saunaPrice=d=>d<=0?0:d<=7?P.sauna[d]:P.sauna[7]+(d-7)*P.saunaFolgetag; /* wie Verwaltungsprogramm: ab Tag 8 je 15 € */
 
-/* ---------- Beispielbelegung ---------- */
+/* ---------- Belegung: vom Server (echte Buchungen + geschlossene Zeiträume), sonst Beispielbelegung ---------- */
 const busy=new Set();
-[[9,4],[22,3],[37,7],[58,4],[76,6],[95,5],[118,8]].forEach(([o,l])=>{for(let i=0;i<l;i++)busy.add(add(today,o+i))});
+let calState=HAS_API?"load":"demo";
+if(!HAS_API) [[9,4],[22,3],[37,7],[58,4],[76,6],[95,5],[118,8]].forEach(([o,l])=>{for(let i=0;i<l;i++)busy.add(add(today,o+i))});
 const nightsFree=(a,b)=>{for(let d=a;d<b;d=add(d,1)) if(busy.has(d)) return false; return true};
+async function loadBusy(){ if(!HAS_API) return;
+  try{ const r=await api("frei"); if(!Array.isArray(r.belegt)) throw 0;
+    busy.clear(); r.belegt.forEach(([a,b])=>{ for(let d=a, i=0; d<b && i<800; d=add(d,1), i++) busy.add(d); });
+    calState="ok"; if(S.a && (busy.has(S.a) || (S.b && !nightsFree(S.a,S.b)))){ S.a=null; S.b=null; S.sauna=0; }
+  }catch(x){ calState="err"; }
+  calNote(); renderCal(); renderSum(); }
+function calNote(){ const el=$("#calst"); if(!el) return; el.textContent = calState==="load"?t("cal_load"):calState==="err"?t("cal_err"):""; el.hidden=!el.textContent; }
 
 /* ---------- Zustand ---------- */
 const S={a:null,b:null,view:today.slice(0,8)+"01",qview:today.slice(0,8)+"01",erw:2,kind:0,sauna:0};
@@ -171,7 +188,28 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
   if(!/^\S+@\S+\.\S+$/.test($("#em").value.trim())){err.textContent=t("e_mail"); $("#em").focus(); return;}
   if($("#beruf").checked&&!$("#firma").value.trim()){err.textContent=t("e_firma"); $("#firma").focus(); return;}
   if(!$("#agb").checked||!$("#wid").checked){err.textContent=t("e_agb"); return;}
-  err.textContent=""; showDone(q);});
+  err.textContent=""; if(HAS_API) sendBooking(q); else showDone(q);});
+
+/* ---------- Echte Buchung an den Server ---------- */
+async function sendBooking(q){ const err=$("#berr"), btn=$('#bform [data-t="k_send"]');
+  const v=id=>$("#"+id).value, c=id=>$("#"+id).checked;
+  const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:c("hund"),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
+    stamm:c("stamm"),ankunft:v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),adr:v("adr"),msg:v("msg"),agb:c("agb"),wid:c("wid"),
+    lang:LANGS[L],total:q.total,hp:v("hp_b"),ms:Date.now()-T0};
+  btn.disabled=true; btn.textContent=t("sending");
+  let r; try{ r=await api("anfrage",body); }catch(x){ r={status:0}; }
+  btn.disabled=false; btn.innerHTML=L===0?DE.k_send:window.T_STATIC.k_send[L-1];
+  if(r.ok){ const S0={a:S.a,b:S.b}; showReal(q,r,S0,body.email); S.a=null; S.b=null; S.sauna=0; $("#o_sauna").value=0; $("#msg").value=""; renderCal(); renderSum(); loadBusy(); return; }
+  const E={belegt:"e_busy",dates:"e_dates",email:"e_mail",name:"e_name",firma:"e_firma",agb:"e_agb"};
+  err.textContent = r.status===429 ? t("e_limit") : t(E[r.err]||"e_net");
+  if(r.err==="belegt"){ S.a=null; S.b=null; loadBusy(); }
+}
+function showReal(q,r,D,em){ const due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
+  const li=(i,a,b)=>`<li class="${i<2?"done":i===2?"now":""}"><span class="dot">${i<2?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
+  const note = r.mail ? t("ok_mail",{e:esc(em)}) : r.testOhneMail ? t("ok_testmail") : t("ok_nomail");
+  $("#mbody").innerHTML=`<h3>${t("ok_t2")}</h3><p style="font-weight:700;margin:0 0 6px">${fmtD(D.a)} – ${fmtD(D.b)}</p><p class="small" style="margin:0 0 12px">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})} · ${M(r.total??q.total)}</p><p>${note}</p>
+   <ol class="tl">${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d"))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
+  openModal(); }
 ["nm","em","firma","agb","wid"].forEach(id=>$("#"+id).addEventListener("input",()=>$("#berr").textContent=""));
 
 /* ---------- Ablauf nach dem Absenden (simuliert) ---------- */
@@ -229,10 +267,17 @@ onSend("#gbform",f=>{ const err=$("#gberr");
   if($("#gbc").value.trim().toUpperCase()!=="VEO-TEST"){err.textContent=t("e_code"); return;}
   if(!$("#gbn").value.trim()||!$("#gbt").value.trim()){err.textContent=t("e_text"); return;}
   err.textContent=""; f.innerHTML=`<p style="margin:0;font-weight:700">${t("gb_ok")}</p>`;});
-onSend("#mform",()=>{
-  if($("#mcode").value.trim().toUpperCase()!=="EIFEL"){ $("#merr").textContent=t("e_code"); return; }
-  $("#merr").textContent=""; const c=$("#mcontent"); c.hidden=false; renderMappe(); go(c);});
-function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=window.T_DYN, MX=D0.mpx;
+let MXS=null, MINFO=null; /* Inhalt und Buchung vom Server */
+onSend("#mform",async ()=>{ const code=$("#mcode").value.trim(), e=$("#merr");
+  if(!HAS_API){ if(code.toUpperCase()!=="EIFEL"){ e.textContent=t("e_code"); return; } e.textContent=""; openMappe(); return; }
+  if(code.replace(/[^a-z0-9]/gi,"").length<6){ e.textContent=t("e_code"); return; }
+  const btn=$('#mform [data-t="m_open"]'); btn.disabled=true;
+  let r; try{ r=await api("mappe",{code}); }catch(x){ r={status:0}; }
+  btn.disabled=false;
+  if(r.ok && r.mpx){ MXS=r.mpx; MINFO=r; e.textContent=""; openMappe(); return; }
+  e.textContent = r.err==="code"?t("e_code"):r.err==="leer"?t("m_leer"):r.status===429?t("e_limit"):t("e_net"); });
+function openMappe(){ const c=$("#mcontent"); c.hidden=false; renderMappe(); go(c); }
+function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=window.T_DYN, MX=MXS||D0.mpx;
   if(!MX){ c.innerHTML=`<div class="card" style="margin-top:20px"><p style="margin:0">${["Die Gästemappe wird gerade an den Server angebunden und ist in dieser Testversion noch leer.","The guest folder is being connected to the server and is still empty in this test version.","Le livret d'accueil est en cours de connexion au serveur et reste vide dans cette version de test.","De gastenmap wordt aan de server gekoppeld en is in deze testversie nog leeg."][L]}</p></div>`; return; }
   const PX=k=>pick(MX[k]);
   const sv=(d,w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -246,11 +291,12 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   const sym=s=>s.replace(/\{(MODE|PWR|SUN|B1|B2)\}/g,(m,k)=>SYM[k]);
   const hd=(i,k)=>`<div class="mhd">${I[i]}<h3>${PX(k)}</h3></div>`;
   const tel=(n,l,cls="")=>`<div class="tel ${cls}"><span>${l}</span><a href="tel:${n.replace(/\s/g,"").replace(/^0/,"+49")}">${n}</a></div>`;
-  const ex=pick(MX.pin_x).split("→")[1].trim();
+  const ex=MINFO?MINFO.pin:pick(MX.pin_x).split("→")[1].trim();
+  const exTxt=MINFO?`${pd(MINFO.anreise).toLocaleDateString(LOC[L],{day:"numeric",month:"long"})} → ${MINFO.pin}`:PX("pin_x");
   const food=MX.food.map(([cat,list])=>`<div class="fg${list.length>1?" full":""}"><h4>${pick(MX.cat[cat])}</h4><div>`+list.map(([n,k,adr,ph])=>`<div class="fi"><b>${esc(n)}</b>${k?` <span class="k">· ${pick(MX.kind[k])}</span>`:""}<br><span class="k">${esc(adr)}</span><div class="ln"><a href="tel:${ph.replace(/\s/g,"").replace(/^0/,"+49")}">${ph}</a><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n+", "+adr)}" target="_blank" rel="noopener">${PX("map")} ↗</a></div></div>`).join("")+`</div></div>`).join("");
-  c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${t("mp_t")}</h3><div class="mgrid">
+  c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${t("mp_t")}</h3>${MINFO?`<p style="color:#fff;margin:-4px 0 16px">${t("m_hallo",{n:esc(MINFO.name||"")})} ${t("m_zeit",{a:fmtD(MINFO.anreise),b:fmtD(MINFO.abreise)})}</p>`:""}<div class="mgrid">
   <div class="card tall">${hd("key","key_h")}<p>${PX("key_p1")}</p><p>${PX("key_p2")}</p>
-    <div class="pin"><b>${PX("pin_l")}</b><span>${PX("pin_r")}</span><div class="dg" aria-hidden="true">${[...ex].map((d,i)=>(i===2?"<i>·</i>":"")+`<span>${d}</span>`).join("")}</div><span class="small">${PX("pin_x")}</span></div>
+    <div class="pin"><b>${PX("pin_l")}</b><span>${PX("pin_r")}</span><div class="dg" aria-hidden="true">${[...ex].map((d,i)=>(i===2?"<i>·</i>":"")+`<span>${d}</span>`).join("")}</div><span class="small">${esc(exTxt)}</span></div>
     <p class="small">${PX("key_loc")}</p><p class="small">${PX("key_s")}</p></div>
   <div class="card">${hd("tel","call_h")}${tel(MX.host_tel,PX("host"),"host")}${tel("112",PX("e112"))}${tel("110",PX("e110"))}${tel("116 117",PX("e116"))}</div>
   <div class="card">${hd("wifi","wifi_h")}<p>${PX("wifi_p")}</p></div>
@@ -262,9 +308,14 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
     <div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(P.sauna[d])}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div></div>
   <div class="card wide">${hd("food","food_h")}<p class="small">${PX("food_p")}</p><div class="food">${food}</div></div>
   </div>`;}
-onSend("#kform",f=>{
-  if(!$("#kn").value.trim()||!/^\S+@\S+\.\S+$/.test($("#ke").value.trim())||!$("#km").value.trim()){$("#kerr").textContent=t("e_msg"); return;}
-  f.innerHTML=`<p style="margin:0;font-weight:700">${t("ko_ok")}</p>`;});
+onSend("#kform",async f=>{ const e=$("#kerr");
+  if(!$("#kn").value.trim()||!/^\S+@\S+\.\S+$/.test($("#ke").value.trim())||!$("#km").value.trim()){e.textContent=t("e_msg"); return;}
+  if(!HAS_API){ f.innerHTML=`<p style="margin:0;font-weight:700">${t("ko_ok")}</p>`; return; }
+  const btn=$('#kform [data-t="ko_s"]'); btn.disabled=true; e.textContent="";
+  let r; try{ r=await api("kontakt",{name:$("#kn").value,email:$("#ke").value.trim(),msg:$("#km").value,lang:LANGS[L],hp:$("#hp_k").value,ms:Date.now()-T0}); }catch(x){ r={status:0}; }
+  btn.disabled=false;
+  if(r.ok){ f.innerHTML=`<p style="margin:0;font-weight:700">${t("ko_ok2")}</p>`; return; }
+  e.textContent = r.status===429?t("e_limit"):r.err==="email"?t("e_mail"):t("e_net"); });
 
 /* ---------- Statische Listen ---------- */
 const ICON=['<path d="M4 3v8a2 2 0 0 0 2 2h0V21M8 3v8M6 3v5M16 21V3c2 0 4 3 4 7h-4"/>','<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0"/>','<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 15h18"/>','<path d="M12 22V12M12 12c-4 0-7-3-7-7 4 0 7 3 7 7zm0 0c4 0 7-3 7-7-4 0-7 3-7 7z"/>','<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>','<path d="M8 20c0-4 3-4 3-8M13 20c0-4 3-4 3-8M4 20h16"/>'];
@@ -329,6 +380,16 @@ const ro=new ResizeObserver(draw); ro.observe(stage);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 
-applyLang();
-if(location.hash.length>1) show(location.hash.slice(1));
+/* Echte Website: Hinweise anpassen, Belegung laden */
+if(HAS_API){
+  DE.k_min="Mindestaufenthalt 2 Nächte."; $$('[data-t="k_demo"]').forEach(n=>{ n.dataset.t="k_min"; });
+  const n=$("#cal")&&$("#cal").parentNode.querySelector('[data-t="k_min"]'); if(n){ const cs=document.createElement("p"); cs.className="small"; cs.id="calst"; cs.style.margin="4px 0 0"; n.after(cs); }
+  const tb=$('[data-t="testbar"]'); if(tb){ if(IS_TEST){ tb.dataset.t="testbar2"; DE.testbar2="Test-Website – Buchungen landen als „Test“ in der Verwaltung, E-Mails gehen nur an eure eigenen Adressen. Bezahlen ist noch nicht aktiv."; } else tb.remove(); }
+  const m=$('[data-t="m_test"]'); if(m){ if(IS_TEST){ m.dataset.t="m_test2"; DE.m_test2="Test: Code TESTMAPPE"; } else m.remove(); }
+}
+applyLang(); calNote(); loadBusy();
+/* Link aus der Buchungsbestätigung: …/#mappe=CODE öffnet die Gästemappe direkt (Code verschwindet danach aus der Adresszeile) */
+function mappeHash(){ const hm=/^#mappe=([A-Za-z0-9-]{6,24})$/.exec(location.hash); if(!hm) return false;
+  show("gaestemappe"); $("#mcode").value=hm[1]; try{ history.replaceState(null,"","#gaestemappe"); }catch(x){} $('#mform [data-t="m_open"]').click(); return true; }
+if(!mappeHash() && location.hash.length>1) show(location.hash.slice(1));
 }

@@ -222,6 +222,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
         <p class="small" style="margin:8px 0 0" data-t="k_demo">Beispielbelegung für die Testversion. Mindestaufenthalt 2 Nächte.</p>
       </div>
       <form id="bform" novalidate>
+        <label class="hpf" aria-hidden="true">Website <input id="hp_b" tabindex="-1" autocomplete="off"></label>
         <div class="step"><h3 data-t="k_s1">1 · Gäste</h3>
           <div class="row">
             <div class="f"><b style="font-size:14px" data-t="k_erw">Erwachsene</b><div class="stepper"><button type="button" data-st="erw" data-d="-1" aria-label="−">−</button><output id="o_erw">2</output><button type="button" data-st="erw" data-d="1" aria-label="+">+</button></div></div>
@@ -258,8 +259,8 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
           <label class="chk"><input type="checkbox" id="agb" required><span data-t="k_agb">Ich habe die <a href="#" data-open="rules">Hausregeln</a> und die <a href="#" data-open="mb">Mietbedingungen</a> gelesen und akzeptiere sie.</span></label>
           <label class="chk"><input type="checkbox" id="wid" required><span data-t="k_wid">Mir ist bekannt, dass bei Unterkünften zu einem festen Termin kein gesetzliches Widerrufsrecht besteht; es gelten die Stornobedingungen.</span></label>
           <div class="err" id="berr" role="alert"></div>
-          <button class="btn" type="submit" style="width:100%;min-height:52px;font-size:17px" data-t="k_send">Verbindlich anfragen</button>
-          <p class="small" style="margin-top:10px" data-t="k_after">Nach dem Absenden erhalten Sie eine Eingangsbestätigung per E-Mail. Bezahlt wird erst nach unserer Bestätigung.</p>
+          <button class="btn" type="submit" style="width:100%;min-height:52px;font-size:17px" data-t="k_send">Zahlungspflichtig buchen</button>
+          <p class="small" style="margin-top:10px" data-t="k_after">Sie erhalten sofort eine Eingangsbestätigung per E-Mail. Verbindlich wird die Buchung mit unserer Bestätigung; bezahlt wird erst danach.</p>
         </div>
       </form>
     </div>
@@ -346,7 +347,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 .ic{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:#F4F6F1;color:#1A2620;vertical-align:-6px}
 .warn{background:rgba(240,154,110,.16);border-left:3px solid #F09A6E;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-weight:700;color:#fff}
 .sp{border-collapse:collapse;font-size:14px;margin:2px 0}.sp th{text-align:left;font-weight:600;color:#B9CBBE;padding:3px 10px 3px 0;white-space:nowrap}.sp td{padding:3px 8px;text-align:center;border-left:1px solid rgba(255,255,255,.14);white-space:nowrap;color:#fff}
-@media(max-width:520px){.sp{font-size:12.5px}.sp td{padding:3px 4px}}
+@media(max-width:520px){.sp{font-size:12.5px;display:block;max-width:100%;overflow-x:auto}.sp td{padding:3px 4px}}
 .sfoot{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}.sfoot p{margin:0;flex:1 1 280px}
 .mgrid .tall{grid-row:span 2}.mgrid .w2{grid-column:span 2}.food{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px}.fg.full{grid-column:1/-1}.fg.full>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}.food h4{font:700 13px "Nunito Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#F7C3A6;margin:14px 0 2px}
 .fi{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:15px;line-height:1.45}.fi b{color:#fff}.fi .k{color:#B9CBBE}.fi .ln{display:flex;gap:16px;margin-top:3px}.fi a{color:#F7C3A6;font-weight:700;text-decoration:none}.fi a:hover{text-decoration:underline}
@@ -381,6 +382,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 <section class="band" id="kontakt" style="background:var(--soft)"><div class="wrap kontakt">
   <div><h2 data-t="ko_t">Kontakt</h2><p data-t="ko_p">Sie haben eine Frage zur Wohnung, zur Sauna oder zur Umgebung? Schreiben Sie uns – wir melden uns so schnell wie möglich zurück.</p><img src="img/u17.jpg" alt="Nebel über einem Dorf in der Eifel in der Abenddämmerung" loading="lazy"></div>
   <form class="card" id="kform" novalidate>
+    <label class="hpf" aria-hidden="true">Website <input id="hp_k" tabindex="-1" autocomplete="off"></label>
     <label class="f"><span data-t="k_name">Vor- und Nachname</span><input id="kn" autocomplete="name"></label>
     <label class="f"><span data-t="k_mail">E-Mail</span><input id="ke" type="email" autocomplete="email"></label>
     <label class="f"><span data-t="ko_m">Ihre Nachricht</span><textarea id="km" rows="5"></textarea></label>
@@ -394,7 +396,7 @@ footer{background:#13241B;color:#C9D6CC;padding:40px max(5vw,16px) 30px}footer .
 footer a,footer button.lk{color:#fff;background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;padding:8px 0}
 .modal{padding:20px max(5vw,16px) 48px;min-height:min(60vh,480px)}.modal[hidden]{display:none}
 .modal .card{max-width:720px;margin:0 auto;position:relative;padding-top:24px}#backbar{padding:14px max(5vw,16px) 0}#backbar .btn{min-height:42px}
-.off{display:none!important}.modal .x{position:absolute;z-index:2;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
+.off{display:none!important}.hpf{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}.btn[disabled]{opacity:.6;cursor:wait}.modal .x{position:absolute;z-index:2;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
 .tl{list-style:none;padding:0;margin:16px 0}.tl li{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.tl .dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--soft);color:var(--mute)}.tl .done .dot{background:var(--ok);color:#fff}.tl .now .dot{background:var(--sun);color:#fff}
 .mail{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14px;white-space:pre-wrap;margin:8px 0}
 .paym{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.paym button{min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:700 15px "Nunito Sans",sans-serif;cursor:pointer}.paym button.on{border-color:var(--sun);background:var(--sunsoft)}
