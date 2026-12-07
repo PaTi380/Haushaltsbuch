@@ -54,3 +54,8 @@ jobs:
         run: |
           test ! -e site/mappe.js || { echo "mappe.js darf nicht veröffentlicht werden"; exit 1; }
           npx --yes firebase-tools@latest deploy --only functions,hosting --project haushaltsbuch-b4f70 --non-interactive --force
+
+      - name: Alte Bau-Abbilder der Funktion automatisch löschen (spart Speicherkosten)
+        working-directory: _homepage
+        continue-on-error: true
+        run: npx --yes firebase-tools@latest functions:artifacts:setpolicy --location europe-west3 --days 3 --force --project haushaltsbuch-b4f70 --non-interactive
