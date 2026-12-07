@@ -143,4 +143,23 @@ const pr = L.pruefeAnfrage({ ...ok, total: 1 }, today); assert.strictEqual(pr.er
 assert(L.pruefeAnfrage({ ...ok, total: p.d.q.total }, today).ok);
 assert.strictEqual(L.pruefeAnfrage({ ...ok, total: p.d.q.total }, today, L.preiseAus({ ...VERW, bkGenius: 0 })).err, "preis");
 
+/* 9. Handy-Kalender: Titel „Gäste/Anreisezeit Land Plattform ✅“, ganztägig bis einschließlich Abreisetag */
+assert.strictEqual(L.flagge("Slowenien"), "🇸🇮"); assert.strictEqual(L.flagge("NL"), "🇳🇱"); assert.strictEqual(L.flagge("Atlantis"), "Atlantis"); assert.strictEqual(L.flagge(""), "");
+assert.deepStrictEqual(["17:00", "18:30", "", "17", "abends"].map(L.ankunftKurz), ["17", "18:30", "AO", "17", "AO"]);
+const KE = L.kalenderEintraege({ today, appUrl: "https://app",
+  cores: [{ id: "c1", p: "Airbnb", a: "2027-05-28", ab: "2027-05-30", erw: 2, ki: 1 }, { id: "c2", p: "Booking.com", a: "2027-06-01", ab: "2027-06-04", erw: 2, storniert: true },
+    { id: "c3", p: "Privat", a: "2027-07-01", ab: "2027-07-03", erw: 2 }, { id: "c4", p: "Privat", a: "2027-07-10", ab: "2027-07-12", erw: 1 }, { id: "alt", p: "Airbnb", a: "2025-01-01", ab: "2025-01-03", erw: 2 }],
+  ext: { c1: { gLand: "Slowenien", meldeOk: true }, c3: { quelle: "homepage", ankunft: "17:00", gLand: "Niederlande" }, c4: { hpTest: true },
+    x1: { status: "anfrage", channel: "direkt", created: "2026-12-06", anreise: "2027-08-01", abreise: "2027-08-03", erw: 3, gLand: "Belgien", quelle: "homepage", hpAnkunft: "18:00" },
+    x2: { status: "anfrage", unverbindlich: true, created: "2026-12-06", anreise: "2027-08-10", abreise: "2027-08-12" },
+    x3: { status: "anfrage", created: "2026-11-01", anreise: "2027-08-20", abreise: "2027-08-22" }, x4: { status: "storniert", anreise: "2027-09-01", abreise: "2027-09-03" } },
+  notes: [{ id: "n1", art: "eigennutzung", d: "2027-03-01", bis: "2027-03-03", t: "Besuch" }, { id: "n2", art: "notiz", d: "2027-03-05" }] });
+assert.deepStrictEqual(KE.map(e => [e.k, e.titel, e.start, e.ende]), [
+  ["n:n1", "Eigennutzung: Besuch", "2027-03-01", "2027-03-04"],
+  ["b:c1", "3/AO 🇸🇮 Airbnb ✅", "2027-05-28", "2027-05-31"],
+  ["b:c3", "2/17 🇳🇱 Homepage", "2027-07-01", "2027-07-04"],
+  ["b:x1", "Anfrage: 3/18 🇧🇪 Homepage", "2027-08-01", "2027-08-04"]]);
+assert(KE[1].text.includes("https://app#buchung=c1") && KE[1].text.includes("Meldeschein liegt vor"));
+assert.strictEqual(L.extRecord(p.d, { today, test: false, id: "b9" }).ankunft, "18:00");
+
 console.log("Alle Tests bestanden.");

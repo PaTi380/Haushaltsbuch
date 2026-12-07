@@ -334,13 +334,15 @@ function defaultSettings(){ return {
   aufteilProzent:30, aufteilFix:5,
   /* Homepage fewo-vulkaneifeloase.de */
   hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false, hpAnteil:50,
+  /* Handy-Kalender: Google-Kalender, den der Server füllt */
+  gcalId:"",
 }; }
 
 function fixChannel(b){ if(b && !CHANNEL[b.channel]) b.channel="direkt"; return b; }
 function newBooking(st){ st = st || S.settings; return { id:uid(), created:todayISO(), channel:"direkt", status:"anfrage", lang:"de",
   gTyp:"privat", gFirma:"", gFirmaAdr:"", gName:"", gStrasse:"", gPlz:"", gOrt:"", gLand:"", gEmail:"", gTel:"",
   anreise:"", abreise:"", erw:2, kinder:0, preisModus:"gesamt", preis:"", hund:false, hundAnz:1, hundGeb:st.hundGebuehr,
-  extras:[], saunaOpt:true, saunaTage:0, kautionArt:"keine", kautionBetrag:"", kautionZahlung:"ueberweisung",
+  ankunft:"", extras:[], saunaOpt:true, saunaTage:0, kautionArt:"keine", kautionBetrag:"", kautionZahlung:"ueberweisung",
   zahlFrist:"", vertragDatum:todayISO(), notizen:"", sonder:"", meldeOk:false, meldeOkAm:"" }; }
 function newGarage(st){ st = st || S.settings; return { id:uid(), lang:"de", mName:"", mAdr:"", kennz:"", fahrzeug:"", beginn:"", ende:"", entgelt:"0", oeffner:1, datum:todayISO(), zusatz:"" }; }
 /* ================= Speicher: Firebase (Haushaltsbuch-Projekt) oder lokaler Testmodus ================= */
@@ -513,14 +515,15 @@ async function syncAll(){
     const changed = Object.keys(rates).filter(k=>Math.abs((cur[k]??FWD[k]) - rates[k]) > 1e-9);
     if(changed.length){ const add={}; changed.forEach(k=>add[k]=rates[k]); S.einst = deepMerge(S.einst, {fewo:add}); await store.merge("config/einstellungen", {fewo:add}); }
     await w(COLV+"/garagen", {g:S.garages});
-    for(const n of S.notes){ const j=JSON.stringify(n); if(lastNote[n.id]===j) continue; lastNote[n.id]=j; await store.setField(COLV+"/kalender", ["m", n.id], n).catch(x=>{ delete lastNote[n.id]; showErr(x); throw x; }); }
-    for(const id of Object.keys(lastNote)){ if(!S.notes.some(n=>n.id===id)){ delete lastNote[id]; await store.setField(COLV+"/kalender", ["m", id], undefined).catch(x=>showErr(x)); } }
+    for(const n of S.notes){ const j=JSON.stringify(n); if(lastNote[n.id]===j) continue; lastNote[n.id]=j; await store.setField(COLV+"/kalender", ["m", n.id], n).catch(x=>{ delete lastNote[n.id]; showErr(x); throw x; }); kalDirty=true; }
+    for(const id of Object.keys(lastNote)){ if(!S.notes.some(n=>n.id===id)){ delete lastNote[id]; await store.setField(COLV+"/kalender", ["m", id], undefined).catch(x=>showErr(x)); kalDirty=true; } }
     await w(COLV+"/rechnungen", {r:S.invoices, next:S.nextInvoiceNo});
     S.bookings.forEach(ensureMappe);
     for(const v of S.bookings){ if(v._draft || !(v._touched || S.ext[v.id])) continue; const e=extOf(v); const j=JSON.stringify(e); S.ext[v.id]=e; if(lastExt[v.id]===j) continue; lastExt[v.id]=j;
-      await store.setField(COLV+"/buchungen", ["m", v.id], e).catch(x=>{ delete lastExt[v.id]; showErr(x); throw x; }); }
+      await store.setField(COLV+"/buchungen", ["m", v.id], e).catch(x=>{ delete lastExt[v.id]; showErr(x); throw x; }); kalDirty=true; }
     for(const v of S.bookings){ await persistCore(v); v._dirty=false; }
     if(S.err && !$("#errNote").hidden){ S.err=""; $("#errNote").hidden=true; }
+    if(kalDirty) kalBald();
   }catch(e){ /* Meldung zeigt showErr */ }
   syncing=false; if(again){ again=false; syncAll(); }
 }
@@ -548,7 +551,7 @@ async function writeCore(id, nc, prev){
     } else { ys[y].sort((a,b)=>a.a.localeCompare(b.a)); S.fw[y]={b:ys[y]}; await store.set("fewo/"+y, {b:ys[y]}).catch(e=>{ showErr(e); throw e; }); }
   }
   await urlaubSync(id, prev, nc);
-  publishBelegung();
+  publishBelegung(); kalDirty=true;
 }
 function urlaubApply(U, id, prev, nc){
   U = clean(U||{}) || {}; U.e = U.e || [];
@@ -570,7 +573,7 @@ async function publishBelegung(){ try{ const T=todayISO(), von=addDays(T,-2), bi
 async function deleteBooking(v){
   const prev = coreById(v.id);
   if(prev){ if(prev.src!=="app") return false; await writeCore(v.id, null, prev); }
-  delete S.ext[v.id]; delete lastExt[v.id]; S.bookings = S.bookings.filter(x=>x.id!==v.id); await store.setField(COLV+"/buchungen", ["m", v.id], undefined).catch(e=>showErr(e)); return true;
+  delete S.ext[v.id]; delete lastExt[v.id]; S.bookings = S.bookings.filter(x=>x.id!==v.id); await store.setField(COLV+"/buchungen", ["m", v.id], undefined).catch(e=>showErr(e)); kalBald(); return true;
 }
 /* Rechnungsnummern über eine Transaktion vergeben, damit nie zwei Geräte dieselbe Nummer nehmen */
 function numbered(fn){ return store.transact(COLV+"/rechnungen", cur=>{ if(cur && Array.isArray(cur.r)){ S.invoices = mergeById(cur.r, S.invoices); } const next=Math.max(num(cur&&cur.next)||0, num(S.nextInvoiceNo)||1); const used=fn(next); S.nextInvoiceNo=next+used; const data={r:clean(S.invoices), next:S.nextInvoiceNo}; lastW[COLV+"/rechnungen"]=JSON.stringify(data); return {data, result:next}; }); }
@@ -990,6 +993,25 @@ function docBelegJahr(y){
 
 /* ================= Antwortfeld: E-Mails über info@ (Server-Funktion /api/mail) ================= */
 const MAIL_API = "https://europe-west3-haushaltsbuch-b4f70.cloudfunctions.net/api/mail";
+/* Handy-Kalender: der Server gleicht den Google-Kalender ab (POST /api/kalender), immer kurz nachdem hier etwas gespeichert wurde */
+const KAL_API = MAIL_API.replace(/mail$/, "kalender"), KAL_KONTO = "fewo-functions@haushaltsbuch-b4f70.iam.gserviceaccount.com";
+let kalDirty=false, kalT=0, KAL={};
+function kalBald(){ kalDirty=false; if(!String(S.settings.gcalId||"").trim()) return; clearTimeout(kalT); kalT=setTimeout(()=>kalSync(false), 3000); }
+async function kalSync(manuell){
+  if(!String(S.settings.gcalId||"").trim()){ if(manuell) toast("Erst die Kalender-ID eintragen"); return; }
+  if(manuell){ clearTimeout(saveT); await syncAll(); }          /* frisch eingetragene Kalender-ID muss erst gespeichert sein */
+  let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
+  if(!tok){ KAL={ok:false, err:"login", am:new Date().toISOString()}; if(manuell){ toast(kalText()); deferRender(); } return; }
+  KAL={lauf:true}; if(manuell) deferRender();
+  try{ const res=await fetch(KAL_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:"{}"}); KAL=Object.assign(await res.json().catch(()=>({ok:false})),{am:new Date().toISOString()}); }
+  catch(_){ KAL={ok:false, err:"netz", am:new Date().toISOString()}; }
+  if(manuell){ toast(kalText()); deferRender(); }
+  else if(!KAL.ok && KAL.err!=="keinkalender") toast("Handy-Kalender: "+kalText());
+}
+function kalText(){ if(KAL.lauf) return "Gleiche ab …"; if(!KAL.am) return "";
+  const z = KAL.am ? ` (${new Date(KAL.am).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr)` : "";
+  if(KAL.ok) return `Zuletzt abgeglichen${z}: ${KAL.gesamt} Einträge, ${KAL.neu} neu, ${KAL.geaendert} geändert, ${KAL.geloescht} gelöscht.`;
+  return ({keinkalender:"Keine Kalender-ID gespeichert.", api:"Die Google-Kalender-Schnittstelle ist im Projekt noch nicht eingeschaltet.", kalender:"Kalender nicht gefunden – ist er für das Verwaltungsprogramm freigegeben und die ID richtig?", rechte:"Der Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben.", login:"Nicht angemeldet.", netz:"Keine Verbindung zum Server.", limit:"Zu viele Abgleiche – bitte kurz warten."}[KAL.err] || "Abgleich fehlgeschlagen.") + z; }
 const MAILDRAFT = {};      /* Entwürfe nur im Speicher – keine Gästedaten im Browser-Speicher */
 let FREE_MAIL = false;     /* freie Nachricht (z. B. Antwort aufs Kontaktformular) oben in der Übersicht */
 const mailT = l => (d,e,n) => l==="en"?e:l==="nl"?(n??e):d;
@@ -1528,6 +1550,7 @@ function formBooking(b){
     ${F("Status","status",b.status,{type:"select",options:statusOpts,hint:!plat&&OFFEN.includes(b.status)?(b._draft?"Erst speichern, dann in der Übersicht mit „✓ Buchung bestätigen“ bestätigen.":"Bestätigen geht nur über „✓ Buchung bestätigen“ in der Übersicht."):""})}
     ${F("Anreise","anreise",b.anreise,{type:"date"})}
     ${F("Abreise","abreise",b.abreise,{type:"date"})}
+    ${F("Ankunftszeit (ca.)","ankunft",b.ankunft||b.hpAnkunft||"",{ph:"z. B. 17 oder 17:30",hint:"Steht im Handy-Kalender; leer = AO (Anreise offen)."})}
     ${F("Erwachsene","erw",b.erw,{type:"number"})}
     ${F("Kinder (unter 18)","kinder",b.kinder,{type:"number"})}
     ${F("Vom Gästebeitrag befreit (Erw.)","gbFrei",b.gbFrei===undefined||b.gbFrei===""?(b.gTyp==="firma"?b.erw:""):b.gbFrei,{type:"number",hint:"beruflich, GdB ≥ 50 + Begleitung (Nachweis bei Ankunft). Bei Firmen automatisch alle."})}
@@ -1878,6 +1901,11 @@ function viewSettings(v){ const s=S.settings;
    ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
    ${F("Preis: gesparte Gebühren an den Gast (%)","hpAnteil",s.hpAnteil,{dec:true,hint:"0 % = Gast zahlt so viel wie bei Booking, 100 % = ihr bekommt so viel wie bei Booking."})}
   </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen: Booking-Tarife (Standardpreis, Belegung, Rabatte, <b>Genius-Rabatt</b>), Booking-Gebühren, Gästebeitrag, Saunapreise und dem Anteil oben – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div></fieldset>
+  <fieldset><legend>Handy-Kalender (Google)</legend><div class="grid">
+   ${F("Kalender-ID","gcalId",s.gcalId,{wide:true,ph:"…@group.calendar.google.com",hint:"Das Verwaltungsprogramm trägt Buchungen, Sperren und Eigennutzung selbst in diesen Google-Kalender ein (z. B. „3/17 🇸🇮 Airbnb ✅“) und hält ihn aktuell."})}
+  </div>
+  <p class="hint" style="margin:8px 0">Einmalig einrichten: 1. Am Computer calendar.google.com öffnen → links bei „Weitere Kalender“ auf + → „Neuen Kalender erstellen“, Name „Ferienwohnung“. 2. In den Einstellungen dieses Kalenders bei „Für bestimmte Personen freigeben“ Patrick hinzufügen und <b>${esc(KAL_KONTO)}</b> mit „Änderungen an Terminen vornehmen“. 3. Unter „Kalender integrieren“ die Kalender-ID kopieren und oben eintragen. 4. Auf den Handys im Samsung-Kalender unter „Kalender verwalten“ den Google-Kalender „Ferienwohnung“ einblenden und den alten ausblenden.</p>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" data-act="kalSync">Jetzt abgleichen</button><span class="hint">${esc(kalText())}</span></div></fieldset>
   <fieldset><legend>An- und Abreise</legend><div class="grid">
    ${F("Anreise ab (Uhr)","checkinAb",s.checkinAb,{ph:"15:00",review:!s.checkinAb})}${F("Abreise bis (Uhr)","checkoutBis",s.checkoutBis,{ph:"10:00",review:!s.checkoutBis})}
    ${F("Link Online-Check-in","checkinLink",s.checkinLink,{wide:true})}
@@ -2023,6 +2051,7 @@ document.addEventListener("click", async ev=>{
     case "confirmGo": confirmGo(b); break;
     case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
+    case "kalSync": kalSync(true); break;
     case "prHp": Object.assign(prState(), hpRechner({})); ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }

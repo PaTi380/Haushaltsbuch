@@ -5,7 +5,9 @@
      POST /api/anfrage   Buchung (art "buchen") oder unverbindliche Anfrage (art "frage") von der Homepage → Verwaltungsprogramm + E-Mails
      POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
      POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
-   Läuft als eigenes Konto fewo-functions (nur Datenbank + Postfach-Passwort). */
+     POST /api/mail      E-Mail aus dem Verwaltungsprogramm über info@ (Login der Verwaltung)
+     POST /api/kalender  Handy-Kalender (Google-Kalender, ID in den Verwaltungs-Einstellungen gcalId) auf den Stand des Verwaltungsprogramms bringen (Login der Verwaltung)
+   Läuft als eigenes Konto fewo-functions (Datenbank, Postfach-Passwort, freigegebener Google-Kalender). */
 const { onRequest } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
@@ -128,6 +130,7 @@ async function anfrage(req, res, test) {
   const host = await mailSicher(await hostAdresse(), L.mailHost(d, { test, id, appUrl: APP_URL, vorher }));
   const gastErlaubt = !test || TEST_ERLAUBT.includes(d.email);
   const gast = gastErlaubt ? await mailSicher(d.email, L.mailGast(d, test)) : false;
+  if (!test && !d.vb) await kalenderSyncKurz();          /* zahlungspflichtige Anfrage gleich als „Anfrage: …“ in den Handy-Kalender */
   send(res, 200, { ok: true, id, total: d.q.total, frei: d.q.frei, mail: gast, hostMail: host, testOhneMail: test && !gastErlaubt });
 }
 
@@ -194,10 +197,88 @@ async function mailVerwaltung(req, res) {
   send(res, 200, { ok: true, am: eintrag.am });
 }
 
+/* ---------- Handy-Kalender: Google-Kalender „Ferienwohnung“, den Till/Patrick für das Laufzeitkonto freigegeben haben ----------
+   Das Verwaltungsprogramm ist die einzige Quelle: der Kalender wird auf dessen Stand gebracht (neu / ändern / löschen).
+   Nur Einträge mit der Markierung veo=1 werden angefasst – eigene Einträge im selben Kalender bleiben stehen. */
+const GCAL = "https://www.googleapis.com/calendar/v3";
+async function gcalToken() {
+  const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token?scopes=" +
+    encodeURIComponent("https://www.googleapis.com/auth/calendar"), { headers: { "Metadata-Flavor": "Google" } });
+  if (!r.ok) throw new Error("Token " + r.status);
+  return (await r.json()).access_token;
+}
+class KalFehler extends Error { constructor(err, msg) { super(msg); this.err = err; } }
+async function gcal(tok, method, url, body) {
+  for (let versuch = 0; ; versuch++) {
+    const r = await fetch(url, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    if (r.ok || (method === "DELETE" && (r.status === 404 || r.status === 410))) return r.status === 204 || method === "DELETE" ? null : r.json();
+    const t = await r.text();
+    if ((r.status === 429 || r.status >= 500 || /rateLimitExceeded/.test(t)) && versuch < 3) { await new Promise(s => setTimeout(s, 800 * (versuch + 1))); continue; }
+    if (r.status === 404) throw new KalFehler("kalender", "Kalender nicht gefunden oder nicht freigegeben");
+    if (/accessNotConfigured|SERVICE_DISABLED|has not been used/.test(t)) throw new KalFehler("api", "Google-Kalender-Schnittstelle ist im Projekt nicht eingeschaltet");
+    if (r.status === 403) throw new KalFehler("rechte", "Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben");
+    throw new KalFehler("google", `Google ${r.status}: ${t.slice(0, 200)}`);
+  }
+}
+async function kalenderSyncJetzt() {
+  const st = await db.doc("fewoverwaltung/einstellungen").get();
+  const cal = String((st.exists && st.data().gcalId) || "").trim();
+  if (!cal) return { ok: false, err: "keinkalender" };
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, kal, bu] = await Promise.all([
+    db.getAll(...[y - 1, y, y + 1, y + 2].map(x => db.doc("fewo/" + x))),
+    db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get()]);
+  const kd = kal.exists ? kal.data() : {};
+  const soll = L.kalenderEintraege({ cores: snaps.flatMap(s => (s.exists && s.data().b) || []), ext: (bu.exists && bu.data().m) || {},
+    notes: kd.m ? Object.values(kd.m) : (kd.n || []), today, appUrl: APP_URL });
+  const tok = await gcalToken(), base = `${GCAL}/calendars/${encodeURIComponent(cal)}/events`;
+  const ist = []; let page = "";
+  do {
+    const j = await gcal(tok, "GET", `${base}?privateExtendedProperty=${encodeURIComponent("veo=1")}&maxResults=2500&showDeleted=false${page ? "&pageToken=" + encodeURIComponent(page) : ""}`);
+    ist.push(...(j.items || [])); page = j.nextPageToken || "";
+  } while (page);
+  const map = new Map(), weg = [];
+  for (const ev of ist) { const k = ev.extendedProperties && ev.extendedProperties.private && ev.extendedProperties.private.k; if (!k || map.has(k)) weg.push(ev.id); else map.set(k, ev); }
+  const body = e => ({ summary: e.titel, description: e.text, start: { date: e.start }, end: { date: e.ende }, extendedProperties: { private: { veo: "1", k: e.k } } });
+  let neu = 0, geaendert = 0, geloescht = 0;
+  for (const e of soll) {
+    const ev = map.get(e.k); map.delete(e.k);
+    if (!ev) { await gcal(tok, "POST", base, body(e)); neu++; }
+    else if (ev.summary !== e.titel || (ev.description || "") !== e.text || (ev.start || {}).date !== e.start || (ev.end || {}).date !== e.ende) {
+      await gcal(tok, "PATCH", `${base}/${encodeURIComponent(ev.id)}`, body(e)); geaendert++;
+    }
+  }
+  for (const ev of map.values()) weg.push(ev.id);
+  for (const id of weg) { await gcal(tok, "DELETE", `${base}/${encodeURIComponent(id)}`); geloescht++; }
+  return { ok: true, neu, geaendert, geloescht, gesamt: soll.length };
+}
+/* immer nur ein Abgleich gleichzeitig je Instanz; wer während eines Laufs kommt, bekommt den nächsten Lauf */
+let kalLauf = null, kalNoch = null;
+function kalenderSync() {
+  if (kalLauf) { if (!kalNoch) kalNoch = kalLauf.catch(() => {}).then(() => { kalNoch = null; return kalenderSync(); }); return kalNoch; }
+  kalLauf = (async () => {
+    let r; try { r = await kalenderSyncJetzt(); } catch (e) { r = { ok: false, err: e.err || "server", msg: String(e.message || "").slice(0, 300) }; }
+    try { await db.doc("homepage/kalender").set({ stand: new Date().toISOString(), ...r }); } catch (_) {}
+    if (!r.ok && r.err !== "keinkalender") logger.warn("Handy-Kalender nicht abgeglichen", r); else if (r.ok) logger.info("Handy-Kalender abgeglichen", r);
+    return r;
+  })().finally(() => { kalLauf = null; });
+  return kalLauf;
+}
+/* nach einer neuen Homepage-Anfrage: kurz warten lassen, aber nie die Antwort an den Gast aufhalten */
+const kalenderSyncKurz = () => Promise.race([kalenderSync().catch(() => {}), new Promise(s => setTimeout(s, 8000))]);
+async function kalenderVerwaltung(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  if (zuViel(u.uid, "kalender", 30, 60)) return send(res, 429, { ok: false, err: "limit" });
+  const r = await kalenderSync();
+  send(res, r.ok ? 200 : (r.err === "keinkalender" ? 200 : 502), r);
+}
+
 exports.api = onRequest({
   region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`,
-  memory: "256MiB", timeoutSeconds: 30, maxInstances: 3, invoker: "public",
+  memory: "256MiB", timeoutSeconds: 120, maxInstances: 3, invoker: "public",
 }, async (req, res) => {
   const host = hostOf(req), test = isTest(host);
   const pfad = req.path.replace(/^\/api/, "").replace(/\/+$/, "") || "/";
@@ -215,6 +296,7 @@ exports.api = onRequest({
       if (pfad === "/kontakt") return await kontakt(req, res, test);
       if (pfad === "/mappe") return await mappe(req, res, test);
       if (pfad === "/mail") return await mailVerwaltung(req, res);
+      if (pfad === "/kalender") return await kalenderVerwaltung(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {

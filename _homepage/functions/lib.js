@@ -189,6 +189,68 @@ function zahlFrist(d, today) {
   return x < y ? x : (y > today ? y : today);
 }
 
+/* ---------- Handy-Kalender (Google-Kalender „Ferienwohnung“) ----------
+   Titel wie Till/Patrick ihn bisher von Hand schreiben: „Gäste/Anreisezeit Land Plattform“, z. B. „3/17 🇸🇮 Airbnb ✅“
+   (AO = Anreisezeit noch offen, ✅ = Meldeschein liegt vor). Ganztägig von Anreise bis einschließlich Abreisetag. */
+const LAND_ISO = { deutschland: "DE", niederlande: "NL", holland: "NL", belgien: "BE", luxemburg: "LU", frankreich: "FR", österreich: "AT", oesterreich: "AT",
+  schweiz: "CH", italien: "IT", spanien: "ES", portugal: "PT", polen: "PL", tschechien: "CZ", "tschechische republik": "CZ", slowakei: "SK", slowenien: "SI",
+  kroatien: "HR", ungarn: "HU", rumänien: "RO", bulgarien: "BG", griechenland: "GR", dänemark: "DK", schweden: "SE", norwegen: "NO", finnland: "FI",
+  island: "IS", irland: "IE", "vereinigtes königreich": "GB", großbritannien: "GB", grossbritannien: "GB", england: "GB", schottland: "GB", estland: "EE",
+  lettland: "LV", litauen: "LT", serbien: "RS", "bosnien und herzegowina": "BA", montenegro: "ME", albanien: "AL", nordmazedonien: "MK", türkei: "TR",
+  ukraine: "UA", malta: "MT", zypern: "CY", liechtenstein: "LI", monaco: "MC", usa: "US", "vereinigte staaten": "US", kanada: "CA", australien: "AU",
+  neuseeland: "NZ", israel: "IL", japan: "JP", china: "CN", indien: "IN", brasilien: "BR", mexiko: "MX", südafrika: "ZA",
+  netherlands: "NL", nederland: "NL", belgium: "BE", "belgië": "BE", belgique: "BE", france: "FR", luxembourg: "LU", germany: "DE", austria: "AT",
+  switzerland: "CH", italy: "IT", spain: "ES", poland: "PL", "czech republic": "CZ", slovenia: "SI", croatia: "HR", denmark: "DK", sweden: "SE",
+  norway: "NO", "united kingdom": "GB", uk: "GB", ireland: "IE", "united states": "US" };
+function flagge(land) {
+  const s = String(land || "").trim(); if (!s) return "";
+  const iso = /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : LAND_ISO[s.toLowerCase()];
+  if (!iso) return s;                                                   /* unbekanntes Land: Name statt Flagge */
+  return String.fromCodePoint(...[...iso].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+}
+const ankunftKurz = t => { const m = /^(\d{1,2})(?::(\d{2}))?/.exec(String(t || "").trim()); if (!m) return "AO"; return m[2] && m[2] !== "00" ? `${+m[1]}:${m[2]}` : String(+m[1]); };
+const platOf = (p, ch, quelle) => /booking/i.test(p || ch || "") ? "Booking" : /airbnb/i.test(p || ch || "") ? "Airbnb" : quelle === "homepage" ? "Homepage" : "privat";
+const KAL_NOTIZ = { blockiert: "Geschlossen", eigennutzung: "Eigennutzung" };
+
+/* Soll-Zustand des Handy-Kalenders aus Haushaltsbuch-Kernen (fewo/JJJJ), Verwaltungsdaten und Kalender-Notizen */
+function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "" }) {
+  const von = add(today, -400), R = [], ids = new Set();
+  const eintrag = (id, e, core) => {
+    const a = core ? core.a : e.anreise, ab = core ? core.ab : e.abreise;
+    if (!validIso(a) || !validIso(ab) || ab <= a || ab < von) return;
+    const erw = core ? (+core.erw || 0) : (+e.erw || 0), ki = core ? (+core.ki || 0) : (+e.kinder || 0);
+    const anfrage = !core && (e.status || "anfrage") === "anfrage";
+    const plat = platOf(core && core.p, e.channel, e.quelle);
+    const titel = `${anfrage ? "Anfrage: " : ""}${erw + ki}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
+    const n = diff(a, ab);
+    const text = [e.gName ? `Gast: ${e.gName}` : "", `${n} ${n === 1 ? "Nacht" : "Nächte"}, ${erw} Erw.${ki ? `, ${ki} ${ki === 1 ? "Kind" : "Kinder"}` : ""}`,
+      e.gTel ? `Telefon: ${e.gTel}` : "", anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : "Meldeschein fehlt noch.",
+      appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n");
+    R.push({ k: "b:" + id, titel, start: a, ende: add(ab, 1), text });
+  };
+  for (const c of cores) {
+    if (!c || !c.id) continue; ids.add(c.id);
+    if (c.storniert || c.stoBez) continue;
+    const e = (ext && ext[c.id]) || {};
+    if (e.hpTest) continue;
+    eintrag(c.id, e, c);
+  }
+  for (const [id, e] of Object.entries(ext || {})) {
+    if (ids.has(id) || !e || e.hpTest || e.abgelehnt || e.unverbindlich) continue;
+    if (AKTIV_ZU.includes(e.status)) continue;
+    if (e.channel && e.channel !== "direkt") continue;                 /* Plattform-Buchungen kommen über den Kern */
+    if ((e.status || "anfrage") === "anfrage" && !(validIso(e.created) && e.created >= add(today, -14))) continue;
+    eintrag(id, e, null);
+  }
+  for (const n of notes) {
+    if (!n || !KAL_NOTIZ[n.art] || !validIso(n.d)) continue;
+    const last = validIso(n.bis) && n.bis >= n.d ? n.bis : n.d;
+    if (last < von) continue;
+    R.push({ k: "n:" + (n.id || n.d), titel: `${KAL_NOTIZ[n.art]}${n.t ? ": " + String(n.t).slice(0, 80) : ""}`, start: n.d, ende: add(last, 1), text: "Aus dem Kalender im Verwaltungsprogramm." });
+  }
+  return R.sort((x, y) => x.start.localeCompare(y.start) || x.k.localeCompare(y.k));
+}
+
 /* offene unverbindliche Anfragen derselben E-Mail-Adresse – werden geschlossen, sobald der Gast zahlungspflichtig bucht */
 function offeneFragen(ext, email, test) {
   const em = String(email || "").toLowerCase();
@@ -226,7 +288,7 @@ function extRecord(d, { today, test, id, vorher }) {
     extras: [], saunaOpt: true, saunaTage: d.sauna, kautionArt: "keine", kautionBetrag: "", kautionZahlung: "ueberweisung",
     zahlFrist: zahlFrist(d, today), vertragDatum: d.vb ? "" : today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
     meldeOk: false, meldeOkAm: "",
-    quelle: "homepage", hpNachricht: d.msg || "", ...(d.vb ? { unverbindlich: true } : {}), ...(vorher && vorher.length ? { ausAnfrage: vorher[0] } : {}), hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
+    quelle: "homepage", hpNachricht: d.msg || "", ...(d.vb ? { unverbindlich: true } : {}), ...(vorher && vorher.length ? { ausAnfrage: vorher[0] } : {}), hpLang: d.lang, ankunft: d.ankunft, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
     ...(test ? { hpTest: true } : {}),
   };
 }
@@ -347,5 +409,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { P, preiseAus, preiseOeffentlich, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
