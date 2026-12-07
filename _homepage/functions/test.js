@@ -70,4 +70,20 @@ for (const lang of ["de", "en", "fr", "nl"]) { const m = L.mailGast({ ...p.d, la
 const mh = L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://x" }); assert(!/undefined|null|NaN/.test(mh.text)); if (process.argv[2] === "-v") console.log("----", mh.subject, "\n" + mh.text);
 const mk = L.mailKontakt({ name: "A B", email: "a@b.de", msg: "Hallo\nWelt", lang: "de" }, true); assert(!/undefined|null/.test(mk.text)); if (process.argv[2] === "-v") console.log("----", mk.subject, "\n" + mk.text);
 assert.strictEqual(L.heute(new Date("2026-12-06T23:30:00Z")), "2026-12-07");
+
+/* 6. Antwortfeld (Mail aus der Verwaltung) */
+const pdf = Buffer.from("%PDF-1.4 test").toString("base64");
+let pm = L.pruefeMail({ an: " Gast@Example.org ", betreff: "Ihre Buchung\r\nBcc: x@y.z", text: "Hallo\n\n\n\nGruß", kopie: true, buchung: "abc123", dateien: [{ name: "Bestätigung/2027.pdf", type: "application/pdf", data: pdf }] });
+assert(pm.ok, JSON.stringify(pm)); assert.strictEqual(pm.d.an, "gast@example.org"); assert.strictEqual(pm.d.betreff, "Ihre Buchung Bcc: x@y.z");
+assert.strictEqual(pm.d.text, "Hallo\n\nGruß"); assert.strictEqual(pm.d.anh[0].filename, "Bestätigung_2027.pdf"); assert.strictEqual(pm.d.anh[0].content.toString(), "%PDF-1.4 test");
+assert.strictEqual(pm.d.buchung, "abc123"); assert.strictEqual(pm.d.kopie, true);
+assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", buchung: "../../x" }).d.buchung, "frei");
+assert.strictEqual(L.pruefeMail({ an: "a@b.de, c@d.de", betreff: "x", text: "y" }).err, "an");
+assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "", text: "y" }).err, "leer");
+assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", dateien: [{ name: "a.exe", type: "application/x-msdownload", data: pdf }] }).err, "anhang");
+assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", dateien: [{ name: "a.pdf", type: "application/pdf", data: Buffer.alloc(9 * 1024 * 1024).toString("base64") }] }).err, "groesse");
+const al = L.antwortLink("https://app/fewo.html", { email: "a@b.de", name: "Hans", lang: "fr", msg: "Bonjour" });
+assert.deepStrictEqual(JSON.parse(decodeURIComponent(al.split("#antwort=")[1])), { an: "a@b.de", n: "Hans", l: "fr", m: "Bonjour" });
+assert(L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://app" }).text.includes("https://app#buchung=abc"));
+assert(L.mailKontakt({ name: "A", email: "a@b.de", msg: "Hi", lang: "de" }, false, "https://app").text.includes("https://app#antwort="));
 console.log("Alle Tests bestanden.");

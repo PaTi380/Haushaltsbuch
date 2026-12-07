@@ -19,7 +19,10 @@ const MAIL = "info@fewo-vulkaneifeloase.de";
 const APP_URL = "https://pati380.github.io/Haushaltsbuch/fewo.html";
 /* Auf der Test-Website gehen Mails an Gäste nur an diese Adressen */
 const TEST_ERLAUBT = ["tillgroessges@googlemail.com", "tillgroessges@gmail.com", "patrickmorbach84@gmail.com", MAIL];
-const TAGESLIMIT = { anfrage: 25, kontakt: 40, mappe: 300 };
+const TAGESLIMIT = { anfrage: 25, kontakt: 40, mappe: 300, mail: 150 };
+/* Verwaltungsprogramm: nur diese Google-Konten dürfen über info@ senden (wie die Firestore-Regeln) */
+const VERWALTUNG = ["tillgroessges@googlemail.com", "tillgroessges@gmail.com", "patrickmorbach84@gmail.com"];
+const ORIGINS = ["https://pati380.github.io"];
 
 /* ---------- Hilfen ---------- */
 const hostOf = req => String(req.headers["x-forwarded-host"] || req.headers["x-fh-requested-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
@@ -58,11 +61,11 @@ async function smtpPass() {
   const v = Buffer.from(j.payload.data, "base64").toString("utf8").replace(/[\r\n]+$/, "");
   pwCache = { t: Date.now(), v }; return v;
 }
-async function mail(to, { subject, text }) {
+async function mail(to, { subject, text, bcc, attachments }) {
   const pass = await smtpPass();
   if (!pass || pass === "PLATZHALTER") { logger.warn("Kein Postfach-Passwort hinterlegt – Mail nicht gesendet", { subject }); return false; }
   const tp = nodemailer.createTransport({ host: "smtp.ionos.de", port: 465, secure: true, auth: { user: MAIL, pass } });
-  await tp.sendMail({ from: { name: "Vulkaneifeloase", address: MAIL }, replyTo: MAIL, to, subject: subject.replace(/[\r\n]+/g, " "), text });
+  await tp.sendMail({ from: { name: "Vulkaneifeloase", address: MAIL }, replyTo: MAIL, to, bcc, subject: subject.replace(/[\r\n]+/g, " "), text, attachments });
   return true;
 }
 const mailSicher = async (to, m) => { try { return await mail(to, m); } catch (e) { logger.error("Mail fehlgeschlagen", { msg: e.message, subject: m.subject }); return false; } };
@@ -120,7 +123,7 @@ async function kontakt(req, res, test) {
   const p = L.pruefeKontakt(req.body);
   if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
   if (await tagesLimit("kontakt")) return send(res, 429, { ok: false, err: "limit" });
-  const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test));
+  const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test, APP_URL));
   if (!ok) return send(res, 503, { ok: false, err: "mail" });
   send(res, 200, { ok: true });
 }
@@ -159,6 +162,25 @@ async function mappe(req, res, test) {
   send(res, 200, { ok: true, mpx, pin: L.pinNach(g.pinRegel, info.anreise), anreise: info.anreise, abreise: info.abreise, name: info.name });
 }
 
+/* Antwortfeld im Verwaltungsprogramm: Mail an Gäste über info@, nur mit Anmeldung der Gastgeber */
+async function mailVerwaltung(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  if (zuViel(u.uid, "mail", 40, 60)) return send(res, 429, { ok: false, err: "limit" });
+  const p = L.pruefeMail(req.body); if (!p.ok) return send(res, 400, p);
+  if (await tagesLimit("mail")) return send(res, 429, { ok: false, err: "limit" });
+  const d = p.d;
+  let ok;
+  try { ok = await mail(d.an, { subject: d.betreff, text: d.text, bcc: d.kopie ? await hostAdresse() : undefined, attachments: d.anh }); }
+  catch (e) { logger.error("Mail aus der Verwaltung fehlgeschlagen", { msg: e.message }); return send(res, 502, { ok: false, err: "smtp", msg: String(e.message || "").slice(0, 200) }); }
+  if (!ok) return send(res, 503, { ok: false, err: "nopass" });
+  const eintrag = { am: new Date().toISOString(), an: d.an, betreff: d.betreff, von: u.email, anh: d.anh.length, kopie: d.kopie };
+  await db.doc("fewoverwaltung/maillog").set({ m: { [d.buchung]: admin.firestore.FieldValue.arrayUnion(eintrag) } }, { merge: true });
+  logger.info("Mail aus der Verwaltung", { buchung: d.buchung, anh: d.anh.length });
+  send(res, 200, { ok: true, am: eintrag.am });
+}
+
 exports.api = onRequest({
   region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`,
@@ -166,6 +188,12 @@ exports.api = onRequest({
 }, async (req, res) => {
   const host = hostOf(req), test = isTest(host);
   const pfad = req.path.replace(/^\/api/, "").replace(/\/+$/, "") || "/";
+  const origin = req.headers.origin;
+  if (origin && ORIGINS.includes(origin)) {
+    res.set({ "Access-Control-Allow-Origin": origin, "Vary": "Origin", "Access-Control-Allow-Headers": "authorization, content-type",
+      "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "3600" });
+  }
+  if (req.method === "OPTIONS") return res.status(204).send("");
   try {
     if (req.method === "GET" && pfad === "/frei") return await frei(req, res, test);
     if (req.method === "POST") {
@@ -173,6 +201,7 @@ exports.api = onRequest({
       if (pfad === "/anfrage") return await anfrage(req, res, test);
       if (pfad === "/kontakt") return await kontakt(req, res, test);
       if (pfad === "/mappe") return await mappe(req, res, test);
+      if (pfad === "/mail") return await mailVerwaltung(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {

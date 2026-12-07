@@ -104,6 +104,8 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
 .sheet{background:var(--paper);color:var(--ink);width:210mm;max-width:none;min-height:297mm;margin:0 auto;padding:16mm 17mm 18mm;box-shadow:0 1px 3px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.08)}
 .note{background:var(--accent-soft);color:var(--fg);border-radius:var(--r);padding:10px 14px;font-size:14px;margin-bottom:14px}
 .mailbox{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.compose{border-color:var(--acc,var(--line));box-shadow:0 1px 0 var(--line)}.compose textarea{min-height:240px;font-family:var(--f-body);font-size:14px;line-height:1.5}
+.att{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 6px 4px 10px;border-radius:999px;background:var(--surface-2)}.att button{border:0;background:none;color:inherit;cursor:pointer;font-size:17px;line-height:1;padding:0 4px}
 .mailbox pre{white-space:pre-wrap;font-family:var(--f-body);font-size:14px;margin:8px 0 0;background:var(--bg);border-radius:6px;padding:12px;max-height:420px;overflow:auto}
 table.yr{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
 table.yr th,table.yr td{white-space:nowrap;padding:5px 6px;border-bottom:1px solid var(--line);text-align:right}
@@ -606,7 +608,7 @@ function demoSeed(){
 function boot(){
   if(!store.fb && store.empty && store.empty()) demoSeed();
   const need = ["fewo","einst","urlaub","vset","vbu","vre","vga","vka"];
-  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); } else if(S.loaded.ready){ scheduleRender(); } };
+  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); handleHash(); } else if(S.loaded.ready){ scheduleRender(); } };
   const onErr = e => { showErr(e); };
   store.listenCol("fewo", m=>{ S.fw=m||{}; if(S.loaded.ready) rebuildBookings(); done("fewo"); }, onErr);
   store.listenDoc("config/einstellungen", d=>{ S.einst=d||{}; applyRates(); done("einst"); }, onErr);
@@ -614,6 +616,7 @@ function boot(){
   store.listenDoc(COLV+"/einstellungen", d=>{ if(d){ lastW[COLV+"/einstellungen"]=JSON.stringify(clean(d)); S.settings=Object.assign(defaultSettings(), d); } applyRates(); done("vset"); }, onErr);
   store.listenDoc(COLV+"/buchungen", d=>{ S.ext=(d&&d.m)||{}; Object.entries(S.ext).forEach(([k,v])=>lastExt[k]=JSON.stringify(v)); if(S.loaded.ready) rebuildBookings(); done("vbu"); }, onErr);
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
+  store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/garagen", d=>{ if(d){ lastW[COLV+"/garagen"]=JSON.stringify(clean(d)); S.garages=d.g||[]; } done("vga"); }, onErr);
   store.listenDoc(COLV+"/kalender", d=>{ if(d){ let list = d.m ? Object.values(d.m) : (d.n||[]); if(!d.m && d.n && d.n.length){ /* alte Form einmalig umziehen */ const m={}; d.n.forEach(n=>{ n.id=n.id||uid(); m[n.id]=n; }); store.set(COLV+"/kalender", {m}).catch(()=>{}); list=Object.values(m); }
       list=list.filter(n=>n&&n.id); list.sort((x,y)=>(x.d||"").localeCompare(y.d||"")); Object.keys(lastNote).forEach(k=>delete lastNote[k]); list.forEach(n=>lastNote[n.id]=JSON.stringify(n)); S.notes=list; } done("vka"); }, onErr);
@@ -882,6 +885,72 @@ function mails(b){
     `We have not yet received payment of ${M(c.total)} for your booking from ${D(b.anreise)} to ${D(b.abreise)} (due on ${D(c.zahlFrist)}). Please transfer the amount by ${D(addDays(todayISO(),7))} at the latest. If payment is not received by then, we reserve the right to cancel the booking; the cancellation terms in your booking confirmation will then apply.`, `Voor uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} hebben wij tot op heden geen betaling van ${M(c.total)} ontvangen (verschuldigd op ${D(c.zahlFrist)}). Wilt u het bedrag uiterlijk ${D(addDays(todayISO(),7))} overmaken? Ontvangen wij de betaling niet binnen deze termijn, dan behouden wij ons het recht voor de boeking te annuleren; dan gelden de annuleringsvoorwaarden uit uw boekingsbevestiging.`)}\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic}\n\n${sign}`;
   return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind]];
 }
+
+/* ================= Antwortfeld: E-Mails über info@ (Server-Funktion /api/mail) ================= */
+const MAIL_API = "https://europe-west3-haushaltsbuch-b4f70.cloudfunctions.net/api/mail";
+const MAILDRAFT = {};      /* Entwürfe nur im Speicher – keine Gästedaten im Browser-Speicher */
+let FREE_MAIL = false;     /* freie Nachricht (z. B. Antwort aufs Kontaktformular) oben in der Übersicht */
+const mailT = l => (d,e,n) => l==="en"?e:l==="nl"?(n??e):d;
+const mailSign = l => { const T=mailT(l); return `${T("Viele Grüße","Kind regards","Met vriendelijke groet")}\n${S.settings.vName}\n${S.settings.objName}\ninfo@fewo-vulkaneifeloase.de`; };
+function mailDraft(key, b){
+  if(!MAILDRAFT[key]){ const l=b?(b.lang||"de"):"de", T=mailT(l);
+    MAILDRAFT[key] = b ? { an:b.gEmail||"", betreff:`${T("Ihre Buchung","Your booking","Uw boeking")} – ${S.settings.objName}, ${fD(b.anreise,l)}–${fD(b.abreise,l)}`,
+        text:`${T(`Guten Tag ${b.gName||""},`,`Dear ${b.gName||"guest"},`,`Beste ${b.gName||"gast"},`)}\n\n\n\n${mailSign(l)}`, kopie:true, files:[], msg:"" }
+      : { an:"", betreff:"", text:`\n\n\n${mailSign("de")}`, kopie:true, files:[], msg:"" }; }
+  return MAILDRAFT[key]; }
+const fDT = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); };
+function composeHtml(key, b){
+  const d=mailDraft(key,b), log=(((S.maillog||{})[key])||[]).slice().reverse();
+  return `<div class="mailbox compose" id="compose">
+   <div class="toolbar" style="margin:0"><h3 style="margin:0">${b?"Nachricht an den Gast":"Neue Nachricht"}</h3><span class="sp"></span>${b?"":`<button class="btn" data-act="mailClose">Schließen</button>`}</div>
+   <p class="hint" style="margin:6px 0 10px">Geht über info@fewo-vulkaneifeloase.de – eure private Adresse bleibt verborgen. Antworten des Gastes landen wieder bei info@ und damit in eurem Postfach.</p>
+   <div class="grid">
+    <label class="f wide">An<input type="email" data-mf="an" data-mk="${key}" value="${esc(d.an)}" autocomplete="off"></label>
+    <label class="f wide">Betreff<input data-mf="betreff" data-mk="${key}" value="${esc(d.betreff)}" autocomplete="off"></label>
+    <label class="f wide">Text<textarea data-mf="text" data-mk="${key}" rows="12">${esc(d.text)}</textarea></label>
+   </div>
+   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><label class="btn">Anhang (PDF, JPG, PNG) …<input type="file" data-mfile="${key}" accept="application/pdf,image/jpeg,image/png" multiple hidden></label>
+    ${d.files.map((f,i)=>`<span class="att">${esc(f.name)} · ${Math.max(1,Math.round(f.size/1024))} KB<button type="button" data-act="mailRmFile" data-k="${key}" data-i="${i}" aria-label="Anhang entfernen">×</button></span>`).join("")}</div>
+   <label class="chk" style="margin:10px 0"><input type="checkbox" data-mf="kopie" data-mk="${key}"${d.kopie?" checked":""}> Kopie an info@ (landet zur Ablage in eurem Postfach)</label>
+   <div class="toolbar" style="margin:0"><button class="btn primary" data-act="mailSend" data-k="${key}"${d.busy?" disabled":""}>${d.busy?"Wird gesendet …":"Über info@ senden"}</button><span class="hint" id="mailMsg_${key}" role="status">${esc(d.msg||"")}</span></div>
+   ${log.length?`<p class="hint" style="margin:12px 0 0"><b>Bereits gesendet:</b><br>${log.map(e=>`${fDT(e.am)} · ${esc(e.betreff)} · an ${esc(e.an)}${e.anh?` · ${e.anh} ${e.anh>1?"Anhänge":"Anhang"}`:""}`).join("<br>")}</p>`:""}
+  </div>`; }
+async function mailFiles(key, list){ const d=MAILDRAFT[key]; if(!d) return;
+  for(const f of [...list]){
+    if(!/^(application\/pdf|image\/(jpeg|png))$/.test(f.type)){ toast("Nur PDF, JPG oder PNG"); continue; }
+    if(d.files.length>=5){ toast("Höchstens 5 Anhänge"); break; }
+    if(d.files.reduce((a,x)=>a+x.size,0)+f.size > 7*1024*1024){ toast("Anhänge zusammen höchstens 7 MB"); continue; }
+    const data = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=rej; r.readAsDataURL(f); });
+    d.files.push({name:f.name, type:f.type, size:f.size, data}); }
+  deferRender(); }
+async function mailSend(key){
+  const d=MAILDRAFT[key]; if(!d || d.busy) return;
+  const say = m => { d.msg=m; const el=$("#mailMsg_"+key); if(el) el.textContent=m; };
+  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(d.an.trim())) return say("Bitte eine gültige E-Mail-Adresse eintragen (nur eine).");
+  if(!d.betreff.trim() || !d.text.trim()) return say("Bitte Betreff und Text ausfüllen.");
+  let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
+  if(!tok) return say("Senden geht nur in der echten Verwaltung mit Google-Anmeldung.");
+  d.busy=true; d.msg=""; deferRender();
+  let r={};
+  try{ const res=await fetch(MAIL_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},
+      body:JSON.stringify({an:d.an.trim(), betreff:d.betreff, text:d.text, kopie:!!d.kopie, buchung:key==="frei"?null:key, dateien:d.files.map(f=>({name:f.name,type:f.type,data:f.data}))})});
+    r=await res.json().catch(()=>({})); r.status=res.status; }catch(_){ r={status:0}; }
+  d.busy=false;
+  if(r.ok){ const b=key==="frei"?null:S.bookings.find(x=>x.id===key)||null; delete MAILDRAFT[key]; const nd=mailDraft(key,b); nd.an=d.an; nd.msg=`Gesendet am ${fDT(r.am||new Date().toISOString())} ✓`; toast("E-Mail gesendet"); deferRender(); return; }
+  d.msg = ({login:"Bitte neu anmelden – die Anmeldung ist abgelaufen oder nicht freigegeben.", nopass:"Im Server fehlt das Postfach-Passwort (Secret Manager).", an:"Die Empfänger-Adresse stimmt nicht.", leer:"Bitte Betreff und Text ausfüllen.", anhang:"Ein Anhang hat ein nicht erlaubtes Format.", groesse:"Die Anhänge sind zu groß (zusammen höchstens 7 MB).", limit:"Zu viele E-Mails in kurzer Zeit – bitte später noch einmal."})[r.err]
+    || (r.err==="smtp" ? "Der Mailserver hat abgelehnt" + (r.msg?": "+r.msg:".") : "Senden hat nicht geklappt. Internetverbindung prüfen und noch einmal versuchen.");
+  deferRender(); }
+/* Links aus den Benachrichtigungs-Mails: #buchung=<id> öffnet die Buchung, #antwort=… einen fertigen Antwort-Entwurf */
+function handleHash(){ const h=location.hash; if(!S.loaded.ready || h.length<2) return; let m;
+  if((m=/^#buchung=([A-Za-z0-9_-]{2,60})$/.exec(h))){ if(!S.bookings.some(b=>b.id===m[1])){ toast("Buchung nicht gefunden (vielleicht schon gelöscht)"); } else { S.ui.tab="buchungen"; S.ui.selB=m[1]; S.ui.subB="uebersicht"; } }
+  else if((m=/^#antwort=(.+)$/.exec(h))){ try{ const o=JSON.parse(decodeURIComponent(m[1])); const l=o.l==="nl"?"nl":o.l==="de"?"de":"en", T=mailT(l), n=String(o.n||"").slice(0,80);
+      MAILDRAFT.frei={ an:String(o.an||"").slice(0,160), betreff:T("Ihre Nachricht an die Vulkaneifeloase","Your message to Vulkaneifeloase","Uw bericht aan de Vulkaneifeloase"),
+        text:`${T(`Guten Tag ${n},`,`Dear ${n},`,`Beste ${n},`)}\n\n\n\n${mailSign(l)}${o.m?`\n\n${T("Ihre Nachricht","Your message","Uw bericht")}:\n${String(o.m).slice(0,600).split("\n").map(x=>"> "+x).join("\n")}`:""}`, kopie:true, files:[], msg:"" };
+      FREE_MAIL=true; S.ui.tab="uebersicht"; }catch(_){ toast("Der Antwort-Link ist unvollständig."); } }
+  else return;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(_){}
+  saveUi(); render(); window.scrollTo(0,0); }
+window.addEventListener("hashchange", handleHash);
 
 /* ================= Preisanalyse: Rechenkern ================= */
 const numList = s => String(s||"").split(/[;,]\s*|\s+/).map(num).filter(x=>x>0);
@@ -1203,7 +1272,7 @@ function editorBooking(b){
      ${b._draft?"":`<div class="toolbar" style="margin-top:16px">${b.status==="storniert"||b.status==="storniert_bezahlt"?`<button class="btn" data-act="reakt">Wieder aktivieren</button>`:`<button class="btn" data-act="stornoFrei">Storniert (kostenlos)</button><button class="btn" data-act="stornoBez">Storniert, Gast zahlt trotzdem</button>`}</div>`}`;
   else if(sub==="daten") body = formBooking(b);
   else if(sub==="bestaetigung") body = checksHtml(checksBooking(b)) + `<p class="hint" style="margin:0 0 10px">Als PDF speichern und an die E-Mail „Buchungsbestätigung“ (unter „E-Mails“) anhängen. Das Datum oben ist der heutige Tag.</p>` + docToolbar("bestaetigung", b.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docBestaetigung(b)}</div></div>`;
-  else body = docToolbar("mails", b.lang, "", true) + mails(b).map(([t,txt],i)=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div><pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
+  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map(([t,txt],i)=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div><pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
   const canDel = b._draft || !b.core || b.src==="app";
   return `<div class="panel">
     <div class="toolbar"><h2>${esc(bookingLabel(b))}</h2><span class="pill">${esc(CH_LABEL(b))}</span><span class="sp"></span>
@@ -1327,6 +1396,7 @@ function viewUebersicht(v){
   const qk=Object.keys(qs).sort().reverse().slice(0,6);
   const sy = S.ui.stYear || String(new Date().getMonth()<3 ? +y-1 : +y);
   v.innerHTML = `<div class="stack">
+   ${FREE_MAIL?composeHtml("frei",null):`<div class="toolbar" style="margin:0"><span class="sp"></span><button class="btn" data-act="mailNew">✉ Neue Nachricht über info@</button></div>`}
    <div class="kpis"><div class="kpi"><span>Kontonetto ${y} bis heute</span><b>${money(td(y))}</b><small>Vorjahr gleicher Zeitraum ${money(td(py))}</small></div>
      <div class="kpi"><span>Gebucht ${y} gesamt</span><b>${money(cy.b)}</b><small>${cy.n} Nächte · ${cy.c} Buchungen</small></div>
      <div class="kpi"><span>Noch stornierbar</span><b>${offen.length}</b><small>${offen.length?money(offen.reduce((a,x)=>a+x.d.netto,0))+" Kontonetto":"alles sicher"}</small></div>
@@ -1507,7 +1577,7 @@ function viewSettings(v){ const s=S.settings;
   <p class="hint" style="margin:0 0 16px">Diese Angaben stehen in allen Verträgen und Rechnungen. Felder mit <span class="review">prüfen</span> haben wir nicht aus euren Unterlagen und solltet ihr selbst ausfüllen oder bestätigen.</p>
   <fieldset><legend>Vermieter und Unterkunft</legend><div class="grid">
    ${F("Vermieter (Name)","vName",s.vName)}${F("Straße","vStrasse",s.vStrasse)}${F("PLZ","vPlz",s.vPlz)}${F("Ort","vOrt",s.vOrt)}${F("Land","vLand",s.vLand)}
-   ${F("E-Mail","vEmail",s.vEmail,{review:!s.vEmail})}${F("Telefon","vTel",s.vTel,{review:!s.vTel})}
+   ${F("E-Mail","vEmail",s.vEmail,{review:!s.vEmail,hint:"Steht auf Rechnung und Bestätigung – am besten info@fewo-vulkaneifeloase.de, nie die private Adresse."})}${F("Telefon","vTel",s.vTel,{review:!s.vTel})}
    ${F("Name der Unterkunft","objName",s.objName)}
    
    ${F("Regelbelegung (Personen)","maxPers",s.maxPers,{type:"number",hint:"so viele Gäste ohne Absprache"})}${F("Höchstens in Ausnahmefällen","maxPersAusnahme",s.maxPersAusnahme,{type:"number",hint:"nur nach Absprache mit den Gästen"})}
@@ -1604,6 +1674,8 @@ const STRUCT = new Set(["gTyp","preisModus","hund","kautionArt","steuerModus","s
 document.addEventListener("input", onField); document.addEventListener("change", onField);
 function onField(ev){
   const el = ev.target;
+  if(el.dataset.mf){ const d=MAILDRAFT[el.dataset.mk]; if(d) d[el.dataset.mf] = el.type==="checkbox" ? el.checked : el.value; return; }
+  if(el.dataset.mfile){ if(ev.type==="change"){ mailFiles(el.dataset.mfile, el.files); el.value=""; } return; }
   if(el.dataset.mo && ev.type==="change"){ const b=curB(); if(!b) return; b.meldeOk=el.checked; b.meldeOkAm=el.checked?todayISO():""; b._touched=true; save(); deferRender(); toast(el.checked?"Meldeschein abgehakt":"Haken entfernt"); return; }
   if(el.dataset.kz && ev.type==="change"){ const b=curB(); if(!b) return; b.kautionZurueck=el.checked; b._touched=true; save(); deferRender(); return; }
   if(el.dataset.nsp && ev.type==="change"){ const n=S.notes.find(x=>x.id===el.dataset.id); if(!n) return; n.sperre=Object.assign({}, n.sperre||{}, {[el.dataset.nsp]:el.checked}); save(); deferRender(); return; }
@@ -1690,6 +1762,13 @@ document.addEventListener("click", async ev=>{
       a==="print"?printDoc(html,name):wordDoc(html,name); break; }
     case "copyMail": copy(mails(b)[+t.dataset.i][1]); break;
     case "copyMappe": copy(mappeLink(b)); break;
+    case "mailSend": mailSend(t.dataset.k); break;
+    case "mailRmFile": { const d=MAILDRAFT[t.dataset.k]; if(d){ d.files.splice(+t.dataset.i,1); ru(); } break; }
+    case "mailNew": FREE_MAIL=true; mailDraft("frei",null); ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
+    case "mailClose": FREE_MAIL=false; ru(); break;
+    case "mailUse": { const txt=mails(b)[+t.dataset.i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
+      if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; d.msg = +t.dataset.i===0 ? "Vorlage übernommen – jetzt noch das PDF der Bestätigung als Anhang dazulegen." : "Vorlage übernommen."; ru();
+      setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break; }
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }

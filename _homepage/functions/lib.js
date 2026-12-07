@@ -114,6 +114,28 @@ function pruefeKontakt(body) {
   return { ok: true, d: { name, email, msg, lang: LANGS.includes(f.lang) ? f.lang : "de" } };
 }
 
+/* ---------- Mail aus dem Verwaltungsprogramm (Antwortfeld) ---------- */
+const MAIL_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const MAIL_MAX = 8 * 1024 * 1024;   /* Anhänge zusammen */
+function pruefeMail(body) {
+  const f = body || {};
+  const an = txt(f.an, 160).toLowerCase();
+  if (!EMAIL.test(an)) return { ok: false, err: "an" };
+  const betreff = txt(f.betreff, 200), text = txt(f.text, 20000, true);
+  if (!betreff || !text) return { ok: false, err: "leer" };
+  const buchung = typeof f.buchung === "string" && /^[A-Za-z0-9_-]{2,60}$/.test(f.buchung) ? f.buchung : "frei";
+  const dat = Array.isArray(f.dateien) ? f.dateien : [];
+  if (dat.length > 5) return { ok: false, err: "anhang" };
+  let sum = 0; const anh = [];
+  for (const x of dat) {
+    if (!x || !MAIL_TYPES.includes(x.type) || typeof x.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(x.data)) return { ok: false, err: "anhang" };
+    const content = Buffer.from(x.data, "base64"); sum += content.length;
+    if (sum > MAIL_MAX) return { ok: false, err: "groesse" };
+    anh.push({ filename: txt(x.name, 120).replace(/[\\/:*?"<>|]+/g, "_") || "Anhang", content, contentType: x.type });
+  }
+  return { ok: true, d: { an, betreff, text, kopie: f.kopie === true, buchung, anh } };
+}
+
 /* ---------- Gästemappe ---------- */
 const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const normCode = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
@@ -228,18 +250,22 @@ function mailHost(d, { test, id, appUrl }) {
     `E-Mail:   ${d.email}`, d.tel ? `Telefon:  ${d.tel}` : null, d.adr ? `Adresse:  ${d.adr}` : null, d.land ? `Land:     ${d.land}` : null,
     `Sprache:  ${d.lang.toUpperCase()}`,
     d.msg ? "" : null, d.msg ? `Nachricht:\n${d.msg}` : null, "",
-    `Die Buchung steht als Anfrage im Verwaltungsprogramm: ${appUrl}`,
-    "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten über info@ (IONOS-Webmail).",
+    `Öffnen und antworten (Verwaltungsprogramm → E-Mails): ${appUrl}#buchung=${id}`,
+    "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@).",
     `Nr. ${id}`,
   ];
   return { subject, text: text.filter(x => x !== null).join("\n") };
 }
 
-function mailKontakt(d, test) {
+function antwortLink(appUrl, d) {
+  return `${appUrl}#antwort=${encodeURIComponent(JSON.stringify({ an: d.email, n: d.name, l: d.lang, m: d.msg.slice(0, 600) }))}`;
+}
+function mailKontakt(d, test, appUrl) {
   return { subject: `${test ? "[TEST] " : ""}Kontaktformular: ${d.name}`,
     text: [test ? "TEST von der Test-Website." : null, test ? "" : null, `Von: ${d.name} <${d.email}> (Sprache ${d.lang.toUpperCase()})`, "", d.msg, "",
-      "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antwort über info@ (IONOS-Webmail)."].filter(x => x !== null).join("\n") };
+      `Antworten (öffnet das Verwaltungsprogramm mit fertigem Entwurf): ${antwortLink(appUrl || "", d)}`, "",
+      "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
 module.exports = { P, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pinNach, newId, extRecord, mailGast, mailHost, mailKontakt };
+  CODE_ABC, normCode, pinNach, newId, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
