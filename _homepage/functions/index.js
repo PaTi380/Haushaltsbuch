@@ -216,6 +216,7 @@ async function gcal(tok, method, url, body) {
     if ((r.status === 429 || r.status >= 500 || /rateLimitExceeded/.test(t)) && versuch < 3) { await new Promise(s => setTimeout(s, 800 * (versuch + 1))); continue; }
     if (r.status === 404) throw new KalFehler("kalender", "Kalender nicht gefunden oder nicht freigegeben");
     if (/accessNotConfigured|SERVICE_DISABLED|has not been used/.test(t)) throw new KalFehler("api", "Google-Kalender-Schnittstelle ist im Projekt nicht eingeschaltet");
+    if (/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(t)) throw new KalFehler("scope", "Server-Konto hat keine Kalender-Berechtigung (Scope)");
     if (r.status === 403) throw new KalFehler("rechte", "Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben");
     throw new KalFehler("google", `Google ${r.status}: ${t.slice(0, 200)}`);
   }

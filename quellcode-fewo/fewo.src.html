@@ -1000,7 +1000,7 @@ async function kalSync(manuell){
 function kalText(){ if(KAL.lauf) return "Gleiche ab …"; if(!KAL.am) return "";
   const z = KAL.am ? ` (${new Date(KAL.am).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr)` : "";
   if(KAL.ok) return `Zuletzt abgeglichen${z}: ${KAL.gesamt} Einträge, ${KAL.neu} neu, ${KAL.geaendert} geändert, ${KAL.geloescht} gelöscht.`;
-  return ({keinkalender:"Keine Kalender-ID gespeichert.", api:"Die Google-Kalender-Schnittstelle ist im Projekt noch nicht eingeschaltet.", kalender:"Kalender nicht gefunden – ist er für das Verwaltungsprogramm freigegeben und die ID richtig?", rechte:"Der Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben.", login:"Nicht angemeldet.", netz:"Keine Verbindung zum Server.", limit:"Zu viele Abgleiche – bitte kurz warten."}[KAL.err] || "Abgleich fehlgeschlagen.") + z; }
+  return ({keinkalender:"Keine Kalender-ID gespeichert.", api:"Die Google-Kalender-Schnittstelle ist im Projekt noch nicht eingeschaltet.", kalender:"Kalender nicht gefunden – ist er für das Verwaltungsprogramm freigegeben und die ID richtig?", rechte:"Der Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben.", scope:"Der Server darf noch nicht auf Google-Kalender zugreifen (Technik) – bitte Claude Bescheid sagen.", login:"Nicht angemeldet.", netz:"Keine Verbindung zum Server.", limit:"Zu viele Abgleiche – bitte kurz warten."}[KAL.err] || "Abgleich fehlgeschlagen.") + z; }
 const MAILDRAFT = {};      /* Entwürfe nur im Speicher – keine Gästedaten im Browser-Speicher */
 let FREE_MAIL = false;     /* freie Nachricht (z. B. Antwort aufs Kontaktformular) oben in der Übersicht */
 const mailT = l => (d,e,n) => l==="en"?e:l==="nl"?(n??e):d;
