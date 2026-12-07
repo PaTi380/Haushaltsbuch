@@ -47,7 +47,16 @@
           ]
         },
         {
-          "source": "**/*.@(js|html)",
+          "source": "**/@(*.js|*.html|index)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/",
           "headers": [
             {
               "key": "Cache-Control",
@@ -110,7 +119,16 @@
           ]
         },
         {
-          "source": "**/*.@(js|html)",
+          "source": "**/@(*.js|*.html|index)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/",
           "headers": [
             {
               "key": "Cache-Control",
