@@ -182,4 +182,7 @@ const MM = L.mailMelde(MF[0].e, { checkin: "https://avs.example/x", objName: "Vu
 assert(MM.subject.startsWith("Herinnering") && MM.text.includes("https://avs.example/x") && MM.text.includes("Beste Jan") && MM.text.includes("8 december 2026"));
 assert(L.mailMelde({ lang: "de" }, { checkin: "L", a: "2026-12-09" }).text.includes("bis spätestens Dienstag, 8. Dezember 2026"));
 
+const KA = L.kalenderEintraege({ today, cores: [{ id: "alt1", p: "Booking.com", a: "2026-01-02", ab: "2026-01-04" }], ext: {} });
+assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Meldeschein"));
+
 console.log("Alle Tests bestanden.");

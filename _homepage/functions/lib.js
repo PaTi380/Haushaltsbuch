@@ -221,10 +221,10 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
     const erw = core ? (+core.erw || 0) : (+e.erw || 0), ki = core ? (+core.ki || 0) : (+e.kinder || 0);
     const anfrage = !core && (e.status || "anfrage") === "anfrage";
     const plat = platOf(core && core.p, e.channel, e.quelle);
-    const titel = `${anfrage ? "Anfrage: " : ""}${erw + ki}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
+    const titel = `${anfrage ? "Anfrage: " : ""}${erw + ki || "?"}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
     const n = diff(a, ab);
     const text = [e.gName ? `Gast: ${e.gName}` : "", `${n} ${n === 1 ? "Nacht" : "Nächte"}, ${erw} Erw.${ki ? `, ${ki} ${ki === 1 ? "Kind" : "Kinder"}` : ""}`,
-      e.gTel ? `Telefon: ${e.gTel}` : "", anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : "Meldeschein fehlt noch.",
+      e.gTel ? `Telefon: ${e.gTel}` : "", anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : ab >= today ? "Meldeschein fehlt noch." : "",
       appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n");
     R.push({ k: "b:" + id, titel, start: a, ende: add(ab, 1), text });
     if (!anfrage && !e.meldeOk && a >= today) {
