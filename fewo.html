@@ -1020,6 +1020,11 @@ async function mailSend(key){
   d.msg = ({login:"Bitte neu anmelden – die Anmeldung ist abgelaufen oder nicht freigegeben.", nopass:"Im Server fehlt das Postfach-Passwort (Secret Manager).", an:"Die Empfänger-Adresse stimmt nicht.", leer:"Bitte Betreff und Text ausfüllen.", anhang:"Ein Anhang hat ein nicht erlaubtes Format.", groesse:"Die Anhänge sind zu groß (zusammen höchstens 7 MB).", limit:"Zu viele E-Mails in kurzer Zeit – bitte später noch einmal."})[r.err]
     || (r.err==="smtp" ? "Der Mailserver hat abgelehnt" + (r.msg?": "+r.msg:".") : "Senden hat nicht geklappt. Internetverbindung prüfen und noch einmal versuchen.");
   deferRender(); }
+/* Mail-Vorlage (z. B. Buchungsbestätigung) ins Antwortfeld übernehmen */
+function useTemplate(b, i){ const txt=mails(b)[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
+  if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||"";
+  d.msg = i===0 ? "Vorlage übernommen – jetzt noch das PDF der Bestätigung anhängen (Reiter „Bestätigung“ → Drucken / PDF → als PDF sichern)." : "Vorlage übernommen."; saveUi(); render();
+  setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); }
 /* Links aus den Benachrichtigungs-Mails: #buchung=<id> öffnet die Buchung, #antwort=… einen fertigen Antwort-Entwurf */
 function handleHash(){ const h=location.hash; if(!S.loaded.ready || h.length<2) return; let m;
   if((m=/^#buchung=([A-Za-z0-9_-]{2,60})$/.exec(h))){ if(!S.bookings.some(b=>b.id===m[1])){ toast("Buchung nicht gefunden (vielleicht schon gelöscht)"); } else { S.ui.tab="buchungen"; S.ui.selB=m[1]; S.ui.subB="uebersicht"; } }
@@ -1343,8 +1348,13 @@ function editorBooking(b){
     const ov=overlaps(b), nc=noteClash(b); if(!ov.length && !nc.length) return "";
     return `<div class="check err" style="margin-bottom:12px"><b>Achtung</b><span>${ov.length?`Überschneidung mit ${ov.map(o=>`${esc(bookingLabel(o))} (${fD(o.anreise)}–${fD(o.abreise)}, ${esc(CH_LABEL(o))})`).join(", ")}. Bitte sofort klären, sonst droht eine Doppelbelegung.`:""}${nc.length?` Im Kalender eingetragen: ${nc.map(n=>`${(NOTE_ART[n.art]||[""])[0]} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""}`).join(", ")}.`:""}</span></div>`; })();
   const mbTop = !b.meldeOk && b.anreise && b.anreise>=todayISO() && b.anreise<=addDays(todayISO(),3);
+  const gesendet = ((S.maillog||{})[b.id]||[]).length>0;
+  const stepBox = isPlat(b) || b._draft ? "" : OFFEN.includes(b.status)
+      ? `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen</button></span></div>`
+    : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
+      ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
-  if(sub==="uebersicht") body = warnOv + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
+  if(sub==="uebersicht") body = warnOv + stepBox + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
      ${mbTop?"":`<div style="margin-top:14px">${meldeBox(b)}</div>`}
      ${b.hpTest?`<div class="check err" style="margin-top:14px"><b>Test</b><span>Diese Anfrage kam von der Test-Website. Sie wird nie ins Haushaltsbuch übernommen – zum Ausprobieren gern bestätigen, danach löschen.</span></div>`:""}
@@ -1851,9 +1861,9 @@ document.addEventListener("click", async ev=>{
     case "mailRmFile": { const d=MAILDRAFT[t.dataset.k]; if(d){ d.files.splice(+t.dataset.i,1); ru(); } break; }
     case "mailNew": FREE_MAIL=true; mailDraft("frei",null); ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "mailClose": FREE_MAIL=false; ru(); break;
-    case "mailUse": { const txt=mails(b)[+t.dataset.i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
-      if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; d.msg = +t.dataset.i===0 ? "Vorlage übernommen – jetzt noch das PDF der Bestätigung als Anhang dazulegen." : "Vorlage übernommen."; ru();
-      setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break; }
+    case "mailUse": useTemplate(b, +t.dataset.i); break;
+    case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
+    case "confirmB": if(arm(t,"Wirklich bestätigen?")){ b.status="bestaetigt"; b._dirty=true; b._touched=true; rr(); toast("Bestätigt – jetzt die Bestätigung an den Gast schicken"); } break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }
