@@ -225,8 +225,9 @@ async function gcal(tok, method, url, body) {
   }
 }
 async function kalenderSyncJetzt() {
-  const st = await db.doc("fewoverwaltung/einstellungen").get();
-  const cal = String((st.exists && st.data().gcalId) || "").trim();
+  const [st, alt] = await Promise.all([db.doc("fewoverwaltung/einstellungen").get(), db.doc("homepage/kalender").get()]);
+  /* Kalender-ID aus den Einstellungen; fehlt sie (ein Gerät mit altem Stand hat die Einstellungen überschrieben), gilt die zuletzt benutzte */
+  const cal = String((st.exists && st.data().gcalId) || (alt.exists && alt.data().cal) || "").trim();
   if (!cal) return { ok: false, err: "keinkalender" };
   const today = L.heute(), y = +today.slice(0, 4);
   const [snaps, kal, bu] = await Promise.all([
@@ -257,7 +258,7 @@ async function kalenderSyncJetzt() {
   }
   for (const ev of map.values()) weg.push(ev.id);
   for (const id of weg) { await gcal(tok, "DELETE", `${base}/${encodeURIComponent(id)}`); geloescht++; }
-  return { ok: true, neu, geaendert, geloescht, gesamt: soll.length };
+  return { ok: true, neu, geaendert, geloescht, gesamt: soll.length, cal };
 }
 /* immer nur ein Abgleich gleichzeitig je Instanz; wer während eines Laufs kommt, bekommt den nächsten Lauf */
 let kalLauf = null, kalNoch = null;
@@ -265,7 +266,9 @@ function kalenderSync() {
   if (kalLauf) { if (!kalNoch) kalNoch = kalLauf.catch(() => {}).then(() => { kalNoch = null; return kalenderSync(); }); return kalNoch; }
   kalLauf = (async () => {
     let r; try { r = await kalenderSyncJetzt(); } catch (e) { r = { ok: false, err: e.err || "server", msg: String(e.message || "").slice(0, 300) }; }
-    try { await db.doc("homepage/kalender").set({ stand: new Date().toISOString(), ...r }); } catch (_) {}
+    const stat = { stand: new Date().toISOString(), ok: !!r.ok, err: r.err || null, msg: r.msg || null, neu: r.neu ?? null, geaendert: r.geaendert ?? null, geloescht: r.geloescht ?? null, gesamt: r.gesamt ?? null };
+    if (r.cal) stat.cal = r.cal;                                      /* zuletzt erfolgreich benutzte Kalender-ID bleibt erhalten */
+    try { await db.doc("homepage/kalender").set(stat, { merge: true }); } catch (_) {}
     if (!r.ok && r.err !== "keinkalender") logger.warn("Handy-Kalender nicht abgeglichen", r); else if (r.ok) logger.info("Handy-Kalender abgeglichen", r);
     return r;
   })().finally(() => { kalLauf = null; });

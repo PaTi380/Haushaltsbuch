@@ -353,6 +353,7 @@ const FB_OK = !!(window.firebase && CFG.apiKey && CFG.projectId && !/HIER/.test(
 /* Echte Seite (GitHub Pages oder config.js geladen): niemals Testmodus, sondern Fehlermeldung */
 const IS_LIVE = /(^|\.)github\.io$/.test(location.hostname) || !!window.FB_CONFIG;
 const COLV = "fewoverwaltung";
+const setDirty = new Set();   /* Einstellungen, die auf diesem Gerät geändert und noch nicht gespeichert sind */
 const clean = d => JSON.parse(JSON.stringify(d ?? null));
 function deepMerge(a, b){ const o = Object.assign({}, a||{}); Object.keys(b||{}).forEach(k=>{ const v=b[k]; o[k] = (v && typeof v==="object" && !Array.isArray(v) && o[k] && typeof o[k]==="object") ? deepMerge(o[k], v) : v; }); return o; }
 const store = (()=>{
@@ -511,8 +512,9 @@ async function syncAll(){
   if(!S.loaded.ready) return;
   if(syncing){ again=true; return; } syncing=true;
   try{
-    const own = clean(S.settings); Object.keys(RATE_MAP).forEach(k=>delete own[k]); delete own.abService;
-    await w(COLV+"/einstellungen", own);
+    /* Einstellungen: nur die hier geänderten Felder zusammenführen – ein Gerät mit altem Stand darf nie das Ganze überschreiben (z. B. die Kalender-ID) */
+    if(setDirty.size){ const add={}; [...setDirty].forEach(k=>{ if(!(k in RATE_MAP) && k!=="abService") add[k]=clean(S.settings[k]); }); setDirty.clear();
+      if(Object.keys(add).length) await store.merge(COLV+"/einstellungen", add).catch(e=>{ Object.keys(add).forEach(k=>setDirty.add(k)); showErr(e); throw e; }); }
     const rates = ratesFromSettings(), cur = (S.einst&&S.einst.fewo)||{};
     const changed = Object.keys(rates).filter(k=>Math.abs((cur[k]??FWD[k]) - rates[k]) > 1e-9);
     if(changed.length){ const add={}; changed.forEach(k=>add[k]=rates[k]); S.einst = deepMerge(S.einst, {fewo:add}); await store.merge("config/einstellungen", {fewo:add}); }
@@ -631,7 +633,7 @@ function boot(){
   store.listenCol("fewo", m=>{ S.fw=m||{}; if(S.loaded.ready) rebuildBookings(); done("fewo"); }, onErr);
   store.listenDoc("config/einstellungen", d=>{ S.einst=d||{}; applyRates(); done("einst"); }, onErr);
   store.listenDoc("config/urlaub", d=>{ S.urlaub=d||{start:0,e:[]}; done("urlaub"); }, onErr);
-  store.listenDoc(COLV+"/einstellungen", d=>{ if(d){ lastW[COLV+"/einstellungen"]=JSON.stringify(clean(d)); S.settings=Object.assign(defaultSettings(), d); } applyRates(); done("vset"); }, onErr);
+  store.listenDoc(COLV+"/einstellungen", d=>{ if(d){ const mein={}; setDirty.forEach(k=>{ mein[k]=S.settings[k]; }); S.settings=Object.assign(defaultSettings(), d, mein); } applyRates(); done("vset"); }, onErr);
   store.listenDoc(COLV+"/buchungen", d=>{ S.ext=(d&&d.m)||{}; Object.entries(S.ext).forEach(([k,v])=>lastExt[k]=JSON.stringify(v)); if(S.loaded.ready) rebuildBookings(); done("vbu"); }, onErr);
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
   store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
@@ -1975,6 +1977,7 @@ function onField(ev){
   if(ent==="booking" && /^extras\.\d+\.gb$/.test(el.dataset.f)) val = val==="1";
   const stVor = obj.status, abgVor = !!obj.abgelehnt;
   setPath(obj, el.dataset.f, val);
+  if(ent==="settings") setDirty.add(el.dataset.f.split(".")[0]);
   if(ent==="booking" && el.dataset.f==="status" && !isPlat(obj) && (OFFEN.includes(stVor) || abgVor) && !OFFEN.includes(obj.status) && obj.status!=="storniert"){ obj.status=stVor; toast("Bitte über „✓ Buchung bestätigen“ in der Übersicht bestätigen"); deferRender(); return; }
   if(ent==="booking" && el.dataset.f==="status" && !isPlat(obj)){ if(OFFEN.includes(stVor) && obj.status==="storniert"){ obj.abgelehnt=true; obj.abgelehntAm=todayISO(); } else if(obj.status!=="storniert"){ obj.abgelehnt=false; } }
   if(ent==="booking"){ obj._dirty=true; obj._touched=true; if(el.dataset.f==="channel" && isPlat(obj) && OFFEN.includes(obj.status)) obj.status="bestaetigt"; }
@@ -2128,7 +2131,7 @@ function importData(txt){ try{ const d=JSON.parse(txt); let v=null;
   if(d && d.verwaltung) v=d.verwaltung;
   else if(d && d.settings && Array.isArray(d.bookings)){ const ext={}; d.bookings.filter(b=>!b.beispiel).forEach(b=>{ const x=clean(b); x.status = OFFEN.includes(x.status)?x.status:"anfrage"; ext["v-"+(b.id||uid())]=x; }); v={settings:d.settings, ext, invoices:d.invoices||[], nextInvoiceNo:d.nextInvoiceNo, garages:(d.garages||[]).filter(g=>!g.beispiel), notes:[]}; }
   if(!v) throw new Error("x");
-  S.settings=Object.assign(defaultSettings(), v.settings||{}); applyRates();
+  S.settings=Object.assign(defaultSettings(), v.settings||{}); Object.keys(S.settings).forEach(k=>setDirty.add(k)); applyRates();
   S.ext=Object.assign({}, S.ext, v.ext||{}); S.invoices = mergeById(v.invoices||[], S.invoices); /* vorhandene (festgeschriebene) Rechnungen haben Vorrang */ S.garages=mergeById(S.garages, v.garages||[]); S.notes=mergeById(S.notes, v.notes||[]);
   const maxNr=Math.max(0,...S.invoices.map(i=>i.nr||0)); S.nextInvoiceNo=Math.max(S.nextInvoiceNo, num(v.nextInvoiceNo)||0, maxNr+1);
   rebuildBookings(); save(); render(); toast("Sicherung übernommen (Buchungen des Haushaltsbuchs bleiben unverändert)"); } catch(e){ toast("Das ist keine gültige Sicherungsdatei"); } }
