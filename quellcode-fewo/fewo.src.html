@@ -1207,7 +1207,12 @@ const LEG = `<div class="legend"><span><i style="background:var(--accent)"></i>b
 
 /* ================= Preise: Ansicht ================= */
 function prState(){ S.ui.pr = Object.assign({ von:"", bis:"", naechte:3, erw:2, kinder:0, saunaTarif:false, ohne:false, genius:String(num(S.settings.bkGenius)||0), share:num(S.settings.hpAnteil ?? 50), saunaTage:0, direktManuell:"", airbnbManuell:"", rund:1,
-  zgBooking:"", zgAnz:1, zgNaechte:"", zgMethode:"anteilig", zgRund:true, mxKanal:"booking", mxErw:2, jahr:String(new Date().getFullYear()) }, S.ui.pr||{}); return S.ui.pr; }
+  zgBooking:"", zgAnz:1, zgNaechte:"", zgMethode:"anteilig", zgRund:true, mxKanal:"booking", mxErw:2, jahr:String(new Date().getFullYear()) }, S.ui.pr||{});
+  /* nur Genius-Werte, die es bei euch wirklich gibt (Einstellungen: 10 % für alle Stufen) */
+  if(!geniusOpts().some(o=>o[0]===String(S.ui.pr.genius))) S.ui.pr.genius = String(num(S.settings.bkGenius)||0);
+  return S.ui.pr; }
+/* Auswahl im Rechner: Gast ohne Booking-Konto (Listenpreis) oder euer Genius-Rabatt aus den Einstellungen – 15/20 % (Stufe 2/3) habt ihr nicht aktiviert */
+function geniusOpts(){ const G=num(S.settings.bkGenius)||0; return G ? [[String(G),`${G} % (euer Genius-Rabatt)`],["0","ohne Genius (Gast nicht angemeldet)"]] : [["0","kein Genius"]]; }
 function prNights(p){ const n = nightsBetween(p.von, p.bis); return n>0 ? n : Math.max(1, Math.round(num(p.naechte))); }
 function privatPreis(p){
   const n = prNights(p), A=num(p.erw), P=A+num(p.kinder);
@@ -1239,7 +1244,7 @@ function pInputs(p, extra){
    ${F("Erwachsene","erw",p.erw,{type:"number"})}${F("Kinder","kinder",p.kinder,{type:"number"})}
    ${F("Booking-Tarif","saunaTarif",p.saunaTarif?"1":"",{type:"select",options:[["","Normal / Wochentarif"],["1","Sauna-Tarif (Sauna inklusive)"]]})}
    ${F("Stornierung","ohne",p.ohne?"1":"",{type:"select",options:[["","mit kostenfreier Stornierung"],["1","ohne Stornierung (günstiger)"]]})}
-   ${F("Genius-Rabatt %","genius",p.genius,{type:"select",options:[["0","kein"],["10","10 %"],["15","15 %"],["20","20 %"]]})}
+   ${F("Genius bei Booking","genius",p.genius,{type:"select",options:geniusOpts()})}
    ${p.saunaTarif?"":F("Saunatage (separat berechnet)","saunaTage",p.saunaTage,{type:"number"})}
    ${extra||""}
   </div>`; }
@@ -1324,7 +1329,7 @@ function pMatrix(p){ const st=S.settings, ch=p.mxKanal, P=Array.from({length:Mat
     ${F("Kanal","mxKanal",p.mxKanal,{type:"select",options:[["booking","Booking.com"],["airbnb","Airbnb"],["direkt","Homepage (Privatpreis)"]]})}
     ${F("Booking-Tarif","saunaTarif",p.saunaTarif?"1":"",{type:"select",options:[["","Normal / Wochentarif"],["1","Sauna-Tarif"]]})}
     ${F("Stornierung","ohne",p.ohne?"1":"",{type:"select",options:[["","mit kostenfreier Stornierung"],["1","ohne Stornierung"]]})}
-    ${F("Genius-Rabatt %","genius",p.genius,{type:"select",options:[["0","kein"],["10","10 %"],["15","15 %"],["20","20 %"]]})}
+    ${F("Genius bei Booking","genius",p.genius,{type:"select",options:geniusOpts()})}
   </div>
   <p class="hint" style="margin:12px 0">Fett: was der Gast insgesamt zahlt (inkl. Gästebeitrag). Darunter: was euch nach Gebühren, Gästebeitrag, Tourismusbeitrag und Kosten bleibt. Alle Personen als Erwachsene gerechnet.${ch==="direkt"?` Privatpreis mit ${esc(p.share)} % Weitergabe der Ersparnis (Schieber im Rechner).`:""}</p>
   <div style="overflow-x:auto"><table class="mx"><tr><th>Nächte</th>${P.map(x=>`<th>${x} ${x>1?"Personen":"Person"}</th>`).join("")}</tr>
@@ -1817,7 +1822,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("Weekly ohne Stornieren: günstiger um %","bkWeeklyOhne",s.bkWeeklyOhne,{dec:true})}
    ${F("Wochenraten ab Nächten","tarifWeeklyAb",s.tarifWeeklyAb,{type:"number"})}
    ${F("Sauna-Rate je 1, 2, 3 Gäste (€)","tarifSauna",s.tarifSauna,{hint:"eigene Preise im Extranet, keine Belegungsabschläge; mind. 2 Nächte"})}
-   ${F("Genius-Rabatt % (Standard im Rechner, gilt auch für die Homepage)","bkGenius",s.bkGenius,{dec:true})}
+   ${F("Genius-Rabatt bei Booking in % (für alle Genius-Stufen; gilt für Rechner und Homepage)","bkGenius",s.bkGenius,{dec:true})}
    ${F("Aufschlag je weitere Person/Nacht (€)","tarifExtraPerson",s.tarifExtraPerson,{dec:true,hint:"nur falls mehr Gäste als Belegungsstufen"})}
   </div>
   <p class="hint" style="margin:10px 0 0">Kostenfreie Stornierung bei Booking: Standard ${esc(s.bkStornoStd)} Tage, Weekly ${esc(s.bkStornoWeekly)} Tage, Sauna ${esc(s.bkStornoSauna)} Tage vor Anreise.</p></fieldset>
