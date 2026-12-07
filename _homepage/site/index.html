@@ -208,6 +208,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 .chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:15px}.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px;accent-color:var(--sun)}
 .stepper{display:flex;align-items:center;gap:10px}.stepper button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}.stepper output{min-width:2ch;text-align:center;font-weight:700;font-size:18px}
 .sum{position:sticky;top:86px}.sum h3{margin-bottom:12px}.sum table{width:100%;border-collapse:collapse;font-size:15px}.sum td{padding:6px 0;vertical-align:top}.sum td:last-child{text-align:right;white-space:nowrap;padding-left:10px}
+.minisum{background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0 10px;font-size:15px;line-height:1.5}.minisum .small{display:block;margin-top:4px}
 .sum .tot td{border-top:2px solid var(--ink);font-weight:700;font-size:19px;padding-top:10px}.sum .muted td{color:var(--mute);font-size:14px}.err{color:var(--sun);font-weight:700;font-size:14px;margin:6px 0}
 .pay{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.pay span{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--mute)}
 @media(max-width:960px){.bk{grid-template-columns:minmax(0,1fr)}.sum{position:static}}
@@ -269,6 +270,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
           <label class="chk"><input type="checkbox" id="agb" required><span data-t="k_agb">Ich habe die <a href="#" data-open="rules">Hausregeln</a> und die <a href="#" data-open="mb">Mietbedingungen</a> gelesen und akzeptiere sie.</span></label>
           <label class="chk"><input type="checkbox" id="wid" required><span data-t="k_wid">Mir ist bekannt, dass bei Unterkünften zu einem festen Termin kein gesetzliches Widerrufsrecht besteht; es gelten die Stornobedingungen.</span></label>
           </div>
+          <div class="minisum" id="minisum" aria-live="polite"></div>
           <div class="err" id="berr" role="alert"></div>
           <button class="btn" type="submit" id="bsend" style="width:100%;min-height:52px;font-size:17px" data-t="k_send">Zahlungspflichtig buchen</button>
           <p class="small" style="margin-top:10px" id="aft_b" data-t="k_after">Sie erhalten sofort eine Eingangsbestätigung per E-Mail. Verbindlich wird die Buchung mit unserer Bestätigung; bezahlt wird erst danach.</p>

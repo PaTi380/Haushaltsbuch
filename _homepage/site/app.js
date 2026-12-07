@@ -186,7 +186,10 @@ function quote(){
 function renderSum(){
   const q=quote(), el=$("#sum");
   $("#r_flex_d").textContent = S.a ? (add(S.a,-P.storno)<today ? t("flex_late") : t("flex_d",{d:fmtD(add(S.a,-P.storno))})) : t("flex_d0");
-  if(!q){ el.innerHTML=`<h3>${t("sum_t")}</h3><p class="small">${t("sum_empty")}</p><div class="pay"><span>Visa</span><span>Mastercard</span><span>Apple Pay</span><span>Google Pay</span><span>iDEAL</span><span>Bancontact</span><span>PayPal</span></div>`; return; }
+  /* Kurzfassung direkt über dem Buchungsknopf (auch am Handy, wo die Preisübersicht erst unter dem Formular steht) */
+  const ms=$("#minisum");
+  if(!q){ el.innerHTML=`<h3>${t("sum_t")}</h3><p class="small">${t("sum_empty")}</p><p class="small">${t("paywith")}</p>`; if(ms) ms.innerHTML=`<span class="small" style="margin:0">${t("sum_empty")}</span>`; return; }
+  if(ms) ms.innerHTML=`<b>${fmtDs(S.a)} – ${fmtDs(S.b)}</b> · ${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}<br>${t("total")}: <b>${M(q.total)}</b><span class="small">${q.nr?t("st_nr"):q.late?t("st_late"):t("st_flex",{d:fmtD(q.free)})} ${t("due")}: ${q.due?t("due_d",{d:fmtD(q.due)}):t("due_now")}. ${t("paywith")}</span>`;
   const row=(a,b,c="")=>`<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
   el.innerHTML=`<h3>${t("sum_t")}</h3>
   <p style="margin:0 0 10px;font-weight:700">${fmtDs(S.a)} – ${fmtDs(S.b)}<br><span class="small">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></p>
