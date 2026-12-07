@@ -291,8 +291,9 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   const sym=s=>s.replace(/\{(MODE|PWR|SUN|B1|B2)\}/g,(m,k)=>SYM[k]);
   const hd=(i,k)=>`<div class="mhd">${I[i]}<h3>${PX(k)}</h3></div>`;
   const tel=(n,l,cls="")=>`<div class="tel ${cls}"><span>${l}</span><a href="tel:${n.replace(/\s/g,"").replace(/^0/,"+49")}">${n}</a></div>`;
-  const ex=MINFO?MINFO.pin:pick(MX.pin_x).split("→")[1].trim();
-  const exTxt=MINFO?`${pd(MINFO.anreise).toLocaleDateString(LOC[L],{day:"numeric",month:"long"})} → ${MINFO.pin}`:PX("pin_x");
+  const own=!!(MINFO&&MINFO.pin);
+  const ex=own?MINFO.pin:pick(MX.pin_x).split("→").pop().trim();
+  const exTxt=own?`${pd(MINFO.anreise).toLocaleDateString(LOC[L],{day:"numeric",month:"long"})} → ${MINFO.pin}`:PX("pin_x");
   const food=MX.food.map(([cat,list])=>`<div class="fg${list.length>1?" full":""}"><h4>${pick(MX.cat[cat])}</h4><div>`+list.map(([n,k,adr,ph])=>`<div class="fi"><b>${esc(n)}</b>${k?` <span class="k">· ${pick(MX.kind[k])}</span>`:""}<br><span class="k">${esc(adr)}</span><div class="ln"><a href="tel:${ph.replace(/\s/g,"").replace(/^0/,"+49")}">${ph}</a><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n+", "+adr)}" target="_blank" rel="noopener">${PX("map")} ↗</a></div></div>`).join("")+`</div></div>`).join("");
   c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${t("mp_t")}</h3>${MINFO?`<p style="color:#fff;margin:-4px 0 16px">${t("m_hallo",{n:esc(MINFO.name||"")})} ${t("m_zeit",{a:fmtD(MINFO.anreise),b:fmtD(MINFO.abreise)})}</p>`:""}<div class="mgrid">
   <div class="card tall">${hd("key","key_h")}<p>${PX("key_p1")}</p><p>${PX("key_p2")}</p>
@@ -385,7 +386,7 @@ if(HAS_API){
   DE.k_min="Mindestaufenthalt 2 Nächte."; $$('[data-t="k_demo"]').forEach(n=>{ n.dataset.t="k_min"; });
   const n=$("#cal")&&$("#cal").parentNode.querySelector('[data-t="k_min"]'); if(n){ const cs=document.createElement("p"); cs.className="small"; cs.id="calst"; cs.style.margin="4px 0 0"; n.after(cs); }
   const tb=$('[data-t="testbar"]'); if(tb){ if(IS_TEST){ tb.dataset.t="testbar2"; DE.testbar2="Test-Website – Buchungen landen als „Test“ in der Verwaltung, E-Mails gehen nur an eure eigenen Adressen. Bezahlen ist noch nicht aktiv."; } else tb.remove(); }
-  const m=$('[data-t="m_test"]'); if(m){ if(IS_TEST){ m.dataset.t="m_test2"; DE.m_test2="Test: Code TESTMAPPE"; } else m.remove(); }
+  const m=$('[data-t="m_test"]'); if(m) m.remove(); /* Zugang nur mit Code aus einer bestätigten Buchung */
 }
 applyLang(); calNote(); loadBusy();
 /* Link aus der Buchungsbestätigung: …/#mappe=CODE öffnet die Gästemappe direkt (Code verschwindet danach aus der Adresszeile) */

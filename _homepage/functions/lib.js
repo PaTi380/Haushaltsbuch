@@ -117,7 +117,13 @@ function pruefeKontakt(body) {
 /* ---------- Gästemappe ---------- */
 const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const normCode = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
-const pin = anreise => anreise.slice(8, 10) + anreise.slice(5, 7);   /* Anreisetag TTMM */
+/* PIN für den Schlüsselkasten nach einer Regel, die NUR in der Datenbank steht (homepage/gaestemappe → pinRegel).
+   Platzhalter: TT (Tag), MM (Monat), JJ / JJJJ (Jahr) aus dem Anreisedatum, dazu feste Ziffern. Ohne gültige Regel: keine PIN. */
+function pinNach(regel, datum) {
+  if (typeof regel !== "string" || !/^(JJJJ|JJ|TT|MM|\d)+$/.test(regel) || !validIso(datum)) return null;
+  const [y, m, d] = datum.split("-");
+  return regel.replace(/JJJJ|JJ|TT|MM/g, k => ({ JJJJ: y, JJ: y.slice(2), TT: d, MM: m })[k]);
+}
 
 /* ---------- Datensatz fürs Verwaltungsprogramm (fewoverwaltung/buchungen → m.<id>) ---------- */
 function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
@@ -236,4 +242,4 @@ function mailKontakt(d, test) {
 }
 
 module.exports = { P, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pin, newId, extRecord, mailGast, mailHost, mailKontakt };
+  CODE_ABC, normCode, pinNach, newId, extRecord, mailGast, mailHost, mailKontakt };

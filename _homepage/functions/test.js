@@ -61,7 +61,8 @@ assert.strictEqual(rec.preis, String(p.d.q.acc)); assert.strictEqual(rec.saunaTa
 assert(!Object.values(rec).some(v => v === undefined));
 assert.strictEqual(L.extRecord({ ...p.d, lang: "fr" }, { today, test: false, id: "x" }).lang, "en");
 assert.strictEqual(L.extRecord({ ...p.d, nr: true }, { today, test: false, id: "x" }).stoTage, 0);
-assert.strictEqual(L.pin("2027-07-24"), "2407");
+assert.strictEqual(L.pinNach("9MMTT", "2027-07-24"), "90724"); assert.strictEqual(L.pinNach("TTJJ", "2027-07-24"), "2427");
+assert.strictEqual(L.pinNach("JJJJ", "2027-07-24"), "2027"); assert.strictEqual(L.pinNach(undefined, "2027-07-24"), null); assert.strictEqual(L.pinNach("TT-MM", "2027-07-24"), null);
 assert.strictEqual(L.normCode(" abcd-efgh "), "ABCDEFGH");
 
 /* 5. Mails (zum Ansehen) */

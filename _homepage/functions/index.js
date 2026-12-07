@@ -132,20 +132,20 @@ async function mappe(req, res, test) {
   if (await tagesLimit("mappe")) return send(res, 429, { ok: false, err: "limit" });
   const today = L.heute();
   let info = null;
-  if (test && code === "TESTMAPPE") info = { anreise: L.add(today, 3), abreise: L.add(today, 6), name: "Testgast" };
-  else {
+  {
     const bu = await db.doc("fewoverwaltung/buchungen").get();
     const m = (bu.exists && bu.data().m) || {};
     const hit = Object.entries(m).find(([, e]) => e && e.mappeCode && L.normCode(e.mappeCode) === code);
     if (hit) {
       const [id, e] = hit;
       let ok = L.validIso(e.anreise) && L.validIso(e.abreise) && today <= L.add(e.abreise, 1);
-      if (ok && e.hpTest) ok = test;                       /* Test-Buchungen nur auf der Test-Website */
+      const bestaetigt = ["bestaetigt", "bezahlt", "abgeschlossen"].includes(e.status || "bestaetigt");
+      if (ok && e.hpTest) ok = test && bestaetigt;         /* Test-Buchungen nur auf der Test-Website */
       else if (ok) {                                       /* echte Buchung: muss bestätigt im Haushaltsbuch stehen */
-        const ys = [...new Set([e.anreise.slice(0, 4), String(+e.anreise.slice(0, 4) - 1)])];
+        const y0 = +e.anreise.slice(0, 4), ys = [y0 - 1, y0, y0 + 1].map(String);
         const snaps = await db.getAll(...ys.map(y => db.doc("fewo/" + y)));
         const core = snaps.flatMap(s => (s.exists && s.data().b) || []).find(c => c.id === id);
-        ok = !!core && !core.storniert && !core.stoBez && ["bestaetigt", "bezahlt", "abgeschlossen"].includes(e.status || "bestaetigt");
+        ok = !!core && !core.storniert && !core.stoBez && bestaetigt;
         if (core) { e.anreise = core.a; e.abreise = core.ab; }
       }
       if (ok) info = { anreise: e.anreise, abreise: e.abreise, name: (e.gName || "").replace(/^TEST – /, "") };
@@ -153,9 +153,10 @@ async function mappe(req, res, test) {
   }
   if (!info) return send(res, 404, { ok: false, err: "code" });
   const s = await db.doc("homepage/gaestemappe").get();
-  let mpx = null; try { mpx = s.exists ? JSON.parse(s.data().json) : null; } catch (_) {}
+  const g = s.exists ? s.data() : {};
+  let mpx = null; try { mpx = JSON.parse(g.json); } catch (_) {}
   if (!mpx) return send(res, 503, { ok: false, err: "leer" });
-  send(res, 200, { ok: true, mpx, pin: L.pin(info.anreise), anreise: info.anreise, abreise: info.abreise, name: info.name });
+  send(res, 200, { ok: true, mpx, pin: L.pinNach(g.pinRegel, info.anreise), anreise: info.anreise, abreise: info.abreise, name: info.name });
 }
 
 exports.api = onRequest({
