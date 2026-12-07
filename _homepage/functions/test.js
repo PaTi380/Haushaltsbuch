@@ -9,7 +9,7 @@ const L = require("./lib");
 const app = fs.readFileSync(path.join(__dirname, "../site/app.js"), "utf8");
 const grab = re => { const m = app.match(re); assert(m, "nicht gefunden: " + re); return m[0]; };
 const src = [grab(/const r2=.*\n/), grab(/const P=\{[^\n]*\n/), grab(/function bkRate[\s\S]*?return r2\(std\*\(1-rab\/100\)\);\}\n/),
-  grab(/function privat[\s\S]*?return Math\.ceil\([^\n]*\n/), grab(/const saunaPrice=[^\n]*\n/)].join("");
+  grab(/const gbPers=[^\n]*\n/), grab(/function privat[\s\S]*?return Math\.ceil\([^\n]*\n/), grab(/const saunaPrice=[^\n]*\n/)].join("");
 const H = new Function(src + "return {P,privat,saunaPrice};")();
 for (const k of ["std", "extra", "weeklyAb", "nonref", "weekly", "weeklyOhne", "genius", "share", "gb", "bkSteuer", "prov", "zahl", "dog", "storno", "minN", "saunaFolgetag"])
   assert.strictEqual(H.P[k], L.P[k], "P." + k);
@@ -18,6 +18,30 @@ for (let A = 1; A <= 4; A++) for (let k = 0; A + k <= 4; k++) for (const n of [2
   assert.strictEqual(L.privat(A, A + k, n, nr), H.privat(A, A + k, n, nr), `privat ${A}/${k}/${n}/${nr}`);
 for (let d = 0; d <= 20; d++) assert.strictEqual(L.saunaPrice(d), H.saunaPrice(d));
 assert.strictEqual(L.saunaPrice(8), 140);
+
+/* 1b. Preise aus den Einstellungen des Verwaltungsprogramms (eine Quelle) */
+const VERW = { tarifWeeklyAb: 7, tarifExtraPerson: 10.5, bkStandard: 105, bkBelegung: "20, 10, 0", bkNonref: 10, bkWeekly: 8, bkWeeklyOhne: 15, bkGenius: 10,
+  bkProvision: 12, bkSteuerPP: 1.5, bkZahlung: 1.4, gbSatz: 2.10, gbKinder: false, saunaPreise: "20, 40, 55, 70, 90, 110, 125", saunaFolgetag: 15, hpMail: "x@y.de" };
+assert.deepStrictEqual(L.preiseAus({}), L.P); assert.deepStrictEqual(L.preiseAus(VERW), L.P);
+const q2701 = (Q) => L.quote({ a: "2027-01-25", b: "2027-01-27", erw: 2, kind: 0, nr: false }, Q);
+assert.strictEqual(q2701().acc, 151);                                          /* Homepage bisher (Genius 10 %) */
+assert.strictEqual(q2701(L.preiseAus({ ...VERW, bkGenius: "0" })).acc, 169);   /* Verwaltung-Rechner mit „Genius: kein“ zeigte 169 € */
+assert.strictEqual(L.preiseAus({ bkStandard: "0", bkGenius: "abc", hpAnteil: 150 }).std, 105);
+assert.strictEqual(L.preiseAus({ bkGenius: "abc" }).genius, 0);             /* wie num() im Verwaltungsprogramm */
+assert.strictEqual(L.preiseAus({ hpAnteil: 150 }).share, 50);
+assert.strictEqual(L.preiseAus({ gbSatz: "2,30" }).gb, 2.3);
+assert.deepStrictEqual(L.preiseAus({ saunaPreise: "25; 45 60" }).sauna, [0, 25, 45, 60]);
+assert.strictEqual(L.saunaPrice(5, L.preiseAus({ saunaPreise: "25, 45, 60", saunaFolgetag: 10 })), 80);
+const PUB = L.preiseOeffentlich(L.P); assert(!("dog" in PUB) && PUB.genius === 10 && PUB.sauna.length === 8);
+/* Homepage-Rechnung mit denselben Server-Preisen = Server-Rechnung, auch bei ungewohnten Einstellungen */
+for (const st of [VERW, { ...VERW, bkGenius: 0 }, { ...VERW, bkBelegung: "30, 20, 10, 0", tarifExtraPerson: 12, gbKinder: true, hpAnteil: 70, saunaPreise: "25, 45, 60" },
+  { ...VERW, bkStandard: "112,50", bkNonref: 12, bkWeekly: 10, tarifWeeklyAb: 5 }]) {
+  const Q = L.preiseAus(st); Object.assign(H.P, JSON.parse(JSON.stringify(L.preiseOeffentlich(Q))));
+  for (let A = 1; A <= 4; A++) for (let k = 0; A + k <= 4; k++) for (const n of [2, 3, 5, 7, 10, 30]) for (const nr of [false, true])
+    assert.strictEqual(L.privat(A, A + k, n, nr, Q), H.privat(A, A + k, n, nr), `privat ${JSON.stringify(st)} ${A}/${k}/${n}/${nr}`);
+  for (let d = 0; d <= 12; d++) assert.strictEqual(L.saunaPrice(d, Q), H.saunaPrice(d));
+}
+Object.assign(H.P, JSON.parse(JSON.stringify(L.preiseOeffentlich(L.P))));
 
 /* 2. Belegung */
 const today = "2026-12-07";
@@ -113,5 +137,10 @@ assert.deepStrictEqual(L.offeneFragen(extF, "a@b.de", true), ["f4"]);
 const bVor = L.extRecord(p.d, { today, test: false, id: "b2", vorher: ["f1"] });
 assert.strictEqual(bVor.ausAnfrage, "f1"); assert(bVor.notizen.includes("Hatte vorher unverbindlich angefragt"));
 assert(!Object.values(frRec).some(v => v === undefined)); assert(!Object.values(bVor).some(v => v === undefined));
+
+/* 8. Preis geändert, seit die Seite geladen wurde → Fehler „preis“ mit neuem Gesamtpreis */
+const pr = L.pruefeAnfrage({ ...ok, total: 1 }, today); assert.strictEqual(pr.err, "preis"); assert(pr.total > 100);
+assert(L.pruefeAnfrage({ ...ok, total: p.d.q.total }, today).ok);
+assert.strictEqual(L.pruefeAnfrage({ ...ok, total: p.d.q.total }, today, L.preiseAus({ ...VERW, bkGenius: 0 })).err, "preis");
 
 console.log("Alle Tests bestanden.");

@@ -4,9 +4,9 @@
 
 const P = { std: 105, bel: [20, 10, 0], extra: 10.5, weeklyAb: 7, nonref: 10, weekly: 8, weeklyOhne: 15, genius: 10, share: 50,
   gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 35, storno: 7, minN: 2, maxN: 60, vorlauf: 550,
-  sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15 };
+  sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15, gbKinder: false };
 
-const r2 = x => Math.round(x * 100) / 100;
+const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;   /* wie Verwaltungsprogramm */
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const pd = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
 const ymd = t => new Date(t).toISOString().slice(0, 10);
@@ -16,18 +16,40 @@ const validIso = s => typeof s === "string" && ISO.test(s) && ymd(pd(s)) === s;
 /* "heute" in deutscher Zeit, nicht UTC */
 const heute = (now = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(now);
 
-function bkRate(p, n, nr) { p = Math.max(1, p); const red = p <= 3 ? P.bel[p - 1] : 0; const std = P.std * (1 - red / 100) + (p > 3 ? (p - 3) * P.extra : 0);
-  const wk = n >= P.weeklyAb; const rab = wk ? (nr ? P.weeklyOhne : P.weekly) : (nr ? P.nonref : 0); return r2(std * (1 - rab / 100)); }
-function privat(A, Pp, n, nr) { const B = r2(bkRate(Pp, n, nr) * n * (1 - P.genius / 100)), gb = r2(P.gb * A * n), max = r2(B - gb);
-  const base = r2(B - P.bkSteuer * Pp * n), konto = r2(B - r2(base * P.prov / 100) - r2(B * P.zahl / 100)), min = r2(konto - gb);
-  return Math.ceil(max - (max - min) * P.share / 100); }
-const saunaPrice = d => d <= 0 ? 0 : d <= 7 ? P.sauna[d] : P.sauna[7] + (d - 7) * P.saunaFolgetag;
+/* Q = Preise (Standard P, im Betrieb aus den Einstellungen des Verwaltungsprogramms über preiseAus) – Rechnung wie dort tarifRate/listPrice/econ/privatPreis */
+function bkRate(p, n, nr, Q = P) { p = Math.max(1, p); const full = Q.bel.length, red = p <= full ? (Q.bel[p - 1] || 0) : 0;
+  const std = Q.std * (1 - red / 100) + (p > full ? (p - full) * Q.extra : 0);
+  const wk = n >= Q.weeklyAb; const rab = wk ? (nr ? Q.weeklyOhne : Q.weekly) : (nr ? Q.nonref : 0); return r2(std * (1 - rab / 100)); }
+const gbPers = (A, Pp, Q = P) => A + (Q.gbKinder ? Math.max(0, Pp - A) : 0);
+function privat(A, Pp, n, nr, Q = P) { const B = r2(bkRate(Pp, n, nr, Q) * n * (1 - Q.genius / 100)), gb = r2(Q.gb * gbPers(A, Pp, Q) * n), max = r2(B - gb);
+  const base = r2(B - Q.bkSteuer * Pp * n), konto = r2(B - r2(base * Q.prov / 100) - r2(B * Q.zahl / 100)), min = r2(konto - gb);
+  return Math.ceil(max - (max - min) * Q.share / 100); }
+const saunaPrice = (d, Q = P) => { const L = Q.sauna.length - 1; return d <= 0 ? 0 : d <= L ? Q.sauna[d] : Q.sauna[L] + (d - L) * Q.saunaFolgetag; };
 
-function quote({ a, b, erw, kind, nr, beruf, sauna, hund }) {
+function quote({ a, b, erw, kind, nr, beruf, sauna, hund }, Q = P) {
   const n = diff(a, b), Pp = erw + kind;
-  const acc = privat(erw, Pp, n, nr), gb = beruf ? 0 : r2(P.gb * erw * n), sp = saunaPrice(sauna), dog = hund ? P.dog : 0;
-  return { n, acc, gb, sauna: sp, dog, total: r2(acc + gb + sp + dog), frei: nr ? null : add(a, -P.storno) };
+  const acc = privat(erw, Pp, n, nr, Q), gb = beruf ? 0 : r2(Q.gb * gbPers(erw, Pp, Q) * n), sp = saunaPrice(sauna, Q), dog = hund ? Q.dog : 0;
+  return { n, acc, gb, sauna: sp, dog, total: r2(acc + gb + sp + dog), frei: nr ? null : add(a, -Q.storno) };
 }
+
+/* Eine Quelle für die Preise: Einstellungen des Verwaltungsprogramms (fewoverwaltung/einstellungen).
+   Fehlt ein Wert oder ist er unplausibel, gilt der Standard aus P. num() wie im Verwaltungsprogramm. */
+const num = v => { if (typeof v === "number") return v; const x = parseFloat(String(v ?? "").replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return isFinite(x) ? x : 0; };
+function preiseAus(st) {
+  const s = st || {}, Q = { ...P, bel: P.bel.slice(), sauna: P.sauna.slice() };
+  const set = (k, key, lo, hi) => { if (s[key] === undefined || s[key] === null) return; const v = num(s[key]); if (v >= lo && v <= hi) Q[k] = v; };
+  set("std", "bkStandard", 20, 2000); set("extra", "tarifExtraPerson", 0, 500); set("weeklyAb", "tarifWeeklyAb", 2, 60);
+  set("nonref", "bkNonref", 0, 90); set("weekly", "bkWeekly", 0, 90); set("weeklyOhne", "bkWeeklyOhne", 0, 90); set("genius", "bkGenius", 0, 90);
+  set("share", "hpAnteil", 0, 100); set("gb", "gbSatz", 0, 20); set("bkSteuer", "bkSteuerPP", 0, 50); set("prov", "bkProvision", 0, 50);
+  set("zahl", "bkZahlung", 0, 20); set("saunaFolgetag", "saunaFolgetag", 0, 500);
+  if (s.bkBelegung != null) { const b = String(s.bkBelegung).split(/[;,]\s*/).map(num); if (b.length <= 8 && b.every(x => x >= 0 && x <= 90)) Q.bel = b; }
+  if (s.saunaPreise != null) { const l = String(s.saunaPreise).split(/[;,]\s*|\s+/).map(num).filter(x => x > 0); if (l.length && l.length <= 30 && l.every(x => x <= 2000)) Q.sauna = [0, ...l]; }
+  if (s.gbKinder != null) Q.gbKinder = !!s.gbKinder;
+  return Q;
+}
+/* was die Homepage zum Rechnen braucht (kommt mit GET /api/frei) */
+const PREIS_FELDER = ["std", "bel", "extra", "weeklyAb", "nonref", "weekly", "weeklyOhne", "genius", "share", "gb", "gbKinder", "bkSteuer", "prov", "zahl", "sauna", "saunaFolgetag"];
+const preiseOeffentlich = Q => Object.fromEntries(PREIS_FELDER.map(k => [k, Q[k]]));
 
 /* ---------- Belegung ---------- */
 const ZU_ART = ["blockiert", "eigennutzung"];
@@ -78,7 +100,7 @@ function txt(v, max, multi) {
 }
 const int = (v, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
 
-function pruefeAnfrage(body, today) {
+function pruefeAnfrage(body, today, Q = P) {
   const f = body || {};
   const e = k => ({ ok: false, err: k });
   if (txt(f.hp, 50)) return e("spam");                                  /* Honigtopf-Feld muss leer sein */
@@ -103,7 +125,9 @@ function pruefeAnfrage(body, today) {
     tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
     hund: f.hund === true, eauto: f.eauto === true, stamm: f.stamm === true, ankunft: ANK.includes(f.ankunft) ? f.ankunft : "",
     total: Number(f.total) || 0 };
-  d.q = quote(d);
+  d.q = quote(d, Q);
+  /* Preis hat sich geändert, seit die Seite geladen wurde → der Gast soll den neuen Preis sehen, bevor er bucht */
+  if (d.total > 0 && Math.abs(d.total - d.q.total) > 0.005) return { ok: false, err: "preis", total: d.q.total };
   return { ok: true, d };
 }
 
@@ -323,5 +347,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { P, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { P, preiseAus, preiseOeffentlich, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

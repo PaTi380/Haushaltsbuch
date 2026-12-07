@@ -331,7 +331,7 @@ function defaultSettings(){ return {
   kostenAufenthalt:0, kostenNacht:0, saunaKwh:18, stromPreis:0.35,
   aufteilProzent:30, aufteilFix:5,
   /* Homepage fewo-vulkaneifeloase.de */
-  hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false,
+  hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false, hpAnteil:50,
 }; }
 
 function fixChannel(b){ if(b && !CHANNEL[b.channel]) b.channel="direkt"; return b; }
@@ -1217,7 +1217,7 @@ function bar(e){ const tot = Math.max(e.guest, 0.01); const seg=(v,c,t)=> v>0?`<
 const LEG = `<div class="legend"><span><i style="background:var(--accent)"></i>bleibt euch</span><span><i style="background:var(--warn)"></i>Kosten</span><span><i style="background:var(--muted)"></i>Tourismusbeitrag</span><span><i style="background:var(--line)"></i>Gästebeitrag</span><span><i style="background:var(--lava)"></i>Plattformgebühren</span></div>`;
 
 /* ================= Preise: Ansicht ================= */
-function prState(){ S.ui.pr = Object.assign({ von:"", bis:"", naechte:3, erw:2, kinder:0, saunaTarif:false, ohne:false, genius:String(num(S.settings.bkGenius)||0), share:50, saunaTage:0, direktManuell:"", airbnbManuell:"", rund:1,
+function prState(){ S.ui.pr = Object.assign({ von:"", bis:"", naechte:3, erw:2, kinder:0, saunaTarif:false, ohne:false, genius:String(num(S.settings.bkGenius)||0), share:num(S.settings.hpAnteil ?? 50), saunaTage:0, direktManuell:"", airbnbManuell:"", rund:1,
   zgBooking:"", zgAnz:1, zgNaechte:"", zgMethode:"anteilig", zgRund:true, mxKanal:"booking", mxErw:2, jahr:String(new Date().getFullYear()) }, S.ui.pr||{}); return S.ui.pr; }
 function prNights(p){ const n = nightsBetween(p.von, p.bis); return n>0 ? n : Math.max(1, Math.round(num(p.naechte))); }
 function privatPreis(p){
@@ -1254,7 +1254,9 @@ function pInputs(p, extra){
    ${p.saunaTarif?"":F("Saunatage (separat berechnet)","saunaTage",p.saunaTage,{type:"number"})}
    ${extra||""}
   </div>`; }
-function pRechner(p){ const r = privatPreis(p);
+/* So rechnet die Homepage (Server liest dieselben Einstellungen): Genius aus den Einstellungen, Anteil hpAnteil, auf 1 € gerundet, ohne Sauna-Tarif */
+const hpRechner = p => ({ ...p, genius:String(num(S.settings.bkGenius)||0), share:num(S.settings.hpAnteil ?? 50), rund:1, direktManuell:"", saunaTarif:false });
+function pRechner(p){ const r = privatPreis(p), hp = privatPreis(hpRechner(p)), hpGleich = !p.saunaTarif && hp.empf===r.direkt;
   const col = (title, e, note, cls) => `<div class="chan ${cls||""}"><div class="chanhead"><h3>${title}</h3>${note||""}</div>${waterfall(e)}</div>`;
   const vorteilGast = r2(r.B - r.eD.guest + r.sr), mehr = r2(r.eD.gewinn - r.eB.gewinn);
   return `${pInputs(p, F("Airbnb-Preis gesamt (leer = laut Einstellungen)","airbnbManuell",p.airbnbManuell,{dec:true}))}
@@ -1269,6 +1271,8 @@ function pRechner(p){ const r = privatPreis(p);
       <span class="hint">Spanne: ${money(r.min)} (ihr bekommt so viel wie bei Booking) bis ${money(r.max)} (Gast zahlt so viel wie bei Booking)</span>
       <span class="${vorteilGast>=0?"good":"bad"}">Gast spart gegenüber Booking: ${money(vorteilGast)}</span>
       <span class="${mehr>=0?"good":"bad"}">Euch bleibt ${mehr>=0?"mehr":"weniger"} als bei Booking: ${money(Math.abs(mehr))}</span>
+      <span class="${hpGleich?"good":"bad"}">${hpGleich?"✓ Genau dieser Preis steht auch auf der Homepage":`Achtung: Auf der Homepage steht ${money(hp.empf)} + Gästebeitrag = ${money(r2(hp.empf+hp.gb))}. Sie rechnet mit Genius ${num(S.settings.bkGenius)} % und ${num(S.settings.hpAnteil ?? 50)} % Weitergabe aus den Einstellungen${p.saunaTarif?" und ohne Sauna-Tarif":""}.`}</span>
+      ${hpGleich?"":`<button class="btn" data-act="prHp" style="margin-top:4px">Rechner wie die Homepage einstellen</button>`}
       <button class="btn primary" data-act="prToBooking" style="margin-top:8px">Als Homepage-Buchung anlegen</button></div>
   </div>
   ${LEG}
@@ -1824,7 +1828,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("Weekly ohne Stornieren: günstiger um %","bkWeeklyOhne",s.bkWeeklyOhne,{dec:true})}
    ${F("Wochenraten ab Nächten","tarifWeeklyAb",s.tarifWeeklyAb,{type:"number"})}
    ${F("Sauna-Rate je 1, 2, 3 Gäste (€)","tarifSauna",s.tarifSauna,{hint:"eigene Preise im Extranet, keine Belegungsabschläge; mind. 2 Nächte"})}
-   ${F("Genius-Rabatt % (Standard im Rechner)","bkGenius",s.bkGenius,{dec:true})}
+   ${F("Genius-Rabatt % (Standard im Rechner, gilt auch für die Homepage)","bkGenius",s.bkGenius,{dec:true})}
    ${F("Aufschlag je weitere Person/Nacht (€)","tarifExtraPerson",s.tarifExtraPerson,{dec:true,hint:"nur falls mehr Gäste als Belegungsstufen"})}
   </div>
   <p class="hint" style="margin:10px 0 0">Kostenfreie Stornierung bei Booking: Standard ${esc(s.bkStornoStd)} Tage, Weekly ${esc(s.bkStornoWeekly)} Tage, Sauna ${esc(s.bkStornoSauna)} Tage vor Anreise.</p></fieldset>
@@ -1857,7 +1861,8 @@ function viewSettings(v){ const s=S.settings;
   <fieldset><legend>Homepage</legend><div class="grid">
    ${F("Adresse der Homepage","hpUrl",s.hpUrl,{wide:true})}
    ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
-  </div><div style="margin:10px 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div></fieldset>
+   ${F("Preis: gesparte Gebühren an den Gast (%)","hpAnteil",s.hpAnteil,{dec:true,hint:"0 % = Gast zahlt so viel wie bei Booking, 100 % = ihr bekommt so viel wie bei Booking."})}
+  </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen: Booking-Tarife (Standardpreis, Belegung, Rabatte, <b>Genius-Rabatt</b>), Booking-Gebühren, Gästebeitrag, Saunapreise und dem Anteil oben – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div></fieldset>
   <fieldset><legend>An- und Abreise</legend><div class="grid">
    ${F("Anreise ab (Uhr)","checkinAb",s.checkinAb,{ph:"15:00",review:!s.checkinAb})}${F("Abreise bis (Uhr)","checkoutBis",s.checkoutBis,{ph:"10:00",review:!s.checkoutBis})}
    ${F("Link Online-Check-in","checkinLink",s.checkinLink,{wide:true})}
@@ -2003,6 +2008,7 @@ document.addEventListener("click", async ev=>{
     case "confirmGo": confirmGo(b); break;
     case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
+    case "prHp": Object.assign(prState(), hpRechner({})); ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }
         const ab = z.nx===z.n ? fD(bk.anreise) : fD(addDays(bk.abreise,-z.nx));

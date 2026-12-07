@@ -1,7 +1,7 @@
 "use strict";
 /* Server-Funktion der Homepage fewo-vulkaneifeloase.de
    Wege (über Firebase Hosting /api/… ):
-     GET  /api/frei      belegte Zeiträume (nur Datumsangaben)
+     GET  /api/frei      belegte Zeiträume (nur Datumsangaben) + Preise aus den Verwaltungs-Einstellungen
      POST /api/anfrage   Buchung (art "buchen") oder unverbindliche Anfrage (art "frage") von der Homepage → Verwaltungsprogramm + E-Mails
      POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
      POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
@@ -74,6 +74,15 @@ async function hostAdresse() {
   return MAIL;
 }
 
+/* ---------- Preise: kommen aus den Einstellungen des Verwaltungsprogramms (eine Quelle für beide) ---------- */
+let preisCache = null;
+async function preise() {
+  if (preisCache && Date.now() - preisCache.t < 60e3) return preisCache.v;
+  try { const s = await db.doc("fewoverwaltung/einstellungen").get(); preisCache = { t: Date.now(), v: L.preiseAus(s.exists ? s.data() : {}) }; }
+  catch (e) { logger.warn("Einstellungen nicht lesbar – Standardpreise", { msg: e.message }); return (preisCache && preisCache.v) || L.P; }
+  return preisCache.v;
+}
+
 /* ---------- Belegung ---------- */
 let belCache = null;
 async function belegung(test, frisch) {
@@ -93,15 +102,15 @@ async function belegung(test, frisch) {
 
 /* ---------- Wege ---------- */
 async function frei(req, res, test) {
-  const v = await belegung(test);
-  send(res, 200, { stand: new Date().toISOString(), heute: L.heute(), minN: L.P.minN, vorlauf: L.P.vorlauf, belegt: v }, "public, max-age=60, s-maxage=60");
+  const [v, Q] = await Promise.all([belegung(test), preise()]);
+  send(res, 200, { stand: new Date().toISOString(), heute: L.heute(), minN: L.P.minN, vorlauf: L.P.vorlauf, belegt: v, preise: L.preiseOeffentlich(Q) }, "public, max-age=60, s-maxage=60");
 }
 
 async function anfrage(req, res, test) {
   if (zuViel(ipOf(req), "anfrage", 4, 30)) return send(res, 429, { ok: false, err: "limit" });
   const today = L.heute();
-  const p = L.pruefeAnfrage(req.body, today);
-  if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
+  const p = L.pruefeAnfrage(req.body, today, await preise());
+  if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, p.err === "preis" ? 409 : 400, p); }
   const d = p.d;
   if (await tagesLimit("anfrage")) return send(res, 429, { ok: false, err: "limit" });
   if (!L.frei(await belegung(test, true), d.a, d.b)) return send(res, 409, { ok: false, err: "belegt" });

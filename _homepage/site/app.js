@@ -10,7 +10,7 @@ const pick=a=>a[L]??a[0];
 function applyLang(){
   document.documentElement.lang=LANGS[L];
   $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
-  $("#lang").value=LANGS[L]; renderStatic(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
+  $("#lang").value=LANGS[L]; renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
 try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
 $("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang();});
@@ -61,16 +61,29 @@ async function api(path,body){
 const fmtD=s=>pd(s).toLocaleDateString(LOC[L],{day:"numeric",month:"long",year:"numeric"});
 const fmtDs=s=>pd(s).toLocaleDateString(LOC[L],{weekday:"short",day:"numeric",month:"short"});
 const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).format(x);
-const r2=x=>Math.round(x*100)/100;
+const r2=x=>Math.round((x+Number.EPSILON)*100)/100; /* wie Verwaltungsprogramm */
 
 /* ---------- Preislogik (wie Privatpreis im Verwaltungsprogramm) ---------- */
-const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15};
-function bkRate(p,n,nr){p=Math.max(1,p); const red=p<=3?P.bel[p-1]:0; const std=P.std*(1-red/100)+(p>3?(p-3)*P.extra:0);
+const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15,gbKinder:false};
+/* Preise wie im Verwaltungsprogramm. Mit Server ersetzt loadBusy() sie durch die Einstellungen dort (GET /api/frei → preise) – eine Quelle für beide. */
+function bkRate(p,n,nr){p=Math.max(1,p); const full=P.bel.length, red=p<=full?(P.bel[p-1]||0):0; const std=P.std*(1-red/100)+(p>full?(p-full)*P.extra:0);
   const wk=n>=P.weeklyAb; const rab=wk?(nr?P.weeklyOhne:P.weekly):(nr?P.nonref:0); return r2(std*(1-rab/100));}
-function privat(A,Pp,n,nr){const B=r2(bkRate(Pp,n,nr)*n*(1-P.genius/100)), gb=r2(P.gb*A*n), max=r2(B-gb);
+const gbPers=(A,Pp)=>A+(P.gbKinder?Math.max(0,Pp-A):0);
+function privat(A,Pp,n,nr){const B=r2(bkRate(Pp,n,nr)*n*(1-P.genius/100)), gb=r2(P.gb*gbPers(A,Pp)*n), max=r2(B-gb);
   const base=r2(B-P.bkSteuer*Pp*n), konto=r2(B-r2(base*P.prov/100)-r2(B*P.zahl/100)), min=r2(konto-gb);
   return Math.ceil(max-(max-min)*P.share/100);}
-const saunaPrice=d=>d<=0?0:d<=7?P.sauna[d]:P.sauna[7]+(d-7)*P.saunaFolgetag; /* wie Verwaltungsprogramm: ab Tag 8 je 15 € */
+const saunaPrice=d=>{const m=P.sauna.length-1; return d<=0?0:d<=m?P.sauna[d]:P.sauna[m]+(d-m)*P.saunaFolgetag;}; /* wie Verwaltungsprogramm: danach je Folgetag */
+const PREIS_KEYS={std:1,extra:1,weeklyAb:1,nonref:1,weekly:1,weeklyOhne:1,genius:1,share:1,gb:1,bkSteuer:1,prov:1,zahl:1,saunaFolgetag:1,bel:2,sauna:2,gbKinder:3};
+function setPreise(x){ if(!x||typeof x!=="object") return false; let ch=false;
+  for(const k in PREIS_KEYS){ const v=x[k], typ=PREIS_KEYS[k];
+    const ok = typ===1 ? typeof v==="number"&&isFinite(v) : typ===2 ? Array.isArray(v)&&v.length>0&&v.every(y=>typeof y==="number"&&isFinite(y)) : typeof v==="boolean";
+    if(ok && JSON.stringify(P[k])!==JSON.stringify(v)){ P[k]=typ===2?v.slice():v; ch=true; } }
+  return ch; }
+/* Zahlen in festen Texten an die Preise anpassen (alle Sprachen) */
+function zahlenTexte(){ const nn=x=>{const s=String(x); return L===1?s:s.replace(".",",");};
+  const sub=(k,f)=>$$(`[data-t="${k}"]`).forEach(el=>{ let i=0; el.innerHTML=el.innerHTML.replace(/\d+(?:[.,]\d+)?/g,m=>f(i++,m)); });
+  sub("r_nr_d",(i,m)=>i===0?nn(P.nonref):m); sub("r_week",(i,m)=>i===0?nn(P.weeklyAb):m);
+  sub("s_pn",(i,m)=>i===0?nn(P.sauna.length):i===1?nn(P.saunaFolgetag):m); }
 
 /* ---------- Belegung: vom Server (echte Buchungen + geschlossene Zeiträume), sonst Beispielbelegung ---------- */
 const busy=new Set();
@@ -79,6 +92,7 @@ if(!HAS_API) [[9,4],[22,3],[37,7],[58,4],[76,6],[95,5],[118,8]].forEach(([o,l])=
 const nightsFree=(a,b)=>{for(let d=a;d<b;d=add(d,1)) if(busy.has(d)) return false; return true};
 async function loadBusy(){ if(!HAS_API) return;
   try{ const r=await api("frei"); if(!Array.isArray(r.belegt)) throw 0;
+    if(setPreise(r.preise)){ renderStatic(); zahlenTexte(); }
     busy.clear(); r.belegt.forEach(([a,b])=>{ for(let d=a, i=0; d<b && i<800; d=add(d,1), i++) busy.add(d); });
     calState="ok"; if(S.a && (busy.has(S.a) || (S.b && !nightsFree(S.a,S.b)))){ S.a=null; S.b=null; S.sauna=0; }
   }catch(x){ calState="err"; }
@@ -157,7 +171,7 @@ $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").te
 function quote(){
   const n=nights(); if(!n) return null;
   const A=S.erw, Pp=S.erw+S.kind, nr=rateNR(), beruf=$("#beruf").checked;
-  const acc=privat(A,Pp,n,nr), gb=beruf?0:r2(P.gb*A*n), sauna=saunaPrice(S.sauna), dog=$("#hund").checked?P.dog:0;
+  const acc=privat(A,Pp,n,nr), gb=beruf?0:r2(P.gb*gbPers(A,Pp)*n), sauna=saunaPrice(S.sauna), dog=$("#hund").checked?P.dog:0;
   const total=r2(acc+gb+sauna+dog), free=add(S.a,-P.storno);
   const late = free<today;
   const due = nr || free<=today ? null : free;
@@ -172,7 +186,7 @@ function renderSum(){
   <p style="margin:0 0 10px;font-weight:700">${fmtDs(S.a)} – ${fmtDs(S.b)}<br><span class="small">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></p>
   <table>
    ${row(`${t("acc")}${q.week?` <span class="small">(${t("weekly")})</span>`:""}${q.nr?` <span class="small">(${t("nrate")})</span>`:""}`,M(q.acc))}
-   ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:q.A,n:q.n}),M(q.gb),"muted")}
+   ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:gbPers(q.A,q.Pp),n:q.n,g:M(P.gb)}),M(q.gb),"muted")}
    ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
    ${q.dog?row(t("dog"),M(q.dog)):""}
    ${row(t("total"),M(q.total),"tot")}
@@ -206,9 +220,10 @@ async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF
   btn.disabled=false; updArt();
   if(r.ok && frage){ showFrage(q,r,{a:S.a,b:S.b},body.email); $("#msg").value=""; loadBusy(); return; }   /* Auswahl bleibt stehen – so kann der Gast gleich buchen */
   if(r.ok){ const S0={a:S.a,b:S.b}; showReal(q,r,S0,body.email); S.a=null; S.b=null; S.sauna=0; $("#o_sauna").value=0; $("#msg").value=""; renderCal(); renderSum(); loadBusy(); return; }
-  const E={belegt:"e_busy",dates:"e_dates",email:"e_mail",name:"e_name",firma:"e_firma",agb:"e_agb"};
+  const E={belegt:"e_busy",dates:"e_dates",email:"e_mail",name:"e_name",firma:"e_firma",agb:"e_agb",preis:"e_preis"};
   err.textContent = r.status===429 ? t("e_limit") : t(E[r.err]||"e_net");
   if(r.err==="belegt"){ S.a=null; S.b=null; loadBusy(); }
+  if(r.err==="preis") loadBusy();   /* holt die neuen Preise; die Auswahl bleibt, der Gast sieht den neuen Gesamtpreis */
 }
 function showReal(q,r,D,em){ const due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
   const li=(i,a,b)=>`<li class="${i<2?"done":i===2?"now":""}"><span class="dot">${i<2?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
@@ -317,7 +332,7 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
     <div><h4>${PX("s_bed")}</h4><ol>${MX.s_steps.map(x=>`<li>${sym(pick(x))}</li>`).join("")}</ol><p style="margin-top:10px">${sym(PX("s_off"))}</p></div>
     <div><h4>${PX("s_vor_h")}</h4><ul>${MX.s_vor.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div>
     <div><h4>${PX("s_nach_h")}</h4><div class="warn">${PX("s_warn")}</div><ul>${MX.s_nach.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div></div>
-    <div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(P.sauna[d])}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div></div>
+    <div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(saunaPrice(d))}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div></div>
   <div class="card wide">${hd("food","food_h")}<p class="small">${PX("food_p")}</p><div class="food">${food}</div></div>
   </div>`;}
 onSend("#kform",async f=>{ const e=$("#kerr");
@@ -341,7 +356,7 @@ function renderStatic(){
   const tm=m=>m===0?["ab Haustür","from the door","depuis la porte","vanaf de deur"][L]:m>=60?(m/60)+" "+["Std.","hr","h","uur"][L]:m+" "+["Min.","min","min","min"][L];
   $("#tips").innerHTML=["n","t"].map(g=>`<h3 class="tgrp">${pick(D.tip_grp[g])}</h3><div class="tlist">${D.tips.filter(x=>x[3]===g).sort((a,b)=>a[1]-b[1]).map(x=>`<div class="ti"><span class="km">${tm(x[1])}</span><div><b>${pick(x[0])}</b><span class="small">${pick(x[2])}</span></div></div>`).join("")}</div>`).join("");
   $("#faqlist").innerHTML=D.faq.map(x=>`<details><summary>${pick(x[0])}</summary><p>${pick(x[1])}</p></details>`).join("");
-  const h=D.stab_h[L]; $("#stab").innerHTML=`<tr><td><b>${h[0]}</b></td><td><b>${h[1]}</b></td></tr>`+[1,2,3,4,5,6,7].map(d=>`<tr><td>${d}</td><td>${M(P.sauna[d])}</td></tr>`).join("");
+  const h=D.stab_h[L]; $("#stab").innerHTML=`<tr><td><b>${h[0]}</b></td><td><b>${h[1]}</b></td></tr>`+[1,2,3,4,5,6,7].map(d=>`<tr><td>${d}</td><td>${M(saunaPrice(d))}</td></tr>`).join("");
   $("#wph").innerHTML=D.wph.map((c,i)=>`<button type="button" data-ph="${i}" aria-label="${esc(pick(c))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(pick(c))}" loading="lazy"><span class="cap">${esc(pick(c))}</span></button>`).join("")+D.wph_soon.map(x=>`<div class="soon">${pick(x)}</div>`).join("");
   if(!$("#gal").children.length) $("#gal").innerHTML=GAL.map(([f,p])=>`<figure class="${p?"p":""}"><img src="img/${f}.jpg" alt="" loading="lazy"></figure>`).join("");
   $$("#gal img").forEach(i=>i.alt=pick(D.alt));
