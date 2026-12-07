@@ -45,6 +45,15 @@
               "value": "camera=(), microphone=(), geolocation=()"
             }
           ]
+        },
+        {
+          "source": "**/*.@(js|html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
         }
       ]
     },
@@ -97,6 +106,15 @@
             {
               "key": "Cache-Control",
               "value": "public, max-age=604800"
+            }
+          ]
+        },
+        {
+          "source": "**/*.@(js|html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
             }
           ]
         }
