@@ -61,11 +61,11 @@ async function smtpPass() {
   const v = Buffer.from(j.payload.data, "base64").toString("utf8").replace(/[\r\n]+$/, "");
   pwCache = { t: Date.now(), v }; return v;
 }
-async function mail(to, { subject, text, bcc, attachments }) {
+async function mail(to, { subject, text, html, bcc, attachments }) {
   const pass = await smtpPass();
   if (!pass || pass === "PLATZHALTER") { logger.warn("Kein Postfach-Passwort hinterlegt – Mail nicht gesendet", { subject }); return false; }
   const tp = nodemailer.createTransport({ host: "smtp.ionos.de", port: 465, secure: true, auth: { user: MAIL, pass } });
-  await tp.sendMail({ from: { name: "Vulkaneifeloase", address: MAIL }, replyTo: MAIL, to, bcc, subject: subject.replace(/[\r\n]+/g, " "), text, attachments });
+  await tp.sendMail({ from: { name: "Vulkaneifeloase", address: MAIL }, replyTo: MAIL, to, bcc, subject: subject.replace(/[\r\n]+/g, " "), text, html: html || undefined, attachments });
   return true;
 }
 const mailSicher = async (to, m) => { try { return await mail(to, m); } catch (e) { logger.error("Mail fehlgeschlagen", { msg: e.message, subject: m.subject }); return false; } };
@@ -172,10 +172,10 @@ async function mailVerwaltung(req, res) {
   if (await tagesLimit("mail")) return send(res, 429, { ok: false, err: "limit" });
   const d = p.d;
   let ok;
-  try { ok = await mail(d.an, { subject: d.betreff, text: d.text, bcc: d.kopie ? await hostAdresse() : undefined, attachments: d.anh }); }
+  try { ok = await mail(d.an, { subject: d.betreff, text: d.text, html: d.html, bcc: d.kopie ? await hostAdresse() : undefined, attachments: d.anh }); }
   catch (e) { logger.error("Mail aus der Verwaltung fehlgeschlagen", { msg: e.message }); return send(res, 502, { ok: false, err: "smtp", msg: String(e.message || "").slice(0, 200) }); }
   if (!ok) return send(res, 503, { ok: false, err: "nopass" });
-  const eintrag = { am: new Date().toISOString(), an: d.an, betreff: d.betreff, von: u.email, anh: d.anh.length, kopie: d.kopie };
+  const eintrag = { am: new Date().toISOString(), an: d.an, betreff: d.betreff, von: u.email, anh: d.anh.length, kopie: d.kopie, html: !!d.html };
   await db.doc("fewoverwaltung/maillog").set({ m: { [d.buchung]: admin.firestore.FieldValue.arrayUnion(eintrag) } }, { merge: true });
   logger.info("Mail aus der Verwaltung", { buchung: d.buchung, anh: d.anh.length });
   send(res, 200, { ok: true, am: eintrag.am });

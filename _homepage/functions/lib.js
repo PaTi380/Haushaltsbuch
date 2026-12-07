@@ -133,7 +133,14 @@ function pruefeMail(body) {
     if (sum > MAIL_MAX) return { ok: false, err: "groesse" };
     anh.push({ filename: txt(x.name, 120).replace(/[\\/:*?"<>|]+/g, "_") || "Anhang", content, contentType: x.type });
   }
-  return { ok: true, d: { an, betreff, text, kopie: f.kopie === true, buchung, anh } };
+  /* optional: HTML-Fassung (z. B. mit der Buchungsbestätigung), von den Gastgebern erzeugt – trotzdem Skripte & Co. entfernen */
+  let html = "";
+  if (typeof f.html === "string" && f.html.trim()) {
+    if (f.html.length > 600000) return { ok: false, err: "groesse" };
+    html = f.html.replace(/<(script|iframe|object|embed|form|style)[\s\S]*?<\/\1\s*>/gi, "").replace(/<(script|iframe|object|embed|link|meta|base)\b[^>]*>/gi, "")
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+  }
+  return { ok: true, d: { an, betreff, text, html, kopie: f.kopie === true, buchung, anh } };
 }
 
 /* ---------- Gästemappe ---------- */

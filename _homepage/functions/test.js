@@ -82,6 +82,9 @@ assert(pm.ok, JSON.stringify(pm)); assert.strictEqual(pm.d.an, "gast@example.org
 assert.strictEqual(pm.d.text, "Hallo\n\nGruß"); assert.strictEqual(pm.d.anh[0].filename, "Bestätigung_2027.pdf"); assert.strictEqual(pm.d.anh[0].content.toString(), "%PDF-1.4 test");
 assert.strictEqual(pm.d.buchung, "abc123"); assert.strictEqual(pm.d.kopie, true);
 assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", buchung: "../../x" }).d.buchung, "frei");
+const ph = L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", html: '<div style="color:red" onclick="x()">Hallo<script>alert(1)</script><a href="javascript:alert(1)">l</a><iframe src="x"></iframe></div>' }).d.html;
+assert(!/script|onclick|iframe|javascript:/i.test(ph), ph); assert(ph.includes('style="color:red"') && ph.includes("Hallo"));
+assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y" }).d.html, "");
 assert.strictEqual(L.pruefeMail({ an: "a@b.de, c@d.de", betreff: "x", text: "y" }).err, "an");
 assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "", text: "y" }).err, "leer");
 assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", dateien: [{ name: "a.exe", type: "application/x-msdownload", data: pdf }] }).err, "anhang");
