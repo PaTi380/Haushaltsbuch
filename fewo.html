@@ -61,7 +61,9 @@ h3{font-family:var(--f-display);font-size:15px;margin:0 0 10px;font-weight:700}
 /* neue Buchungen von der Homepage (noch Anfrage): gelb hervorgehoben */
 .item.hpneu,.todo.hpneu{background:var(--warn-soft);border-color:var(--warn)}
 .pill.hp{background:var(--warn);color:var(--surface)}
-.panel.confirm{border:2px solid var(--warn);margin-bottom:16px}.panel.confirm.nein{border-color:var(--err)}
+.panel.confirm{border:2px solid var(--warn);margin-bottom:16px}
+.gastmsg{background:var(--surface-2);border-left:4px solid var(--accent);border-radius:var(--r);padding:10px 14px;margin-bottom:14px}
+.gastmsg blockquote{margin:6px 0 0;font-size:15px;line-height:1.5;color:var(--fg)}.panel.confirm.nein{border-color:var(--err)}
 .todo.todo2{display:flex;align-items:center;gap:8px;padding:0;cursor:default}.todo2 .tmain{flex:1;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:9px 12px;cursor:pointer}.todo2 .btn{margin-right:8px;white-space:nowrap;padding:5px 10px;font-size:13px}
 .item .t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .s{grid-column:1/-1;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -1084,6 +1086,13 @@ function satzTausch(d){ SATZ.forEach(([pdf,inl])=>{ d.text = d.inkl ? d.text.spl
 function vorlageLaden(b, i){ const txt=mails(b,{inline:i===0})[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
   if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; d.inkl = i===0; return d; }
 function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; if(art==="ja" && b.unverbindlich){ toast("Unverbindliche Anfrage – erst buchen lassen oder „Als Buchung behandeln“"); return; } CONFIRM={ id:b.id, art, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b, art==="nein"?2:0); d.an=b.gEmail||d.an; d.msg=""; d.files=[]; }
+/* Was der Gast auf der Homepage geschrieben und angegeben hat – oben in der Übersicht, damit man es vor dem Antworten sieht.
+   Neue Anfragen haben das Feld hpNachricht, ältere nur die Zeile „Nachricht des Gastes:“ am Ende der Notizen. */
+const gastNachricht = b => { if(b.hpNachricht) return String(b.hpNachricht); const m=/(?:^|\n)Nachricht des Gastes: ([\s\S]*)$/.exec(b.notizen||""); return m ? m[1].trim() : ""; };
+function gastBox(b){ if(isPlat(b) || b.quelle!=="homepage") return "";
+  const msg = gastNachricht(b);
+  const info = [b.hpAnkunft?`Ankunft ca. ${esc(b.hpAnkunft)} Uhr`:"", b.hpStamm?"war schon einmal hier":"erster Besuch", b.hund?"möchte einen Hund mitbringen":"", b.hpEauto?"möchte das E-Auto laden":"", b.gTel?`Tel. ${esc(b.gTel)}`:""].filter(Boolean);
+  return `<div class="gastmsg"><b>Nachricht des Gastes</b>${msg?`<blockquote>${esc(msg).replace(/\n/g,"<br>")}</blockquote>`:`<div class="hint" style="margin-top:4px">Der Gast hat nichts dazugeschrieben.</div>`}${info.length?`<div class="hint" style="margin-top:6px">${info.join(" · ")}</div>`:""}</div>`; }
 function confirmPanel(b){
   const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;
   const kv=(k,v)=>`<span class="k">${k}</span><span>${v}</span>`;
@@ -1484,7 +1493,7 @@ function editorBooking(b){
     : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
       ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
-  if(sub==="uebersicht") body = warnOv + stepBox + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
+  if(sub==="uebersicht") body = warnOv + gastBox(b) + stepBox + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
      ${mbTop?"":`<div style="margin-top:14px">${meldeBox(b)}</div>`}
      ${b.hpTest?`<div class="check err" style="margin-top:14px"><b>Test</b><span>Diese Anfrage kam von der Test-Website. Sie wird nie ins Haushaltsbuch übernommen – zum Ausprobieren gern bestätigen, danach löschen.</span></div>`:""}

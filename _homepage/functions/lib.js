@@ -226,7 +226,7 @@ function extRecord(d, { today, test, id, vorher }) {
     extras: [], saunaOpt: true, saunaTage: d.sauna, kautionArt: "keine", kautionBetrag: "", kautionZahlung: "ueberweisung",
     zahlFrist: zahlFrist(d, today), vertragDatum: d.vb ? "" : today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
     meldeOk: false, meldeOkAm: "",
-    quelle: "homepage", ...(d.vb ? { unverbindlich: true } : {}), ...(vorher && vorher.length ? { ausAnfrage: vorher[0] } : {}), hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
+    quelle: "homepage", hpNachricht: d.msg || "", ...(d.vb ? { unverbindlich: true } : {}), ...(vorher && vorher.length ? { ausAnfrage: vorher[0] } : {}), hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
     ...(test ? { hpTest: true } : {}),
   };
 }
