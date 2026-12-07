@@ -3,7 +3,7 @@
    Preise MÜSSEN zu P in _homepage/site/app.js passen (Privatpreis wie im Verwaltungsprogramm). */
 
 const P = { std: 105, bel: [20, 10, 0], extra: 10.5, weeklyAb: 7, nonref: 10, weekly: 8, weeklyOhne: 15, genius: 10, share: 50,
-  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 35, storno: 5, minN: 2, maxN: 60, vorlauf: 550,
+  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 35, storno: 7, minN: 2, maxN: 60, vorlauf: 550,
   sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15 };
 
 const r2 = x => Math.round(x * 100) / 100;
@@ -147,6 +147,14 @@ function pinNach(regel, datum) {
   return regel.replace(/JJJJ|JJ|TT|MM/g, k => ({ JJJJ: y, JJ: y.slice(2), TT: d, MM: m })[k]);
 }
 
+/* Zahlungsfrist wie auf der Homepage: flexibel bis zum Ende der kostenlosen Stornierung,
+   sonst „direkt nach Bestätigung“ = binnen 5 Tagen, spätestens am Tag vor der Anreise */
+function zahlFrist(d, today) {
+  if (d.q.frei && d.q.frei > today) return d.q.frei;
+  const x = add(today, 5), y = add(d.a, -1);
+  return x < y ? x : (y > today ? y : today);
+}
+
 /* ---------- Datensatz fürs Verwaltungsprogramm (fewoverwaltung/buchungen → m.<id>) ---------- */
 function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 const LAND_DE = { "Nederland": "Niederlande", "België": "Belgien", "France": "Frankreich", "Luxembourg": "Luxemburg" };
@@ -173,7 +181,7 @@ function extRecord(d, { today, test, id }) {
     anreise: d.a, abreise: d.b, erw: d.erw, kinder: d.kind,
     preisModus: "gesamt", preis: String(q.acc), hund: d.hund, hundAnz: 1, hundGeb: P.dog,
     extras: [], saunaOpt: true, saunaTage: d.sauna, kautionArt: "keine", kautionBetrag: "", kautionZahlung: "ueberweisung",
-    zahlFrist: "", vertragDatum: today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
+    zahlFrist: zahlFrist(d, today), vertragDatum: today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
     meldeOk: false, meldeOkAm: "",
     quelle: "homepage", hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
     ...(test ? { hpTest: true } : {}),

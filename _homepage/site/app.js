@@ -64,7 +64,7 @@ const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).forma
 const r2=x=>Math.round(x*100)/100;
 
 /* ---------- Preislogik (wie Privatpreis im Verwaltungsprogramm) ---------- */
-const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:5,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15};
+const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15};
 function bkRate(p,n,nr){p=Math.max(1,p); const red=p<=3?P.bel[p-1]:0; const std=P.std*(1-red/100)+(p>3?(p-3)*P.extra:0);
   const wk=n>=P.weeklyAb; const rab=wk?(nr?P.weeklyOhne:P.weekly):(nr?P.nonref:0); return r2(std*(1-rab/100));}
 function privat(A,Pp,n,nr){const B=r2(bkRate(Pp,n,nr)*n*(1-P.genius/100)), gb=r2(P.gb*A*n), max=r2(B-gb);

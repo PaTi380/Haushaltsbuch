@@ -39,7 +39,7 @@ const ok = { a: "2027-03-12", b: "2027-03-15", erw: 2, kind: 1, sauna: 2, rate: 
 let p = L.pruefeAnfrage(ok, today); assert(p.ok, JSON.stringify(p));
 assert.strictEqual(p.d.email, "max@example.org"); assert.strictEqual(p.d.q.n, 3);
 assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40 + 35));
-assert.strictEqual(p.d.q.frei, "2027-03-07");
+assert.strictEqual(p.d.q.frei, "2027-03-05");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, hp: "x" }, today).err, "spam");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, ms: 500 }, today).err, "spam");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, b: "2027-03-13" }, today).err, "dates");
@@ -57,7 +57,11 @@ assert.strictEqual(L.pruefeAnfrage({ ...ok, name: "A\r\nBcc: x@y.z" }, today).d.
 /* 4. Datensatz fürs Verwaltungsprogramm */
 const rec = L.extRecord(p.d, { today, test: true, id: "abc" });
 assert.strictEqual(rec.status, "anfrage"); assert.strictEqual(rec.lang, "nl"); assert.strictEqual(rec.hpTest, true); assert(rec.gName.startsWith("TEST – "));
-assert.strictEqual(rec.preis, String(p.d.q.acc)); assert.strictEqual(rec.saunaTage, 2); assert.strictEqual(rec.stoTage, 5); assert.strictEqual(rec.hund, true);
+assert.strictEqual(rec.preis, String(p.d.q.acc)); assert.strictEqual(rec.saunaTage, 2); assert.strictEqual(rec.stoTage, 7); assert.strictEqual(rec.zahlFrist, "2027-03-05");
+const late = L.pruefeAnfrage({ ...ok, a: "2026-12-10", b: "2026-12-13" }, today).d;
+assert.strictEqual(L.extRecord(late, { today, test: false, id: "y" }).zahlFrist, "2026-12-09");
+const nrw = L.pruefeAnfrage({ ...ok, rate: "nr" }, today).d;
+assert.strictEqual(L.extRecord(nrw, { today, test: false, id: "z" }).zahlFrist, "2026-12-12"); assert.strictEqual(rec.hund, true);
 assert(!Object.values(rec).some(v => v === undefined));
 assert.strictEqual(L.extRecord({ ...p.d, lang: "fr" }, { today, test: false, id: "x" }).lang, "en");
 assert.strictEqual(L.extRecord({ ...p.d, nr: true }, { today, test: false, id: "x" }).stoTage, 0);
