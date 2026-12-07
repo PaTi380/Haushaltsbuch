@@ -190,9 +190,7 @@ function renderSum(){
    ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
    ${q.dog?row(t("dog"),M(q.dog)):""}
    ${row(t("total"),M(q.total),"tot")}
-   ${row(`<span class="small">${t("incl")} · ${t("per",{p:M(r2(q.total/q.n))})}</span>`,"","muted")}
   </table>
-  <p class="small" style="margin:8px 0 0">${t("dep_note")}</p>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
   ${$("#eauto").checked?`<p class="small">${t("eauto")}</p>`:""}
   <p style="margin:12px 0 4px;font-weight:700">${t("due")}: ${q.due?t("due_d",{d:fmtD(q.due)}):t("due_now")}</p>
