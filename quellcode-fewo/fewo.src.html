@@ -1080,7 +1080,8 @@ function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; if(art==="ja" 
 const gastNachricht = b => { if(b.hpNachricht) return String(b.hpNachricht); const m=/(?:^|\n)Nachricht des Gastes: ([\s\S]*)$/.exec(b.notizen||""); return m ? m[1].trim() : ""; };
 function gastBox(b){ if(isPlat(b) || b.quelle!=="homepage") return "";
   const msg = gastNachricht(b);
-  const info = [b.hpAnkunft?`Ankunft ca. ${esc(b.hpAnkunft)} Uhr`:"", b.hpStamm?"war schon einmal hier":"erster Besuch", b.hund?"möchte einen Hund mitbringen":"", b.hpEauto?"möchte das E-Auto laden":"", b.gTel?`Tel. ${esc(b.gTel)}`:""].filter(Boolean);
+  const vb = !!b.unverbindlich;   /* bei einer unverbindlichen Anfrage sind Ankunftszeit und „erster Besuch“ noch kein Thema */
+  const info = [!vb&&b.hpAnkunft?`Ankunft ca. ${esc(b.hpAnkunft)} Uhr`:"", vb?"":b.hpStamm?"war schon einmal hier":"erster Besuch", b.hund?"möchte einen Hund mitbringen":"", b.hpEauto?"möchte das E-Auto laden":"", b.gTel?`Tel. ${esc(b.gTel)}`:""].filter(Boolean);
   return `<div class="gastmsg"><b>Nachricht des Gastes</b>${msg?`<blockquote>${esc(msg).replace(/\n/g,"<br>")}</blockquote>`:`<div class="hint" style="margin-top:4px">Der Gast hat nichts dazugeschrieben.</div>`}${info.length?`<div class="hint" style="margin-top:6px">${info.join(" · ")}</div>`:""}</div>`; }
 function confirmPanel(b){
   const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;

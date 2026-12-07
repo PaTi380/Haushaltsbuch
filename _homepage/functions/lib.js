@@ -123,7 +123,7 @@ function pruefeAnfrage(body, today, Q = P) {
   if (!vb && (f.agb !== true || f.wid !== true)) return e("agb");
   const d = { vb, lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
     tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
-    hund: f.hund === true, eauto: f.eauto === true, stamm: f.stamm === true, ankunft: ANK.includes(f.ankunft) ? f.ankunft : "",
+    hund: f.hund === true, eauto: f.eauto === true, stamm: f.art !== "frage" && f.stamm === true, ankunft: f.art !== "frage" && ANK.includes(f.ankunft) ? f.ankunft : "",
     total: Number(f.total) || 0 };
   d.q = quote(d, Q);
   /* Preis hat sich geändert, seit die Seite geladen wurde → der Gast soll den neuen Preis sehen, bevor er bucht */
@@ -210,7 +210,7 @@ function extRecord(d, { today, test, id, vorher }) {
     `Gesamtpreis laut Homepage: ${q.total.toFixed(2).replace(".", ",")} € (Unterkunft ${q.acc} €, Gästebeitrag ${q.gb} €, Sauna ${q.sauna} €, Hund ${q.dog} €).`,
     Math.abs(d.total - q.total) > 0.5 ? `Achtung: Die Seite hat ${d.total} € angezeigt, der Server rechnet ${q.total} €.` : "",
     d.ankunft ? `Ankunft ca. ${d.ankunft} Uhr.` : "",
-    d.stamm ? "War schon einmal zu Gast – kontaktlose Anreise möglich." : "Erster Besuch – möglichst persönlich begrüßen.",
+    d.vb ? "" : d.stamm ? "War schon einmal zu Gast – kontaktlose Anreise möglich." : "Erster Besuch – möglichst persönlich begrüßen.",
     d.hund ? "Möchte einen Hund mitbringen – Freigabe nötig." : "",
     d.eauto ? "Möchte das E-Auto laden (Preis nach Absprache)." : "",
     d.tel ? `Telefon: ${d.tel}` : "",
@@ -324,7 +324,7 @@ function mailHost(d, { test, id, appUrl, vorher }) {
     `Sauna:    ${d.sauna ? d.sauna + " Tage vorab" : "keine vorab"}`,
     `Hund:     ${d.hund ? "ja – Freigabe nötig" : "nein"} · E-Auto: ${d.eauto ? "ja" : "nein"}`,
     d.beruf ? `Beruflich: ${d.firma.replace(/\n/g, ", ")}` : null,
-    `Besuch:   ${d.stamm ? "war schon einmal da (kontaktlos möglich)" : "erster Besuch – persönlich begrüßen"}`,
+    d.vb ? null : `Besuch:   ${d.stamm ? "war schon einmal da (kontaktlos möglich)" : "erster Besuch – persönlich begrüßen"}`,
     `Preis:    ${eur(q.total, "de")} (Unterkunft ${eur(q.acc, "de")}, Gästebeitrag ${eur(q.gb, "de")}${q.sauna ? `, Sauna ${eur(q.sauna, "de")}` : ""}${q.dog ? `, Hund ${eur(q.dog, "de")}` : ""})`,
     Math.abs(d.total - q.total) > 0.5 ? `ACHTUNG: Die Seite hat ${eur(d.total, "de")} angezeigt.` : null, "",
     `E-Mail:   ${d.email}`, d.tel ? `Telefon:  ${d.tel}` : null, d.adr ? `Adresse:  ${d.adr}` : null, d.land ? `Land:     ${d.land}` : null,

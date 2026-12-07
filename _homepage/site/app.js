@@ -164,7 +164,7 @@ $$("input[name=rate]").forEach(r=>r.addEventListener("change",renderSum));
 const rateNR=()=>$("input[name=rate]:checked").value==="nr";
 /* Buchen (zahlungspflichtig) oder erst unverbindlich anfragen: nur beim Buchen braucht es Mietbedingungen und Storno-Hinweis */
 const artF=()=>{ const x=$("input[name=art]:checked"); return !!x && x.value==="frage"; };
-function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; $("#aft_b").hidden=f; $("#aft_f").hidden=!f;
+function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; const nb=$("#nurbuch"); if(nb) nb.hidden=f;   /* Ankunftszeit/„schon einmal hier“ nur beim Buchen */ $("#aft_b").hidden=f; $("#aft_f").hidden=!f;
   if(!b.disabled) b.innerHTML = f ? t("b_frage") : (L===0 ? DE.k_send : ((window.T_STATIC.k_send||[])[L-1] ?? DE.k_send)); }
 $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").textContent=""; updArt(); }));
 
@@ -211,7 +211,7 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
 async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF();
   const v=id=>$("#"+id).value, c=id=>$("#"+id).checked;
   const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:c("hund"),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
-    stamm:c("stamm"),ankunft:v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),adr:v("adr"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
+    stamm:!frage&&c("stamm"),ankunft:frage?"":v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),adr:v("adr"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
     lang:LANGS[L],total:q.total,hp:v("hp_b"),ms:Date.now()-T0};
   btn.disabled=true; btn.textContent=t("sending");
   let r; try{ r=await api("anfrage",body); }catch(x){ r={status:0}; }
