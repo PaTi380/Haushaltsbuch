@@ -52,6 +52,7 @@ h3{font-family:var(--f-display);font-size:15px;margin:0 0 10px;font-weight:700}
 /* neue Buchungen von der Homepage (noch Anfrage): gelb hervorgehoben */
 .item.hpneu,.todo.hpneu{background:var(--warn-soft);border-color:var(--warn)}
 .pill.hp{background:var(--warn);color:var(--surface)}
+.panel.confirm{border:2px solid var(--warn);margin-bottom:16px}
 .todo.todo2{display:flex;align-items:center;gap:8px;padding:0;cursor:default}.todo2 .tmain{flex:1;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:9px 12px;cursor:pointer}.todo2 .btn{margin-right:8px;white-space:nowrap;padding:5px 10px;font-size:13px}
 .item .t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .s{grid-column:1/-1;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -646,8 +647,11 @@ function calc(b){
   const basis = r2(unterkunft + hund + extrasSum - (platform ? gbBase : 0));
   const total = r2(platform ? unterkunft + hund + extrasSum + gbExtraSum : basis + gb);
   const zahlFrist = b.zahlFrist || addDays(b.anreise, -num(st.zahlTage));
+  /* Direkt: vorab gebuchte Sauna gehört zum Zahlbetrag (wie auf der Homepage, in der Rechnung und im Haushaltsbuch) */
+  const sauna = platform ? 0 : saunaPrice(num(b.saunaTage));
+  const zahlbar = r2(total + sauna);
   const anzP = num(st.anzahlProzent);
-  const anzahl = anzP > 0 ? r2(total*anzP/100) : 0;
+  const anzahl = anzP > 0 ? r2(zahlbar*anzP/100) : 0;
   const anzFrist = addDays(b.vertragDatum || todayISO(), num(st.anzahlTage));
   const stoT = (b.stoTage!=="" && b.stoTage!=null) ? Math.max(0, num(b.stoTage)) : num(st.stornoTage);
   const nichtStorno = stoT===0;
@@ -656,7 +660,7 @@ function calc(b){
   const stornoMax = r2(basis * num(st.stornoProzent)/100);
   const erhalten = b.status==="storniert_bezahlt" ? (num(b.erhalten)>0 ? r2(num(b.erhalten)) : stornoMax) : 0;
   const staffelMax = r2(basis * num(st.stornoStaffelProzent)/100);
-  return { n, unterkunft, hund, extras, gbExtras, extrasSum, gbPers, gbBase, gb, basis, total, platform, stoT, nichtStorno, erhalten, zahlFrist, anzahl, anzFrist, freiBis, staffelBis, stornoMax, staffelMax, perNight: n? r2(unterkunft/n):0 };
+  return { n, unterkunft, hund, extras, gbExtras, extrasSum, gbPers, gbBase, gb, basis, total, sauna, zahlbar, platform, stoT, nichtStorno, erhalten, zahlFrist, anzahl, anzFrist, freiBis, staffelBis, stornoMax, staffelMax, perNight: n? r2(unterkunft/n):0 };
 }
 function gbFreiAnz(b){ return Math.min(num(b.erw), b.gbFrei===undefined||b.gbFrei==="" ? (b.gTyp==="firma"?num(b.erw):0) : num(b.gbFrei)); }
 function staffelOk(){ const st=S.settings; return !!st.stornoStaffel && num(st.stornoStaffelTage) > 0 && num(st.stornoStaffelTage) < num(st.stornoTage); }
@@ -781,6 +785,7 @@ function docBestaetigung(b){
   const rows = [[`${T("Ferienwohnung","Holiday apartment","Vakantiewoning")}, ${nN}${c.n?` (${T("je Nacht","per night","per nacht")} ${M(c.perNight)})`:""}`, c.unterkunft]];
   if(c.hund) rows.push([T("Hund, pauschal je Aufenthalt","Dog, flat fee per stay","Hond, vast bedrag per verblijf"), c.hund]);
   c.extras.forEach(e=>rows.push([esc(e.text), e.betrag]));
+  if(c.sauna) rows.push([T(`Sauna, ${num(b.saunaTage)} ${num(b.saunaTage)===1?"Tag":"Tage"} vorab gebucht`,`Sauna, ${num(b.saunaTage)} day${num(b.saunaTage)===1?"":"s"} booked in advance`,`Sauna, ${num(b.saunaTage)} dag${num(b.saunaTage)===1?"":"en"} vooraf geboekt`), c.sauna]);
   if(c.gbBase) rows.push([`${T("Gästebeitrag","Local guest contribution","Gastenbijdrage")} (${c.gbPers} × ${nN} × ${M(st.gbSatz)})`, c.gbBase]);
   c.gbExtras.forEach(e=>rows.push([esc(e.text), e.betrag]));
   const bank = `<table class="bs-kv">
@@ -804,12 +809,12 @@ function docBestaetigung(b){
   </table>
   <h2 class="bs-h">${T("Ihr Preis","Your price","Uw prijs")}</h2>
   <table class="bs-price">${rows.map(([t,v])=>`<tr><td>${t}</td><td class="n">${M(v)}</td></tr>`).join("")}
-   <tr class="tot"><td>${T("Gesamtbetrag","Total","Totaalbedrag")}</td><td class="n">${M(c.total)}</td></tr></table>
+   <tr class="tot"><td>${T("Gesamtbetrag","Total","Totaalbedrag")}</td><td class="n">${M(c.zahlbar)}</td></tr></table>
   ${st.steuerModus==="regel"?"":`<p class="small">${T("Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.","No VAT is charged pursuant to § 19 UStG.","Er wordt geen btw berekend op grond van § 19 UStG.")}</p>`}
   <h2 class="bs-h">${T("Zahlung","Payment","Betaling")}</h2>
   <p>${c.anzahl>0
-    ? T(`Bitte überweisen Sie die Anzahlung von <b>${M(c.anzahl)}</b> bis zum <b>${D(c.anzFrist)}</b> und den Restbetrag von <b>${M(r2(c.total-c.anzahl))}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the deposit of <b>${M(c.anzahl)}</b> by <b>${D(c.anzFrist)}</b> and the balance of <b>${M(r2(c.total-c.anzahl))}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve de aanbetaling van <b>${M(c.anzahl)}</b> uiterlijk <b>${D(c.anzFrist)}</b> en het restbedrag van <b>${M(r2(c.total-c.anzahl))}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)
-    : T(`Bitte überweisen Sie den Gesamtbetrag von <b>${M(c.total)}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the total amount of <b>${M(c.total)}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve het totaalbedrag van <b>${M(c.total)}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)}</p>
+    ? T(`Bitte überweisen Sie die Anzahlung von <b>${M(c.anzahl)}</b> bis zum <b>${D(c.anzFrist)}</b> und den Restbetrag von <b>${M(r2(c.zahlbar-c.anzahl))}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the deposit of <b>${M(c.anzahl)}</b> by <b>${D(c.anzFrist)}</b> and the balance of <b>${M(r2(c.zahlbar-c.anzahl))}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve de aanbetaling van <b>${M(c.anzahl)}</b> uiterlijk <b>${D(c.anzFrist)}</b> en het restbedrag van <b>${M(r2(c.zahlbar-c.anzahl))}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)
+    : T(`Bitte überweisen Sie den Gesamtbetrag von <b>${M(c.zahlbar)}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the total amount of <b>${M(c.zahlbar)}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve het totaalbedrag van <b>${M(c.zahlbar)}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)}</p>
   ${bank}
   ${b.kautionArt==="kaution" && num(b.kautionBetrag)>0 ? `<p>${T(`<b>Kaution:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in bar bei Anreise":`per Überweisung bis zum ${D(c.zahlFrist)}`}. Sie erhalten die Kaution innerhalb von 7 Tagen nach Abreise zurück, soweit keine Schäden entstanden sind.`,`<b>Security deposit:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in cash on arrival":`by bank transfer by ${D(c.zahlFrist)}`}. It will be refunded within 7 days after departure unless there is damage.`,`<b>Borg:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"contant bij aankomst":`per overschrijving uiterlijk ${D(c.zahlFrist)}`}. U krijgt de borg binnen 14 dagen na vertrek terug, voor zover er geen schade is.`)}</p>` : ""}
   <h2 class="bs-h">${T("Stornierung","Cancellation","Annulering")}</h2>
@@ -876,10 +881,10 @@ function mails(b){
   const name = b.gName ? b.gName.split(" ")[0] : "";
   const anr = T(`Guten Tag ${b.gName||""},`, `Dear ${b.gName||"guest"},`, `Beste ${b.gName||"gast"},`);
   const sign = `${T("Viele Grüße","Kind regards", "Met vriendelijke groet")}\n${st.vName}\n${st.objName}${st.vTel?"\n"+st.vTel:""}`;
-  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF).\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.total-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.total)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
-    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. You will find all details in the attached booking confirmation (PDF).\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.total-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.total)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in no later than one day before arrival:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf).\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.total-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.total)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in uiterlijk één dag vóór aankomst af te ronden:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
-  const remind = `${T("Betreff","Subject", "Onderwerp")}: ${T("Zahlungserinnerung","Payment reminder", "Betalingsherinnering")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`für Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} ist bei uns bis heute keine Zahlung über ${M(c.total)} eingegangen (fällig am ${D(c.zahlFrist)}). Bitte überweisen Sie den Betrag bis spätestens ${D(addDays(todayISO(),7))}. Geht die Zahlung bis dahin nicht ein, behalten wir uns vor, die Buchung zu stornieren; es gelten dann die Stornobedingungen aus Ihrer Buchungsbestätigung.`,
-    `We have not yet received payment of ${M(c.total)} for your booking from ${D(b.anreise)} to ${D(b.abreise)} (due on ${D(c.zahlFrist)}). Please transfer the amount by ${D(addDays(todayISO(),7))} at the latest. If payment is not received by then, we reserve the right to cancel the booking; the cancellation terms in your booking confirmation will then apply.`, `Voor uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} hebben wij tot op heden geen betaling van ${M(c.total)} ontvangen (verschuldigd op ${D(c.zahlFrist)}). Wilt u het bedrag uiterlijk ${D(addDays(todayISO(),7))} overmaken? Ontvangen wij de betaling niet binnen deze termijn, dan behouden wij ons het recht voor de boeking te annuleren; dan gelden de annuleringsvoorwaarden uit uw boekingsbevestiging.`)}\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic}\n\n${sign}`;
+  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF).\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.zahlbar-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.zahlbar)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
+    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. You will find all details in the attached booking confirmation (PDF).\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.zahlbar-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.zahlbar)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in no later than one day before arrival:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf).\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.zahlbar-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.zahlbar)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in uiterlijk één dag vóór aankomst af te ronden:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
+  const remind = `${T("Betreff","Subject", "Onderwerp")}: ${T("Zahlungserinnerung","Payment reminder", "Betalingsherinnering")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`für Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} ist bei uns bis heute keine Zahlung über ${M(c.zahlbar)} eingegangen (fällig am ${D(c.zahlFrist)}). Bitte überweisen Sie den Betrag bis spätestens ${D(addDays(todayISO(),7))}. Geht die Zahlung bis dahin nicht ein, behalten wir uns vor, die Buchung zu stornieren; es gelten dann die Stornobedingungen aus Ihrer Buchungsbestätigung.`,
+    `We have not yet received payment of ${M(c.zahlbar)} for your booking from ${D(b.anreise)} to ${D(b.abreise)} (due on ${D(c.zahlFrist)}). Please transfer the amount by ${D(addDays(todayISO(),7))} at the latest. If payment is not received by then, we reserve the right to cancel the booking; the cancellation terms in your booking confirmation will then apply.`, `Voor uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} hebben wij tot op heden geen betaling van ${M(c.zahlbar)} ontvangen (verschuldigd op ${D(c.zahlFrist)}). Wilt u het bedrag uiterlijk ${D(addDays(todayISO(),7))} overmaken? Ontvangen wij de betaling niet binnen deze termijn, dan behouden wij ons het recht voor de boeking te annuleren; dan gelden de annuleringsvoorwaarden uit uw boekingsbevestiging.`)}\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic}\n\n${sign}`;
   return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind]];
 }
 
@@ -968,21 +973,26 @@ function mailDraft(key, b){
       : { an:"", betreff:"", text:`\n\n\n${mailSign("de")}`, kopie:true, files:[], msg:"" }; }
   return MAILDRAFT[key]; }
 const fDT = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); };
-function composeHtml(key, b){
-  const d=mailDraft(key,b), log=(((S.maillog||{})[key])||[]).slice().reverse();
-  return `<div class="mailbox compose" id="compose">
-   <div class="toolbar" style="margin:0"><h3 style="margin:0">${b?"Nachricht an den Gast":"Neue Nachricht"}</h3><span class="sp"></span>${b?"":`<button class="btn" data-act="mailClose">Schließen</button>`}</div>
-   <p class="hint" style="margin:6px 0 10px">Geht über info@fewo-vulkaneifeloase.de – eure private Adresse bleibt verborgen. Antworten des Gastes landen wieder bei info@ und damit in eurem Postfach.</p>
-   <div class="grid">
+/* Eingabefelder einer Nachricht (für das Antwortfeld und den Bestätigen-Dialog) */
+function composeFields(key, d, extra){
+  return `<div class="grid">
     <label class="f wide">An<input type="email" data-mf="an" data-mk="${key}" value="${esc(d.an)}" autocomplete="off"></label>
     <label class="f wide">Betreff<input data-mf="betreff" data-mk="${key}" value="${esc(d.betreff)}" autocomplete="off"></label>
     <label class="f wide">Text<textarea data-mf="text" data-mk="${key}" rows="12">${esc(d.text)}</textarea></label>
    </div>
-   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><label class="btn">Anhang (PDF, JPG, PNG) …<input type="file" data-mfile="${key}" accept="application/pdf,image/jpeg,image/png" multiple hidden></label>
+   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><label class="btn">Anhang (PDF, JPG, PNG) …<input type="file" data-mfile="${key}" accept="application/pdf,image/jpeg,image/png" multiple hidden></label>${extra||""}
     ${d.files.map((f,i)=>`<span class="att">${esc(f.name)} · ${Math.max(1,Math.round(f.size/1024))} KB<button type="button" data-act="mailRmFile" data-k="${key}" data-i="${i}" aria-label="Anhang entfernen">×</button></span>`).join("")}</div>
-   <label class="chk" style="margin:10px 0"><input type="checkbox" data-mf="kopie" data-mk="${key}"${d.kopie?" checked":""}> Kopie an info@ (landet zur Ablage in eurem Postfach)</label>
+   <label class="chk" style="margin:10px 0"><input type="checkbox" data-mf="kopie" data-mk="${key}"${d.kopie?" checked":""}> Kopie an info@ (landet zur Ablage in eurem Postfach)</label>`; }
+const mailLogHtml = key => { const log=(((S.maillog||{})[key])||[]).slice().reverse();
+  return log.length?`<p class="hint" style="margin:12px 0 0"><b>Bereits gesendet:</b><br>${log.map(e=>`${fDT(e.am)} · ${esc(e.betreff)} · an ${esc(e.an)}${e.anh?` · ${e.anh} ${e.anh>1?"Anhänge":"Anhang"}`:""}`).join("<br>")}</p>`:""; };
+function composeHtml(key, b){
+  const d=mailDraft(key,b);
+  return `<div class="mailbox compose" id="compose">
+   <div class="toolbar" style="margin:0"><h3 style="margin:0">${b?"Nachricht an den Gast":"Neue Nachricht"}</h3><span class="sp"></span>${b?"":`<button class="btn" data-act="mailClose">Schließen</button>`}</div>
+   <p class="hint" style="margin:6px 0 10px">Geht über info@fewo-vulkaneifeloase.de – eure private Adresse bleibt verborgen. Antworten des Gastes landen wieder bei info@ und damit in eurem Postfach.</p>
+   ${composeFields(key, d)}
    <div class="toolbar" style="margin:0"><button class="btn primary" data-act="mailSend" data-k="${key}"${d.busy?" disabled":""}>${d.busy?"Wird gesendet …":"Über info@ senden"}</button><span class="hint" id="mailMsg_${key}" role="status">${esc(d.msg||"")}</span></div>
-   ${log.length?`<p class="hint" style="margin:12px 0 0"><b>Bereits gesendet:</b><br>${log.map(e=>`${fDT(e.am)} · ${esc(e.betreff)} · an ${esc(e.an)}${e.anh?` · ${e.anh} ${e.anh>1?"Anhänge":"Anhang"}`:""}`).join("<br>")}</p>`:""}
+   ${mailLogHtml(key)}
   </div>`; }
 async function mailFiles(key, list){ const d=MAILDRAFT[key]; if(!d) return;
   for(const f of [...list]){
@@ -992,26 +1002,66 @@ async function mailFiles(key, list){ const d=MAILDRAFT[key]; if(!d) return;
     const data = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=rej; r.readAsDataURL(f); });
     d.files.push({name:f.name, type:f.type, size:f.size, data}); }
   deferRender(); }
-async function mailSend(key){
-  const d=MAILDRAFT[key]; if(!d || d.busy) return;
-  const say = m => { d.msg=m; const el=$("#mailMsg_"+key); if(el) el.textContent=m; };
-  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(d.an.trim())) return say("Bitte eine gültige E-Mail-Adresse eintragen (nur eine).");
-  if(!d.betreff.trim() || !d.text.trim()) return say("Bitte Betreff und Text ausfüllen.");
+/* Nachricht an den Server schicken; liefert {ok, am} oder {err} */
+async function postMail(key, d){
+  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(d.an.trim())) return {ok:false, err:"an"};
+  if(!d.betreff.trim() || !d.text.trim()) return {ok:false, err:"leer"};
   let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
-  if(!tok) return say("Senden geht nur in der echten Verwaltung mit Google-Anmeldung.");
-  d.busy=true; d.msg=""; deferRender();
-  let r={};
+  if(!tok) return {ok:false, err:"nologin"};
   try{ const res=await fetch(MAIL_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},
       body:JSON.stringify({an:d.an.trim(), betreff:d.betreff, text:d.text, kopie:!!d.kopie, buchung:key==="frei"?null:key, dateien:d.files.map(f=>({name:f.name,type:f.type,data:f.data}))})});
-    r=await res.json().catch(()=>({})); r.status=res.status; }catch(_){ r={status:0}; }
-  d.busy=false;
-  if(r.ok){ const b=key==="frei"?null:S.bookings.find(x=>x.id===key)||null; delete MAILDRAFT[key]; const nd=mailDraft(key,b); nd.an=d.an; nd.msg=`Gesendet am ${fDT(r.am||new Date().toISOString())} ✓`; toast("E-Mail gesendet"); deferRender(); return; }
-  d.msg = ({login:"Bitte neu anmelden – die Anmeldung ist abgelaufen oder nicht freigegeben.", nopass:"Im Server fehlt das Postfach-Passwort (Secret Manager).", an:"Die Empfänger-Adresse stimmt nicht.", leer:"Bitte Betreff und Text ausfüllen.", anhang:"Ein Anhang hat ein nicht erlaubtes Format.", groesse:"Die Anhänge sind zu groß (zusammen höchstens 7 MB).", limit:"Zu viele E-Mails in kurzer Zeit – bitte später noch einmal."})[r.err]
+    const r=await res.json().catch(()=>({})); r.status=res.status; return r; }catch(_){ return {status:0}; } }
+const mailErr = r => ({login:"Bitte neu anmelden – die Anmeldung ist abgelaufen oder nicht freigegeben.", nologin:"Senden geht nur in der echten Verwaltung mit Google-Anmeldung.", nopass:"Im Server fehlt das Postfach-Passwort (Secret Manager).", an:"Bitte eine gültige E-Mail-Adresse eintragen (nur eine).", leer:"Bitte Betreff und Text ausfüllen.", anhang:"Ein Anhang hat ein nicht erlaubtes Format.", groesse:"Die Anhänge sind zu groß (zusammen höchstens 7 MB).", limit:"Zu viele E-Mails in kurzer Zeit – bitte später noch einmal."})[r.err]
     || (r.err==="smtp" ? "Der Mailserver hat abgelehnt" + (r.msg?": "+r.msg:".") : "Senden hat nicht geklappt. Internetverbindung prüfen und noch einmal versuchen.");
-  deferRender(); }
+function mailGesendet(key, d, r){ const b=key==="frei"?null:S.bookings.find(x=>x.id===key)||null; delete MAILDRAFT[key]; const nd=mailDraft(key,b); nd.an=d.an; nd.msg=`Gesendet am ${fDT(r.am||new Date().toISOString())} ✓`; }
+async function mailSend(key){
+  const d=MAILDRAFT[key]; if(!d || d.busy) return;
+  d.busy=true; d.msg=""; deferRender();
+  const r = await postMail(key, d);
+  d.busy=false;
+  if(r.ok){ mailGesendet(key, d, r); toast("E-Mail gesendet"); deferRender(); return; }
+  d.msg = mailErr(r); deferRender(); }
+
+/* ================= Buchung bestätigen: Dialog mit Prüfung und optionaler Nachricht an den Gast ================= */
+let CONFIRM = null;   /* {id, send, busy, msg} – nur im Speicher */
+function vorlageLaden(b, i){ const txt=mails(b)[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
+  if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; return d; }
+function confirmOpen(b){ CONFIRM={ id:b.id, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b,0); d.an=b.gEmail||d.an; d.msg=""; }
+function confirmPanel(b){
+  const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;
+  const kv=(k,v)=>`<span class="k">${k}</span><span>${v}</span>`;
+  return `<div class="panel confirm" id="confirmPanel">
+   <h3 style="margin:0 0 4px">Buchung verbindlich bestätigen</h3>
+   <p class="hint" style="margin:0 0 12px">Bitte prüfen. Erst mit „Jetzt verbindlich bestätigen“ ist die Buchung fest – vorher ändert sich nichts.</p>
+   <div class="wf" style="margin-bottom:12px">
+    ${kv("Gast", esc(b.gTyp==="firma"&&b.gFirma?`${b.gFirma} (${b.gName||""})`:(b.gName||"—")))}
+    ${kv("Zeitraum", `${fD(b.anreise)} – ${fD(b.abreise)} · ${n} ${n===1?"Nacht":"Nächte"}`)}
+    ${kv("Gäste", `${num(b.erw)} Erw.${num(b.kinder)?`, ${num(b.kinder)} ${num(b.kinder)===1?"Kind":"Kinder"}`:""}${b.hund?" · mit Hund":""}${num(b.saunaTage)?` · Sauna ${num(b.saunaTage)} ${num(b.saunaTage)===1?"Tag":"Tage"}`:""}`)}
+    ${kv("Gesamtbetrag", `<b>${money(c.zahlbar)}</b>`)}
+    ${kv("Zahlungsfrist", fD(c.zahlFrist))}
+    ${kv("Stornierung", c.nichtStorno?"nicht kostenlos stornierbar":`kostenlos bis ${fD(c.freiBis)}`)}
+   </div>
+   ${overlaps(b).length?`<div class="check err" style="margin-bottom:10px"><b>Achtung</b><span>Der Zeitraum überschneidet sich mit einer anderen Buchung oder Sperre.</span></div>`:""}
+   ${checksHtml(checksBooking(b).filter(([k])=>k!=="ok"))}
+   <label class="chk" style="margin:4px 0 8px;font-weight:600"><input type="checkbox" data-cf="send"${K.send?" checked":""}${b.gEmail?"":" disabled"}> Bestätigung gleich per E-Mail an den Gast schicken (über info@)</label>
+   ${K.send?`<div class="mailbox compose" style="margin-bottom:10px">${composeFields(b.id, d, `<button class="btn" data-act="print" data-kind="bestaetigung" title="Als PDF sichern und dann über „Anhang …“ anhängen">PDF der Bestätigung sichern</button>`)}
+     ${d.files.some(f=>f.type==="application/pdf")?"":`<p class="hint" style="margin:0">Der Text verweist auf die Bestätigung als PDF: erst „PDF der Bestätigung sichern“, dann über „Anhang …“ dazulegen.</p>`}</div>`
+     :`<p class="hint">${b.gEmail?"Es wird keine E-Mail verschickt – ihr könnt die Bestätigung später unter „E-Mails“ senden.":"Keine E-Mail-Adresse eingetragen – die Bestätigung bitte auf anderem Weg schicken."}</p>`}
+   <div class="toolbar" style="margin:6px 0 0"><button class="btn" data-act="confirmCancel"${K.busy?" disabled":""}>Abbrechen</button><span class="sp"></span><span class="hint" role="status" style="color:var(--err)">${esc(K.msg||"")}</span>
+    <button class="btn primary" data-act="confirmGo"${K.busy?" disabled":""}>${K.busy?"Wird erledigt …":K.send?"Jetzt verbindlich bestätigen und senden":"Jetzt verbindlich bestätigen"}</button></div>
+   ${mailLogHtml(b.id)}
+  </div>`; }
+async function confirmGo(b){
+  const K=CONFIRM; if(!K || K.id!==b.id || K.busy) return;
+  K.busy=true; K.msg=""; deferRender();
+  if(K.send){ const d=mailDraft(b.id,b); const r=await postMail(b.id, d);
+    if(!r.ok){ K.busy=false; K.msg="Nicht bestätigt: " + mailErr(r); deferRender(); return; }   /* ohne Mail keine Bestätigung – sonst wüsste der Gast nichts */
+    mailGesendet(b.id, d, r); }
+  b.status="bestaetigt"; b._dirty=true; b._touched=true; CONFIRM=null; save(); render();
+  toast(K.send ? "Bestätigt und an den Gast gesendet" : "Bestätigt"); }
+
 /* Mail-Vorlage (z. B. Buchungsbestätigung) ins Antwortfeld übernehmen */
-function useTemplate(b, i){ const txt=mails(b)[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
-  if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||"";
+function useTemplate(b, i){ const d=vorlageLaden(b, i);
   d.msg = i===0 ? "Vorlage übernommen – jetzt noch das PDF der Bestätigung anhängen (Reiter „Bestätigung“ → Drucken / PDF → als PDF sichern)." : "Vorlage übernommen."; saveUi(); render();
   setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); }
 /* Links aus den Benachrichtigungs-Mails: #buchung=<id> öffnet die Buchung, #antwort=… einen fertigen Antwort-Entwurf */
@@ -1339,7 +1389,7 @@ function editorBooking(b){
   const mbTop = !b.meldeOk && b.anreise && b.anreise>=todayISO() && b.anreise<=addDays(todayISO(),3);
   const gesendet = ((S.maillog||{})[b.id]||[]).length>0;
   const stepBox = isPlat(b) || b._draft ? "" : OFFEN.includes(b.status)
-      ? `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen</button></span></div>`
+      ? (CONFIRM && CONFIRM.id===b.id ? confirmPanel(b) : `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen …</button><button class="btn" style="margin-left:6px" data-act="askGuest">Nachricht an den Gast</button></span></div>`)
     : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
       ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
@@ -1367,11 +1417,13 @@ function editorBooking(b){
 }
 function formBooking(b){
   const st=S.settings, plat=isPlat(b);
-  const statusOpts = plat ? [["bestaetigt","Bestätigt"],["storniert","Storniert (kostenlos)"],["storniert_bezahlt","Storniert, Gast zahlt trotzdem"]] : Object.entries(STATUS).map(([k,v])=>[k,v[0]]);
+  const statusOpts = plat ? [["bestaetigt","Bestätigt"],["storniert","Storniert (kostenlos)"],["storniert_bezahlt","Storniert, Gast zahlt trotzdem"]]
+    : OFFEN.includes(b.status) ? [["anfrage","Anfrage"],["storniert","Abgesagt / storniert"]]   /* bestätigen nur über „✓ Buchung bestätigen“ in der Übersicht */
+    : Object.entries(STATUS).map(([k,v])=>[k,v[0]]);
   return `<form id="bForm" data-ent="booking" onsubmit="return false">
   <fieldset><legend>Buchung</legend><div class="grid">
     ${F("Kanal","channel",b.channel,{type:"select",options:Object.entries(CHANNEL)})}
-    ${F("Status","status",b.status,{type:"select",options:statusOpts})}
+    ${F("Status","status",b.status,{type:"select",options:statusOpts,hint:!plat&&OFFEN.includes(b.status)?(b._draft?"Erst speichern, dann in der Übersicht mit „✓ Buchung bestätigen“ bestätigen.":"Bestätigen geht nur über „✓ Buchung bestätigen“ in der Übersicht."):""})}
     ${F("Anreise","anreise",b.anreise,{type:"date"})}
     ${F("Abreise","abreise",b.abreise,{type:"date"})}
     ${F("Erwachsene","erw",b.erw,{type:"number"})}
@@ -1428,7 +1480,8 @@ function sumBooking(b){ const c=calc(b);
   ${c.hund?`<span class="k">Hund</span><span>${money(c.hund)}</span>`:""}
   ${c.extrasSum?`<span class="k">Weitere Leistungen</span><span>${money(c.extrasSum)}</span>`:""}
   <span class="k">Gästebeitrag (${c.gbPers} × ${c.n} × ${money(S.settings.gbSatz)})</span><span>${money(c.gb)}</span>
-  <span class="tot">Gesamtbetrag</span><span class="tot">${money(c.total)}</span>
+  ${c.sauna?`<span class="k">Sauna vorab (${num(b.saunaTage)} ${num(b.saunaTage)===1?"Tag":"Tage"})</span><span>${money(c.sauna)}</span>`:""}
+  <span class="tot">Gesamtbetrag</span><span class="tot">${money(c.zahlbar)}</span>
   <span class="k">Zahlungsfrist</span><span>${fD(c.zahlFrist)}</span>
   <span class="k">Kostenfrei stornierbar bis</span><span>${c.nichtStorno?"nicht stornierbar":fD(c.freiBis)}</span>
   <span class="k">Stornopauschale danach (${S.settings.stornoProzent} %)</span><span>max. ${money(c.stornoMax)}</span>
@@ -1456,13 +1509,13 @@ function viewUebersicht(v){
   const by={}; [...fwAlt().map(a=>({a:a.a, n:nightsBetween(a.a,a.ab), netto:a.net||0})), ...L.map(x=>({a:x.b.anreise, n:x.d.nOcc, netto:x.d.netto}))].forEach(o=>{ const k=o.a.slice(0,4); const q=by[k]??={n:0,b:0,c:0}; q.n+=o.n||0; q.b+=o.netto||0; q.c++; });
   const cy=by[y]||{n:0,b:0,c:0}; const offen=L.filter(x=>x.b.anreise>=T && !x.d.sicher);
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
-  const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.quelle==="homepage"?" Neue Buchung über die Homepage:":" Anfrage:"} prüfen, Status auf „Bestätigt“ setzen und Bestätigung senden · ${fD(b.anreise)}</button>`));
+  const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.quelle==="homepage"?" Neue Buchung über die Homepage:":" Anfrage:"} prüfen und mit „✓ Buchung bestätigen“ bestätigen · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
   S.notes.forEach(n=>{ const z=zuSperre(n); if(z && z.offen.length) todo.push(`<button class="todo" data-act="goN" data-d="${n.d}"><b>Kalender sperren</b> ${esc(zuLabel(n))} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""} bei ${z.offen.map(k=>PLAT_NAME[k]).join(" und ")} (Anreise wieder ab ${fD(addDays(zuEnde(n),1))})</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
   S.bookings.filter(b=>!b._draft && b.status!=="storniert").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
   S.bookings.filter(b=>!b._draft && !isPlat(b)).forEach(b=>{ const c=calc(b); if(!b.anreise||c.n<=0) return;
-    if(b.status==="bestaetigt" && c.zahlFrist <= addDays(T,3)){ const [ns,nl]=payNext(b); todo.push(`<div class="todo todo2"><button class="tmain" data-act="goB" data-id="${b.id}"><b>${c.zahlFrist<T?"Zahlung überfällig":"Zahlung fällig"}</b> ${esc(bookingLabel(b))} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: ${money(c.total)} bis ${fD(c.zahlFrist)}${c.zahlFrist<T?" – sonst Zahlungserinnerung unter „E-Mails“":""}</button><button class="btn" data-act="setSt" data-id="${b.id}" data-st="${ns}" title="Status auf „${STATUS[ns][0]}“ setzen">${nl}</button></div>`); }
+    if(b.status==="bestaetigt" && c.zahlFrist <= addDays(T,3)){ const [ns,nl]=payNext(b); todo.push(`<div class="todo todo2"><button class="tmain" data-act="goB" data-id="${b.id}"><b>${c.zahlFrist<T?"Zahlung überfällig":"Zahlung fällig"}</b> ${esc(bookingLabel(b))} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: ${money(c.zahlbar)} bis ${fD(c.zahlFrist)}${c.zahlFrist<T?" – sonst Zahlungserinnerung unter „E-Mails“":""}</button><button class="btn" data-act="setSt" data-id="${b.id}" data-st="${ns}" title="Status auf „${STATUS[ns][0]}“ setzen">${nl}</button></div>`); }
     if(b.kautionArt==="kaution" && num(b.kautionBetrag)>0 && !b.kautionZurueck && ["bezahlt","abgeschlossen","bestaetigt"].includes(b.status) && b.abreise<T) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Kaution zurückzahlen</b> ${esc(bookingLabel(b))}: ${money(b.kautionBetrag)} bis ${fD(addDays(b.abreise,14))} (Schäden geprüft?)</button>`);
     if(b.gTyp==="firma" && ["bezahlt","abgeschlossen","bestaetigt"].includes(b.status) && b.abreise<=T && !S.invoices.some(i=>i.bookingId===b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Rechnung für Firma</b> ${esc(bookingLabel(b))}: Aufenthalt beendet, noch keine Rechnung erstellt</button>`);
   });
@@ -1756,6 +1809,7 @@ document.addEventListener("input", onField); document.addEventListener("change",
 function onField(ev){
   const el = ev.target;
   if(el.dataset.mf){ const d=MAILDRAFT[el.dataset.mk]; if(d) d[el.dataset.mf] = el.type==="checkbox" ? el.checked : el.value; return; }
+  if(el.dataset.cf){ if(CONFIRM && ev.type==="change"){ CONFIRM[el.dataset.cf]=el.checked; deferRender(); } return; }
   if(el.dataset.mfile){ if(ev.type==="change"){ mailFiles(el.dataset.mfile, el.files); el.value=""; } return; }
   if(el.dataset.mo && ev.type==="change"){ const b=curB(); if(!b) return; b.meldeOk=el.checked; b.meldeOkAm=el.checked?todayISO():""; b._touched=true; save(); deferRender(); toast(el.checked?"Meldeschein abgehakt":"Haken entfernt"); return; }
   if(el.dataset.kz && ev.type==="change"){ const b=curB(); if(!b) return; b.kautionZurueck=el.checked; b._touched=true; save(); deferRender(); return; }
@@ -1777,7 +1831,9 @@ function onField(ev){
   if(ent==="invoice" && obj.status!=="entwurf") return;
   let val = el.type==="checkbox" ? el.checked : el.value;
   if(ent==="booking" && /^extras\.\d+\.gb$/.test(el.dataset.f)) val = val==="1";
+  const stVor = obj.status;
   setPath(obj, el.dataset.f, val);
+  if(ent==="booking" && el.dataset.f==="status" && !isPlat(obj) && OFFEN.includes(stVor) && !OFFEN.includes(obj.status) && obj.status!=="storniert"){ obj.status=stVor; toast("Bitte über „✓ Buchung bestätigen“ in der Übersicht bestätigen"); deferRender(); return; }
   if(ent==="booking"){ obj._dirty=true; obj._touched=true; if(el.dataset.f==="channel" && isPlat(obj) && OFFEN.includes(obj.status)) obj.status="bestaetigt"; }
   if(ent!=="booking") save(); else if(onChangeOnly && !obj._draft) save(); else saveUi();
   const key = el.dataset.f.split(".").pop();
@@ -1852,7 +1908,10 @@ document.addEventListener("click", async ev=>{
     case "mailClose": FREE_MAIL=false; ru(); break;
     case "mailUse": useTemplate(b, +t.dataset.i); break;
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
-    case "confirmB": if(arm(t,"Wirklich bestätigen?")){ b.status="bestaetigt"; b._dirty=true; b._touched=true; rr(); toast("Bestätigt – jetzt die Bestätigung an den Gast schicken"); } break;
+    case "confirmB": confirmOpen(b); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
+    case "confirmCancel": CONFIRM=null; ru(); break;
+    case "confirmGo": confirmGo(b); break;
+    case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "prToBooking": { const p=prState(), r=privatPreis(p); newDraft({anreise:p.von||"",abreise:p.bis||"",erw:num(p.erw),kinder:num(p.kinder),preis:String(r.direkt),saunaOpt:!p.saunaTarif, sonder:p.saunaTarif?"Saunanutzung ist im Preis enthalten.":""}); ru(); window.scrollTo(0,0); toast("Direktbuchung mit Privatpreis vorbereitet"); break; }
     case "zgApply": { const p=prState(); const bk=S.bookings.find(x=>x.id===p.zgBooking); if(!bk) break; const z=zgCalc(p,bk); if(z.zuViel){ toast("Mehr Personen als möglich"); break; }
