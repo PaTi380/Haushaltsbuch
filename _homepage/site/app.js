@@ -10,7 +10,7 @@ const pick=a=>a[L]??a[0];
 function applyLang(){
   document.documentElement.lang=LANGS[L];
   $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
-  $("#lang").value=LANGS[L]; renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
+  $("#lang").value=LANGS[L]; if(typeof navFit==="function") navFit(); renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
 try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
 $("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang();});
@@ -34,6 +34,12 @@ $("#back").addEventListener("click",()=>show(""));
 const links=$("#links"), burger=$("#burger");
 burger.addEventListener("click",()=>{const o=links.classList.toggle("open"); burger.setAttribute("aria-expanded",o)});
 links.addEventListener("click",e=>{if(e.target.closest("a")){links.classList.remove("open");burger.setAttribute("aria-expanded","false")}});
+/* Passen die Menüpunkte (je nach Sprache und Breite) nicht in eine Zeile, klappt das Menü ein */
+function navFit(){ const h=$(".nav"), inn=$(".nav .in"); if(!h||!inn) return; h.classList.remove("eng");
+  const over = inn.scrollWidth > inn.clientWidth + 1 || links.scrollWidth > links.clientWidth + 1;
+  h.classList.toggle("eng", over); if(!over){ links.classList.remove("open"); burger.setAttribute("aria-expanded","false"); } }
+let navT=0; window.addEventListener("resize",()=>{ cancelAnimationFrame(navT); navT=requestAnimationFrame(navFit); });
+try{ document.fonts.ready.then(navFit); }catch(_){}
 function go(el){ const s=el.closest("body > section"); if(s&&s.id&&VIEWS[s.id]) show(s.id); else top0(); }
 
 /* Formulare: im Artefakt-Rahmen feuert "submit" nicht – daher Klick und Enter selbst abfangen */
