@@ -875,6 +875,78 @@ function mails(b){
   return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind]];
 }
 
+/* ================= Buchungsbeleg: ein Blatt je Buchung für eure Unterlagen und die Steuer ================= */
+const KANAL = b => isPlat(b) ? (b.channel==="booking" ? "Booking.com" : "Airbnb") : "Direkt (privat)";
+/* gleiche Einnahme wie in der Steuer-Übersicht (Übersicht → Steuer), damit die Summen zusammenpassen */
+const stEinnahme = d => d.p==="Booking.com" ? (d.dac7 ?? d.netto) : d.p==="Airbnb" ? (d.brutto ?? d.netto) : r2(d.netto - d.gb);
+const stHinweis = d => d.p==="Booking.com" ? "kommissionspflichtiger Betrag, wie in der DAC7-Meldung" : d.p==="Airbnb" ? "Betrag vor Gastgeber-Gebühr, wie in der DAC7-Meldung" + (d.est ? " (geschätzt)" : "") : "Zahlung des Gastes ohne Gästebeitrag";
+function docBeleg(b){
+  const st=S.settings, d=hbD(b), c=calc(b), M=x=>money(x), D=s=>s?fD(s,"de",true):"—", T=todayISO();
+  const wd = s => { const x=pd(s); return x ? x.toLocaleDateString("de-DE",{weekday:"long"}) + ", " : ""; };
+  const core = coreById(b.id) || {};
+  const kv = (k,v) => (v===""||v==null) ? "" : `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
+  const kn = (k,v,cls) => (v==null) ? "" : `<tr${cls?` class="${cls}"`:""}><td class="k">${k}</td><td class="n">${v}</td></tr>`;
+  const plat = isPlat(b), st0 = (STATUS[b.status]||[b.status])[0];
+  const adr = [b.gStrasse, [b.gPlz,b.gOrt].filter(Boolean).join(" "), b.gLand].filter(Boolean).map(esc).join(", ");
+  const frei = num(b.erw) ? gbFreiAnz(b) : 0;
+  const ex = (b.extras||[]).filter(e=>e.text||num(e.betrag)).map(e=>`${esc(e.text||"Extra")} ${M(num(e.betrag))}${e.vorOrt?" (vor Ort)":""}`).join("; ");
+  const inv = S.invoices.filter(i=>i.bookingId===b.id && i.nr!=null).map(i=>(i.stornoVon?"Storno ":"")+invNo(i.nr)).join(", ");
+  const log = ((S.maillog||{})[b.id]||[]);
+  const ud = d ? (d.ud > T ? `voraussichtlich ${D(d.ud)}` : D(d.ud)) : "";
+  return `<table class="hdr"><tr><td style="width:58%">
+     ${st.rgLogo?`<div class="logo" role="img" aria-label="${esc(st.objName)}">${LOGO_QUER}</div>`:`<div style="font-size:12.5pt;font-weight:700">${esc(st.objName)}</div>`}
+     <div class="addr" style="margin-top:3pt">${esc(st.vName)}<br>${esc(st.vStrasse)}<br>${esc(st.vPlz)} ${esc(st.vOrt)}</div>
+   </td><td style="text-align:right"><div class="big">BUCHUNGSBELEG</div>
+     <table class="meta" style="width:auto;margin-left:auto;margin-top:4pt"><tr><td>Kanal</td><td><b>${esc(KANAL(b))}</b></td></tr><tr><td>Zeitraum</td><td><b>${fD(b.anreise)} – ${fD(b.abreise)}</b></td></tr><tr><td>Stand</td><td>${fD(T)}</td></tr></table>
+   </td></tr></table>
+  <h2>Buchung</h2><table>
+   ${kv("Status", esc(st0) + (core.stornoAm ? ` (storniert am ${fD(core.stornoAm)})` : ""))}
+   ${kv("Gebucht am", (b.vertragDatum||String(core.created||"").slice(0,10)) ? fD(b.vertragDatum||String(core.created).slice(0,10)) : "")}
+   ${kv("Anreise", b.anreise ? wd(b.anreise) + D(b.anreise) : "")}
+   ${kv("Abreise", b.abreise ? wd(b.abreise) + D(b.abreise) : "")}
+   ${kv("Nächte", c.n || "")}
+   ${kv("Gäste", `${num(b.erw)} Erwachsene${num(b.kinder)?`, ${num(b.kinder)} ${num(b.kinder)===1?"Kind":"Kinder"}`:""}${frei?` · davon ${frei} vom Gästebeitrag befreit${b.gTyp==="firma"?" (beruflich)":""}`:""}`)}
+   ${num(b.saunaTage) ? kv("Sauna vorab gebucht", `${num(b.saunaTage)} ${num(b.saunaTage)===1?"Tag":"Tage"}${plat?"":` (${M(saunaPrice(num(b.saunaTage)))})`}`) : ""}
+   ${b.hund && !plat ? kv("Hund", M(num(b.hundGeb))) : ""}
+   ${kv("Extras", ex)}
+   ${d ? kv("Stornierung", d.nichtStorno ? "nicht kostenlos stornierbar" : `kostenlos bis ${D(d.frist)}`) : ""}
+   ${kv("Meldeschein", b.meldeOk ? `Online-Check-in erledigt${b.meldeOkAm?` (${fD(b.meldeOkAm)})`:""}` : "noch nicht abgehakt")}
+   ${b.kautionArt==="kaution" && num(b.kautionBetrag) ? kv("Kaution (keine Einnahme)", `${M(num(b.kautionBetrag))} ${b.kautionZahlung==="bar"?"bar":"per Überweisung"} · ${b.kautionZurueck?"zurückgezahlt":"noch nicht zurückgezahlt"}`) : ""}
+   ${kv("Rechnung", esc(inv))}
+  </table>
+  <h2>Gast</h2><table>
+   ${kv("Name", esc(b.gName||"") || "—")}${kv("Firma", esc(b.gTyp==="firma" ? (b.gFirma||"") : ""))}${kv("Anschrift", adr)}${kv("E-Mail", esc(b.gEmail||""))}${kv("Telefon", esc(b.gTel||""))}
+  </table>
+  ${d ? `<h2>Geld</h2><table>
+   ${plat && d.brutto!=null ? kn(`Gast zahlt an ${esc(KANAL(b))}${d.est?" (geschätzt)":""}`, M(d.brutto)) + kn("Gebühren der Plattform", "− " + M(d.geb)) : ""}
+   ${kn(plat ? "Auszahlung der Plattform" : b.status==="storniert_bezahlt" ? "Stornogebühr vom Gast" : "Zahlung des Gastes", M(d.netto))}
+   ${kv(plat ? "Auszahlungstermin (berechnet)" : "Zahlungsfrist", plat ? ud : (c.zahlFrist ? D(c.zahlFrist) : ""))}
+   ${d.bar ? kn("Zusätzlich vor Ort erhalten (bar)", M(d.bar)) : ""}
+   ${kn("Insgesamt", M(r2(d.netto + d.bar)), "tot")}
+   ${kn("davon Gästebeitrag (an die Gemeinde)", M(d.gb))}
+  </table>
+  <h2>Für die Steuer</h2><table>
+   ${kn(`Einnahme <span class="small">(${stHinweis(d)})</span>`, M(stEinnahme(d)), "tot")}
+   ${d.bar ? kn(`Zusätzlich vor Ort <span class="small">(nicht per DAC7 gemeldet)</span>`, M(d.bar)) : ""}
+   ${d.p==="Booking.com" && d.geb ? kn(`Werbungskosten <span class="small">(Provision + Zahlungsgebühr Booking.com)</span>`, M(d.geb)) : ""}
+   ${kn(`Gästebeitrag <span class="small">(durchlaufend, an die Gemeinde)</span>`, M(d.gb))}
+   ${kv("Umsatzsteuer", st.steuerModus==="klein" ? "Kleinunternehmerregelung (§ 19 UStG) laut Einstellungen" : "siehe Rechnung")}
+  </table>` : `<p class="small">Noch keine vollständigen Daten (An-/Abreise oder Preis fehlen).</p>`}
+  ${log.length ? `<h2>Schriftverkehr über info@</h2><table>${log.map(e=>kv(fDT(e.am), `${esc(e.betreff)} · an ${esc(e.an)}${e.anh?` · ${e.anh} ${e.anh>1?"Anhänge":"Anhang"}`:""}`)).join("")}</table>` : ""}
+  <div class="foot">Buchungs-Nr. ${esc(b.id)} · erstellt am ${fD(T)} mit dem Verwaltungsprogramm. Beträge laut Buchungsdatensatz im Haushaltsbuch; „Einnahme“ wie in der Steuer-Übersicht berechnet. Keine Steuerberatung.</div>`;
+}
+const belegListe = y => liveViews().filter(b=>b.anreise && b.anreise.startsWith(y)).map(b=>({b, d:hbD(b)})).filter(x=>x.d).sort((p,q)=>p.b.anreise.localeCompare(q.b.anreise));
+function docBelegJahr(y){
+  const st=S.settings, L=belegListe(y), sum=f=>r2(L.reduce((a,x)=>a+(num(f(x))||0),0)), alt=fwAlt().filter(a=>a.a.startsWith(y)).length;
+  const td = v => `<td class="n">${v}</td>`;
+  return `<h1>Buchungsbelege ${esc(y)}</h1><p class="sub">${esc(st.objName)} · ${esc(st.vName)}, ${esc(st.vStrasse)}, ${esc(st.vPlz)} ${esc(st.vOrt)} · Stand ${fD(todayISO())}</p>
+   <table style="font-size:8.8pt"><tr><th>Zeitraum</th><th>Kanal</th><th>Gast</th><th class="n">N.</th><th class="n">Einnahme</th><th class="n">vor Ort</th><th class="n">Werbungsk.</th><th class="n">Gästebeitrag</th></tr>
+   ${L.map(({b,d})=>`<tr><td>${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}</td><td>${esc(KANAL(b))}${b.status==="storniert_bezahlt"?" (storniert, bezahlt)":""}</td><td>${esc(bookingLabel(b))}</td>${td(d.n)}${td(money(stEinnahme(d)))}${td(d.bar?money(d.bar):"")}${td(d.p==="Booking.com"&&d.geb?money(d.geb):"")}${td(money(d.gb))}</tr>`).join("")}
+   <tr class="tot"><td colspan="3">Summe (${L.length} Buchungen)</td>${td(sum(x=>x.d.n))}${td(money(sum(x=>stEinnahme(x.d))))}${td(money(sum(x=>x.d.bar)))}${td(money(sum(x=>x.d.p==="Booking.com"?x.d.geb:0)))}${td(money(sum(x=>x.d.gb)))}</tr></table>
+   <p class="small">„Einnahme“ wie in der Steuer-Übersicht: Booking.com = kommissionspflichtiger Betrag, Airbnb = Betrag vor Gastgeber-Gebühr, direkt = Zahlung ohne Gästebeitrag. „Vor Ort“ = zusätzlich bar erhalten, nicht per DAC7 gemeldet. Werbungskosten = Provision und Zahlungsgebühr von Booking.com.${alt?` ${alt} ältere Buchung${alt>1?"en":""} aus der Excel-Übernahme ${alt>1?"stehen":"steht"} nur in der Steuer-Übersicht, nicht in dieser Liste.`:""} Je Buchung folgt ein eigener Beleg. Keine Steuerberatung.</p>
+   ${L.map(x=>`<div class="pb">${docBeleg(x.b)}</div>`).join("")}`;
+}
+
 /* ================= Antwortfeld: E-Mails über info@ (Server-Funktion /api/mail) ================= */
 const MAIL_API = "https://europe-west3-haushaltsbuch-b4f70.cloudfunctions.net/api/mail";
 const MAILDRAFT = {};      /* Entwürfe nur im Speicher – keine Gästedaten im Browser-Speicher */
@@ -1245,7 +1317,7 @@ function zettel(b){ const d=hbD(b); if(!d) return `<p class="hint">Sobald Daten 
 function editorBooking(b){
   const direct = !isPlat(b);
   const sub0 = S.ui.subB || "uebersicht";
-  const tabs = [["uebersicht","Übersicht"],["daten","Buchungsdaten"], ...(direct?[["bestaetigung","Bestätigung"],["mails","E-Mails"]]:[])];
+  const tabs = [["uebersicht","Übersicht"],["daten","Buchungsdaten"], ...(direct?[["bestaetigung","Bestätigung"],["mails","E-Mails"]]:[]), ...(b._draft?[]:[["beleg","Beleg"]])];
   const sub = tabs.some(t=>t[0]===sub0) ? sub0 : "uebersicht";
   let body = "";
   const warnOv = (()=>{ if(b.status==="storniert") return ""; const c0=calc(b); if(b.anreise && b.abreise && c0.n<=0) return `<div class="check err" style="margin-bottom:12px"><b>Fehler</b><span>Die Abreise liegt nicht nach der Anreise. Diese Buchung wird so nicht ins Haushaltsbuch übernommen.</span></div>`;
@@ -1260,6 +1332,7 @@ function editorBooking(b){
      ${!b._draft&&!isPlat(b)&&b.kautionArt==="kaution"&&num(b.kautionBetrag)>0?`<div class="check ${b.kautionZurueck?"ok":"info"}" style="margin-top:14px"><b>Kaution</b><span>${money(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"bar bei Anreise":"per Überweisung"}. <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-kz="1" ${b.kautionZurueck?"checked":""}> zurückgezahlt</label></span></div>`:""}
      ${b._draft?"":`<div class="toolbar" style="margin-top:16px">${b.status==="storniert"||b.status==="storniert_bezahlt"?`<button class="btn" data-act="reakt">Wieder aktivieren</button>`:`<button class="btn" data-act="stornoFrei">Storniert (kostenlos)</button><button class="btn" data-act="stornoBez">Storniert, Gast zahlt trotzdem</button>`}</div>`}`;
   else if(sub==="daten") body = formBooking(b);
+  else if(sub==="beleg") body = `<div class="toolbar"><span class="hint">Ein Blatt mit allen wichtigen Daten für eure Unterlagen und die Steuer. „Drucken / PDF“ → als PDF sichern.</span><span class="sp"></span>${IN_FRAME?"":`<button class="btn primary" data-act="print" data-kind="beleg">Drucken / PDF</button><button class="btn" data-act="word" data-kind="beleg">Word-Datei</button>`}</div><div class="sheetwrap"><div class="sheet doc" id="docOut">${docBeleg(b)}</div></div>`;
   else if(sub==="bestaetigung") body = checksHtml(checksBooking(b)) + `<p class="hint" style="margin:0 0 10px">Als PDF speichern und an die E-Mail „Buchungsbestätigung“ (unter „E-Mails“) anhängen. Das Datum oben ist der heutige Tag.</p>` + docToolbar("bestaetigung", b.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docBestaetigung(b)}</div></div>`;
   else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map(([t,txt],i)=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div><pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
   const canDel = b._draft || !b.core || b.src==="app";
@@ -1403,7 +1476,7 @@ function viewUebersicht(v){
     <div class="panel"><h3>Gästebeitrag je Quartal und Monat</h3><p class="hint" style="margin-top:0">Nach Anreisemonat. Die Gemeinde rechnet vierteljährlich über AVS-Meldeschein ab; zum Abgleich mit dem Abführungsbescheid.</p>
      <div style="overflow-x:auto"><table class="yr"><tr><th>Quartal</th><th>Gästebeitrag</th></tr>${qk.map(k=>`<tr><td>${k}</td><td>${money(qs[k])}</td></tr>`).join("")}</table></div>
      <details style="margin-top:8px"><summary class="hint">Monate</summary><table class="yr">${Object.keys(gbm).sort().reverse().slice(0,15).map(k=>`<tr><td>${MON_DE[+k.slice(5,7)-1]} ${k.slice(0,4)}</td><td>${money(gbm[k])}</td></tr>`).join("")}</table></details></div>
-    <div class="panel"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">Steuer: Einnahmen je Plattform (DAC7)</h3><span class="sp"></span>${(()=>{const yy=[...new Set([...L.map(x=>x.b.anreise.slice(0,4)),...fwAlt().map(a=>a.a.slice(0,4))])].sort().reverse(); if(!yy.includes(sy)) yy.unshift(sy); return `<select id="stYear" aria-label="Jahr">${yy.map(x=>`<option${x===sy?" selected":""}>${x}</option>`).join("")}</select>`;})()}</div>${steuerTable(sy, L)}</div>
+    <div class="panel"><div class="toolbar" style="margin:0 0 8px"><h3 style="margin:0">Steuer: Einnahmen je Plattform (DAC7)</h3><span class="sp"></span>${(()=>{const yy=[...new Set([...L.map(x=>x.b.anreise.slice(0,4)),...fwAlt().map(a=>a.a.slice(0,4))])].sort().reverse(); if(!yy.includes(sy)) yy.unshift(sy); return `<select id="stYear" aria-label="Jahr">${yy.map(x=>`<option${x===sy?" selected":""}>${x}</option>`).join("")}</select>`;})()}${IN_FRAME?"":`<button class="btn" data-act="print" data-kind="belegjahr" data-y="${sy}">Alle Belege ${esc(sy)} drucken</button>`}</div>${steuerTable(sy, L)}</div>
    </div></div>`;
 }
 function steuerTable(y, L){
@@ -1748,6 +1821,8 @@ document.addEventListener("click", async ev=>{
       if(k==="bestaetigung"){ html=docBestaetigung(b); name=`Buchungsbestaetigung_${safeName(b.gTyp==="firma"?b.gFirma:b.gName)}_${b.anreise}`; }
       if(k==="rechnung"){ html=docRechnung(inv); name= inv.nr!=null ? `${inv.stornoVon?"Stornorechnung":"Rechnung"}_${invNo(inv.nr)}` : "Rechnung_Entwurf"; }
       if(k==="garage"){ html=docGarage(g); name=`Garagenvertrag_${safeName(g.mName)}_${g.beginn}`; }
+      if(k==="beleg"){ html=docBeleg(b); name=`Buchungsbeleg_${b.anreise}_${safeName(bookingLabel(b))}`; }
+      if(k==="belegjahr"){ const yy=t.dataset.y; if(!belegListe(yy).length){ toast("Keine Buchungen in "+yy); break; } html=docBelegJahr(yy); name=`Buchungsbelege_${yy}`; }
       a==="print"?printDoc(html,name):wordDoc(html,name); break; }
     case "copyMail": copy(mails(b)[+t.dataset.i][1]); break;
     case "copyMappe": copy(mappeLink(b)); break;
