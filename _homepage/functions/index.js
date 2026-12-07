@@ -2,7 +2,7 @@
 /* Server-Funktion der Homepage fewo-vulkaneifeloase.de
    Wege (über Firebase Hosting /api/… ):
      GET  /api/frei      belegte Zeiträume (nur Datumsangaben)
-     POST /api/anfrage   Buchung von der Homepage → Verwaltungsprogramm + E-Mails
+     POST /api/anfrage   Buchung (art "buchen") oder unverbindliche Anfrage (art "frage") von der Homepage → Verwaltungsprogramm + E-Mails
      POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
      POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
    Läuft als eigenes Konto fewo-functions (nur Datenbank + Postfach-Passwort). */
@@ -106,13 +106,17 @@ async function anfrage(req, res, test) {
   if (await tagesLimit("anfrage")) return send(res, 429, { ok: false, err: "limit" });
   if (!L.frei(await belegung(test, true), d.a, d.b)) return send(res, 409, { ok: false, err: "belegt" });
   const id = L.newId();
-  const rec = L.extRecord(d, { today, test, id });
   const ref = db.doc("fewoverwaltung/buchungen");
-  const fp = new admin.firestore.FieldPath("m", id);
-  try { await ref.update(fp, rec); } catch (e) { if (e.code === 5) await ref.set({ m: { [id]: rec } }, { merge: true }); else throw e; }
+  /* bucht jemand zahlungspflichtig, der vorher unverbindlich angefragt hat, ist die alte Anfrage erledigt */
+  let vorher = [];
+  if (!d.vb) { try { const bu = await ref.get(); vorher = L.offeneFragen((bu.exists && bu.data().m) || {}, d.email, test); } catch (e) { logger.warn("Alte Anfragen nicht lesbar", e); } }
+  const rec = L.extRecord(d, { today, test, id, vorher });
+  const FP = (...k) => new admin.firestore.FieldPath("m", ...k);
+  const extra = vorher.flatMap(o => [FP(o, "status"), "storniert", FP(o, "abgelehnt"), true, FP(o, "abgelehntAm"), today, FP(o, "erledigtDurch"), id]);
+  try { await ref.update(FP(id), rec, ...extra); } catch (e) { if (e.code === 5) await ref.set({ m: { [id]: rec } }, { merge: true }); else throw e; }
   belCache = null;
-  logger.info("Neue Anfrage", { id, test, a: d.a, b: d.b });
-  const host = await mailSicher(await hostAdresse(), L.mailHost(d, { test, id, appUrl: APP_URL }));
+  logger.info(d.vb ? "Neue unverbindliche Anfrage" : "Neue Buchung", { id, test, a: d.a, b: d.b, vorher });
+  const host = await mailSicher(await hostAdresse(), L.mailHost(d, { test, id, appUrl: APP_URL, vorher }));
   const gastErlaubt = !test || TEST_ERLAUBT.includes(d.email);
   const gast = gastErlaubt ? await mailSicher(d.email, L.mailGast(d, test)) : false;
   send(res, 200, { ok: true, id, total: d.q.total, frei: d.q.frei, mail: gast, hostMail: host, testOhneMail: test && !gastErlaubt });

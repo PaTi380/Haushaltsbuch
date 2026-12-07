@@ -93,4 +93,25 @@ const al = L.antwortLink("https://app/fewo.html", { email: "a@b.de", name: "Hans
 assert.deepStrictEqual(JSON.parse(decodeURIComponent(al.split("#antwort=")[1])), { an: "a@b.de", n: "Hans", l: "fr", m: "Bonjour" });
 assert(L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://app" }).text.includes("https://app#buchung=abc"));
 assert(L.mailKontakt({ name: "A", email: "a@b.de", msg: "Hi", lang: "de" }, false, "https://app").text.includes("https://app#antwort="));
+/* 7. Unverbindliche Anfrage: ohne AGB, reserviert nichts, eigene Mails, wird beim zahlungspflichtigen Buchen geschlossen */
+const fr = L.pruefeAnfrage({ ...ok, art: "frage", agb: false, wid: false }, today); assert(fr.ok, JSON.stringify(fr)); assert.strictEqual(fr.d.vb, true);
+assert.strictEqual(L.pruefeAnfrage({ ...ok, art: "buchen", agb: false }, today).err, "agb");
+const frRec = L.extRecord(fr.d, { today, test: false, id: "f1" });
+assert.strictEqual(frRec.unverbindlich, true); assert.strictEqual(frRec.vertragDatum, ""); assert(frRec.notizen.startsWith("UNVERBINDLICHE ANFRAGE"));
+assert.strictEqual(L.extRecord(p.d, { today, test: false, id: "b1" }).unverbindlich, undefined);
+assert.deepStrictEqual(L.belegt({ today, ext: { f1: frRec } }), []);
+const bRec = L.extRecord(p.d, { today, test: false, id: "b1" });
+assert.deepStrictEqual(L.belegt({ today, ext: { b1: bRec } }), [[bRec.anreise, bRec.abreise]]);
+const gF = L.mailGast(fr.d, false); assert(gF.subject.includes("Uw aanvraag")); assert(gF.text.includes("vrijblijvende")); assert(!gF.text.includes("controleren hem nu"));
+const gB = L.mailGast(p.d, false); assert(gB.subject.includes("Uw boeking")); assert(!gB.text.includes("vrijblijvende"));
+assert(L.mailGast({ ...fr.d, lang: "de" }, false).text.includes("noch keine Buchung"));
+assert(L.mailHost(fr.d, { test: false, id: "f1", appUrl: "https://app" }).subject.startsWith("Unverbindliche Anfrage"));
+assert(L.mailHost(p.d, { test: false, id: "b1", appUrl: "https://app" }).subject.startsWith("Neue Buchung"));
+const extF = { f1: { ...frRec, gEmail: "A@B.de" }, f2: { ...frRec, gEmail: "x@y.de" }, f3: { ...frRec, gEmail: "a@b.de", status: "storniert" }, f4: { ...frRec, gEmail: "a@b.de", hpTest: true }, b1: { ...bRec, gEmail: "a@b.de" } };
+assert.deepStrictEqual(L.offeneFragen(extF, "a@b.de", false), ["f1"]);
+assert.deepStrictEqual(L.offeneFragen(extF, "a@b.de", true), ["f4"]);
+const bVor = L.extRecord(p.d, { today, test: false, id: "b2", vorher: ["f1"] });
+assert.strictEqual(bVor.ausAnfrage, "f1"); assert(bVor.notizen.includes("Hatte vorher unverbindlich angefragt"));
+assert(!Object.values(frRec).some(v => v === undefined)); assert(!Object.values(bVor).some(v => v === undefined));
+
 console.log("Alle Tests bestanden.");

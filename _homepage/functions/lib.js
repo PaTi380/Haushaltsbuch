@@ -53,6 +53,8 @@ function belegt({ cores = [], notes = [], ext = {}, today, test = false }) {
     if (!validIso(e.anreise) || !validIso(e.abreise) || e.abreise <= e.anreise) continue;
     /* offene Anfragen halten die Tage 14 Tage lang frei, danach gelten sie als erledigt */
     if ((e.status || "anfrage") === "anfrage" && !(validIso(e.created) && e.created >= add(today, -14))) continue;
+    /* unverbindliche Anfragen reservieren nichts – erst die zahlungspflichtige Buchung hält den Zeitraum */
+    if ((e.status || "anfrage") === "anfrage" && e.unverbindlich) continue;
     R.push([e.anreise, e.abreise]);
   }
   const bis = add(today, P.vorlauf + 60);
@@ -95,8 +97,9 @@ function pruefeAnfrage(body, today) {
   if (!EMAIL.test(email)) return e("email");
   const beruf = f.beruf === true, firma = txt(f.firma, 300, true);
   if (beruf && firma.length < 2) return e("firma");
-  if (f.agb !== true || f.wid !== true) return e("agb");
-  const d = { lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
+  const vb = f.art === "frage";                                         /* unverbindliche Anfrage: keine Buchung, keine AGB nötig */
+  if (!vb && (f.agb !== true || f.wid !== true)) return e("agb");
+  const d = { vb, lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
     tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
     hund: f.hund === true, eauto: f.eauto === true, stamm: f.stamm === true, ankunft: ANK.includes(f.ankunft) ? f.ankunft : "",
     total: Number(f.total) || 0 };
@@ -162,14 +165,23 @@ function zahlFrist(d, today) {
   return x < y ? x : (y > today ? y : today);
 }
 
+/* offene unverbindliche Anfragen derselben E-Mail-Adresse – werden geschlossen, sobald der Gast zahlungspflichtig bucht */
+function offeneFragen(ext, email, test) {
+  const em = String(email || "").toLowerCase();
+  return Object.entries(ext || {}).filter(([, e]) => e && e.unverbindlich && (e.status || "anfrage") === "anfrage" && !e.hpTest === !test
+    && String(e.gEmail || "").toLowerCase() === em).map(([id]) => id);
+}
+
 /* ---------- Datensatz fürs Verwaltungsprogramm (fewoverwaltung/buchungen → m.<id>) ---------- */
 function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 const LAND_DE = { "Nederland": "Niederlande", "België": "Belgien", "France": "Frankreich", "Luxembourg": "Luxemburg" };
-function extRecord(d, { today, test, id }) {
+function extRecord(d, { today, test, id, vorher }) {
   const q = d.q;
   const notiz = [
     test ? "TEST-ANFRAGE von der Test-Website – bitte nicht bestätigen, nur zum Ausprobieren. Wird nie ins Haushaltsbuch übernommen." : "",
-    `Über die Homepage gebucht am ${today} (Sprache ${d.lang.toUpperCase()}).`,
+    d.vb ? `UNVERBINDLICHE ANFRAGE über die Homepage am ${today} (Sprache ${d.lang.toUpperCase()}) – noch keine Buchung, der Zeitraum ist nicht reserviert. Zum Buchen muss der Gast selbst auf der Homepage „Zahlungspflichtig buchen“ wählen.`
+      : `Über die Homepage gebucht am ${today} (Sprache ${d.lang.toUpperCase()}).`,
+    vorher && vorher.length ? `Hatte vorher unverbindlich angefragt (Nr. ${vorher.join(", ")}) – diese Anfrage ist damit erledigt.` : "",
     `Rate: ${d.nr ? "nicht erstattbar" : `flexibel, kostenlos stornierbar bis ${q.frei}`}.`,
     `Gesamtpreis laut Homepage: ${q.total.toFixed(2).replace(".", ",")} € (Unterkunft ${q.acc} €, Gästebeitrag ${q.gb} €, Sauna ${q.sauna} €, Hund ${q.dog} €).`,
     Math.abs(d.total - q.total) > 0.5 ? `Achtung: Die Seite hat ${d.total} € angezeigt, der Server rechnet ${q.total} €.` : "",
@@ -188,9 +200,9 @@ function extRecord(d, { today, test, id }) {
     anreise: d.a, abreise: d.b, erw: d.erw, kinder: d.kind,
     preisModus: "gesamt", preis: String(q.acc), hund: d.hund, hundAnz: 1, hundGeb: P.dog,
     extras: [], saunaOpt: true, saunaTage: d.sauna, kautionArt: "keine", kautionBetrag: "", kautionZahlung: "ueberweisung",
-    zahlFrist: zahlFrist(d, today), vertragDatum: today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
+    zahlFrist: zahlFrist(d, today), vertragDatum: d.vb ? "" : today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
     meldeOk: false, meldeOkAm: "",
-    quelle: "homepage", hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
+    quelle: "homepage", ...(d.vb ? { unverbindlich: true } : {}), ...(vorher && vorher.length ? { ausAnfrage: vorher[0] } : {}), hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
     ...(test ? { hpTest: true } : {}),
   };
 }
@@ -211,47 +223,76 @@ function mailGast(d, test) {
   const rate = d.nr ? T("Nicht erstattbar", "Non-refundable", "Non remboursable", "Niet restitueerbaar")
     : T(`Flexibel – kostenlos stornierbar bis ${fmtS(q.frei, l)}`, `Flexible – free cancellation until ${fmtS(q.frei, l)}`,
       `Flexible – annulation gratuite jusqu'au ${fmtS(q.frei, l)}`, `Flexibel – gratis annuleren tot ${fmtS(q.frei, l)}`);
-  const subject = (test ? "[TEST] " : "") + T("Ihre Buchung bei der Vulkaneifeloase", "Your booking at Vulkaneifeloase", "Votre réservation à la Vulkaneifeloase", "Uw boeking bij de Vulkaneifeloase") + ` (${fmtS(d.a, l)} – ${fmtS(d.b, l)})`;
+  const vb = d.vb;
+  const subject = (test ? "[TEST] " : "") + (vb ? T("Ihre Anfrage bei der Vulkaneifeloase", "Your enquiry at Vulkaneifeloase", "Votre demande à la Vulkaneifeloase", "Uw aanvraag bij de Vulkaneifeloase")
+    : T("Ihre Buchung bei der Vulkaneifeloase", "Your booking at Vulkaneifeloase", "Votre réservation à la Vulkaneifeloase", "Uw boeking bij de Vulkaneifeloase")) + ` (${fmtS(d.a, l)} – ${fmtS(d.b, l)})`;
   const lines = [
     test ? T("DIES IST EIN TEST von der Test-Website. Es wurde nichts gebucht.", "THIS IS A TEST from the test website. Nothing has been booked.", "CECI EST UN TEST du site de test. Rien n'a été réservé.", "DIT IS EEN TEST van de testwebsite. Er is niets geboekt.") : null,
     test ? "" : null,
     T(`Guten Tag ${d.name},`, `Dear ${d.name},`, `Bonjour ${d.name},`, `Beste ${d.name},`), "",
-    T("vielen Dank für Ihre Buchung. Sie ist bei uns eingegangen und wir prüfen sie jetzt.",
-      "Thank you for your booking. We have received it and are checking it now.",
-      "Merci pour votre réservation. Nous l'avons bien reçue et la vérifions maintenant.",
-      "Hartelijk dank voor uw boeking. We hebben hem ontvangen en controleren hem nu."), "",
-    T("Ihre Angaben", "Your details", "Vos informations", "Uw gegevens") + C,
+    ...(vb ? [
+      T("vielen Dank für Ihre unverbindliche Anfrage. Wir melden uns per E-Mail, meist noch am selben Tag.",
+        "Thank you for your non-binding enquiry. We will get back to you by e-mail, usually on the same day.",
+        "Merci pour votre demande sans engagement. Nous vous répondrons par e-mail, généralement le jour même.",
+        "Hartelijk dank voor uw vrijblijvende aanvraag. We reageren per e-mail, meestal nog dezelfde dag."), "",
+      T("Bitte beachten Sie: Das ist noch keine Buchung, und der Zeitraum ist noch nicht für Sie reserviert.",
+        "Please note: this is not yet a booking, and the dates are not yet reserved for you.",
+        "Attention : ce n'est pas encore une réservation, et les dates ne sont pas encore bloquées pour vous.",
+        "Let op: dit is nog geen boeking en de periode is nog niet voor u gereserveerd."), "",
+      T("Ihre Anfrage", "Your enquiry", "Votre demande", "Uw aanvraag") + C,
+    ] : [
+      T("vielen Dank für Ihre Buchung. Sie ist bei uns eingegangen und wir prüfen sie jetzt.",
+        "Thank you for your booking. We have received it and are checking it now.",
+        "Merci pour votre réservation. Nous l'avons bien reçue et la vérifions maintenant.",
+        "Hartelijk dank voor uw boeking. We hebben hem ontvangen en controleren hem nu."), "",
+      T("Ihre Angaben", "Your details", "Vos informations", "Uw gegevens") + C,
+    ]),
     `${T("Anreise", "Arrival", "Arrivée", "Aankomst")}${C} ${fmtD(d.a, l)} (${T("17–22 Uhr", "5–10 pm", "17 h–22 h", "17–22 uur")})`,
     `${T("Abreise", "Departure", "Départ", "Vertrek")}${C} ${fmtD(d.b, l)} (${T("bis 14 Uhr", "by 2 pm", "avant 14 h", "tot 14 uur")})`,
     `${T("Gäste", "Guests", "Voyageurs", "Gasten")}${C} ${pers}`,
     `${T("Rate", "Rate", "Tarif", "Tarief")}${C} ${rate}`,
     d.sauna ? `${T("Sauna vorab", "Sauna booked", "Sauna réservé", "Sauna vooraf")}${C} ${d.sauna} ${T(d.sauna === 1 ? "Tag" : "Tage", d.sauna === 1 ? "day" : "days", d.sauna === 1 ? "jour" : "jours", d.sauna === 1 ? "dag" : "dagen")}` : null,
     d.hund ? T("Hund: angefragt (wir geben ihn mit der Bestätigung frei)", "Dog: requested (we will confirm with our confirmation)", "Chien : demandé (nous confirmerons avec notre confirmation)", "Hond: aangevraagd (we bevestigen dit met onze bevestiging)") : null,
-    `${T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
+    `${vb ? T("Preis laut Homepage", "Price shown on our website", "Prix indiqué sur notre site", "Prijs volgens onze website") : T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
     T("So geht es weiter", "What happens next", "La suite", "Hoe het verder gaat") + C,
-    T("1. Wir bestätigen Ihre Buchung per E-Mail, meist noch am selben Tag. Erst mit unserer Bestätigung ist sie verbindlich.",
-      "1. We will confirm your booking by e-mail, usually on the same day. It only becomes binding with our confirmation.",
-      "1. Nous confirmons votre réservation par e-mail, généralement le jour même. Elle ne devient définitive qu'avec notre confirmation.",
-      "1. We bevestigen uw boeking per e-mail, meestal nog dezelfde dag. Pas met onze bevestiging is hij definitief."),
-    T("2. Mit der Bestätigung erhalten Sie die Zahlungsinformationen.", "2. With the confirmation you will receive the payment details.",
-      "2. Avec la confirmation, vous recevrez les informations de paiement.", "2. Met de bevestiging ontvangt u de betaalgegevens."),
-    T("3. Nach der Zahlung bekommen Sie die genaue Adresse, den Link zum Online-Check-in und den Zugang zur digitalen Gästemappe.",
-      "3. After payment you will receive the exact address, the link to online check-in and access to the digital guest folder.",
-      "3. Après le paiement, vous recevrez l'adresse exacte, le lien d'enregistrement en ligne et l'accès au livret d'accueil numérique.",
-      "3. Na betaling ontvangt u het exacte adres, de link voor online inchecken en toegang tot de digitale gastenmap."), "",
+    ...(vb ? [
+      T("1. Wir beantworten Ihre Anfrage per E-Mail.", "1. We will answer your enquiry by e-mail.", "1. Nous répondons à votre demande par e-mail.", "1. We beantwoorden uw aanvraag per e-mail."),
+      T("2. Wenn Sie buchen möchten, buchen Sie auf unserer Homepage mit „Zahlungspflichtig buchen“. In unserer Antwort finden Sie dafür einen Link, in dem Ihre Daten schon eingetragen sind.",
+        "2. If you would like to book, please book on our website with “Book with obligation to pay”. Our reply will contain a link with your details already filled in.",
+        "2. Si vous souhaitez réserver, réservez sur notre site avec « Réserver avec obligation de paiement ». Notre réponse contiendra un lien avec vos données déjà saisies.",
+        "2. Wilt u boeken, boek dan op onze website met „Boeken met betalingsverplichting”. In ons antwoord staat daarvoor een link waarin uw gegevens al zijn ingevuld."),
+      T("3. Erst mit unserer Bestätigung dieser Buchung ist sie verbindlich; danach erhalten Sie die Zahlungsinformationen.",
+        "3. The booking only becomes binding with our confirmation; you will then receive the payment details.",
+        "3. La réservation ne devient définitive qu'avec notre confirmation ; vous recevrez ensuite les informations de paiement.",
+        "3. Pas met onze bevestiging is de boeking definitief; daarna ontvangt u de betaalgegevens."),
+    ] : [
+      T("1. Wir bestätigen Ihre Buchung per E-Mail, meist noch am selben Tag. Erst mit unserer Bestätigung ist sie verbindlich.",
+        "1. We will confirm your booking by e-mail, usually on the same day. It only becomes binding with our confirmation.",
+        "1. Nous confirmons votre réservation par e-mail, généralement le jour même. Elle ne devient définitive qu'avec notre confirmation.",
+        "1. We bevestigen uw boeking per e-mail, meestal nog dezelfde dag. Pas met onze bevestiging is hij definitief."),
+      T("2. Mit der Bestätigung erhalten Sie die Zahlungsinformationen.", "2. With the confirmation you will receive the payment details.",
+        "2. Avec la confirmation, vous recevrez les informations de paiement.", "2. Met de bevestiging ontvangt u de betaalgegevens."),
+      T("3. Nach der Zahlung bekommen Sie die genaue Adresse, den Link zum Online-Check-in und den Zugang zur digitalen Gästemappe.",
+        "3. After payment you will receive the exact address, the link to online check-in and access to the digital guest folder.",
+        "3. Après le paiement, vous recevrez l'adresse exacte, le lien d'enregistrement en ligne et l'accès au livret d'accueil numérique.",
+        "3. Na betaling ontvangt u het exacte adres, de link voor online inchecken en toegang tot de digitale gastenmap."),
+    ]), "",
     T("Bei Fragen antworten Sie einfach auf diese E-Mail.", "If you have any questions, simply reply to this e-mail.", "Pour toute question, répondez simplement à cet e-mail.", "Heeft u vragen? Beantwoord dan gewoon deze e-mail."), "",
     T("Herzliche Grüße", "Kind regards", "Bien cordialement", "Hartelijke groet"), SIGN,
   ];
   return { subject, text: lines.filter(x => x !== null).join("\n") };
 }
 
-function mailHost(d, { test, id, appUrl }) {
+function mailHost(d, { test, id, appUrl, vorher }) {
   const q = d.q;
-  const subject = `${test ? "[TEST] " : ""}Neue Buchung über die Homepage: ${fmtS(d.a, "de")}–${fmtS(d.b, "de")}, ${d.name}`;
+  const subject = `${test ? "[TEST] " : ""}${d.vb ? "Unverbindliche Anfrage" : "Neue Buchung"} über die Homepage: ${fmtS(d.a, "de")}–${fmtS(d.b, "de")}, ${d.name}`;
   const text = [
     test ? "TEST von der Test-Website – im Verwaltungsprogramm nur löschen, nicht bestätigen." : null,
     test ? "" : null,
-    `${d.name} hat über die Homepage gebucht (wird mit eurer Bestätigung verbindlich).`, "",
+    d.vb ? `${d.name} fragt unverbindlich an – das ist noch KEINE Buchung, der Zeitraum ist nicht blockiert.`
+      : `${d.name} hat über die Homepage zahlungspflichtig gebucht (wird mit eurer Bestätigung verbindlich).`,
+    d.vb ? "Antworten im Verwaltungsprogramm: „Zeitraum frei – Link zum Buchen“ oder „Absage“." : null,
+    vorher && vorher.length ? "Hatte vorher unverbindlich angefragt – diese Anfrage wurde automatisch geschlossen." : null, "",
     `Anreise:  ${fmtD(d.a, "de")}${d.ankunft ? `, ca. ${d.ankunft} Uhr` : ""}`,
     `Abreise:  ${fmtD(d.b, "de")} (${q.n} Nächte)`,
     `Gäste:    ${d.erw} Erwachsene, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}`,
@@ -283,4 +324,4 @@ function mailKontakt(d, test, appUrl) {
 }
 
 module.exports = { P, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pinNach, newId, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
+  CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

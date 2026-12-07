@@ -146,7 +146,7 @@ table.yr tr.sumrow td{font-weight:700;border-top:2px solid var(--line)}
 #gate[hidden]{display:none}
 .gatebox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;max-width:360px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 #errNote{margin-bottom:14px}
-.ch-booking{background:#2a78d6!important}.ch-airbnb{background:#e5604a!important}.ch-direkt,.ch-sonstige{background:#2f8a5a!important}.ch-tent{background:repeating-linear-gradient(45deg,#2f8a5a,#2f8a5a 4px,#8cc6a5 4px,#8cc6a5 8px)!important}
+.ch-booking{background:#2a78d6!important}.ch-airbnb{background:#e5604a!important}.ch-direkt,.ch-sonstige{background:#2f8a5a!important}.ch-tent{background:#e3b54d!important}.ch-vb{background:repeating-linear-gradient(45deg,#e3b54d,#e3b54d 3px,#f6e3a8 3px,#f6e3a8 6px)!important}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
 .item.off{opacity:.55}
 .newbk textarea{width:100%;font:inherit;font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;color:var(--fg);resize:vertical}
@@ -180,7 +180,7 @@ table.yr tr.sumrow td{font-weight:700;border-top:2px solid var(--line)}
 .ch-zu,.cd .bk.ch-zu{background:repeating-linear-gradient(45deg,#5f6b66,#5f6b66 4px,#8a958f 4px,#8a958f 8px)!important}
 .cd .bk.end{margin-right:0;border-top-right-radius:8px;border-bottom-right-radius:8px}
 .noteitem .nsp{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:6px}
-.cd .bk.tent{background:repeating-linear-gradient(45deg,#2f8a5a,#2f8a5a 4px,#6fb58d 4px,#6fb58d 8px)!important}
+.cd .bk.tent{background:#e3b54d!important;color:#3d2c00}.cd .bk.tent.vb{background:repeating-linear-gradient(45deg,#e3b54d,#e3b54d 4px,#f6e3a8 4px,#f6e3a8 8px)!important}
 .cd .dep{font-size:11px;color:var(--muted)}
 .nt{display:block;font-size:11px;line-height:1.45;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface-2);color:var(--fg);border-left:3px solid var(--muted)}
 .nt-e{border-left-color:var(--lava)}.nt-b{border-left-color:var(--err)}.nt-w{border-left-color:var(--warn)}.nt-r{border-left-color:var(--accent)}
@@ -225,9 +225,9 @@ textarea.io{width:100%;min-height:160px;font-family:ui-monospace,Menlo,Consolas,
 .doc table.bs-hdr{margin-bottom:8pt}
 .doc .bs-hello{margin:0 0 9pt;font-size:11pt;line-height:1.42}
 .doc table.bs-tiles{border-collapse:separate;border-spacing:0;margin:0 0 9pt;width:100%}
-.doc table.bs-tiles td{width:33.3%;height:1px;border:0;padding:0 0 0 6pt}
+.doc table.bs-tiles td{width:33.3%;border:0;padding:0 0 0 6pt;vertical-align:top}
 .doc table.bs-tiles td:first-child{padding-left:0}
-.doc .bs-tile{box-sizing:border-box;height:100%;border:0.8pt solid #9DB38A;background:#EDF2E9;border-radius:5pt;padding:6pt 9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc .bs-tile{box-sizing:border-box;min-height:48pt;border:0.8pt solid #9DB38A;background:#EDF2E9;border-radius:5pt;padding:6pt 9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .doc .bs-tiles .l{display:block;font-size:8.5pt;font-weight:700;color:#557048}
 .doc .bs-tiles .v{display:block;font-size:12pt;font-weight:700;color:#1E3B2F;margin:1pt 0}
 .doc .bs-tiles .s{display:block;font-size:9pt;color:#3d4a42}
@@ -453,6 +453,7 @@ function mappeCodeNeu(){ const r=new Uint32Array(8); crypto.getRandomValues(r); 
 const mappeOk = b => !b._draft && !isPlat(b) && ["bestaetigt","bezahlt","abgeschlossen"].includes(b.status) && !!b.abreise && b.abreise >= todayISO();
 function ensureMappe(b){ if(mappeOk(b) && !b.mappeCode){ b.mappeCode=mappeCodeNeu(); b._touched=true; } }
 const hpNeu = b => b.quelle==="homepage" && OFFEN.includes(b.status);   /* neue Buchung von der Homepage, noch nicht bearbeitet */
+const vbOffen = b => !!b.unverbindlich && OFFEN.includes(b.status);   /* unverbindliche Anfrage: noch keine Buchung, blockiert nichts */
 const hpPill = b => b.hpTest ? ` <span class="pill err">Test</span>` : hpNeu(b) ? ` <span class="pill hp">Neu · Homepage</span>` : b.quelle==="homepage" ? ` <span class="pill">Homepage</span>` : "";
 /* Zahlung erhalten: vor/während des Aufenthalts „Bezahlt“, danach gleich „Abgeschlossen“ */
 const payNext = b => b.abreise && b.abreise < todayISO() ? ["abgeschlossen","✓ Bezahlt & abgeschlossen"] : ["bezahlt","✓ Bezahlt"];
@@ -679,7 +680,7 @@ function staffelOk(){ const st=S.settings; return !!st.stornoStaffel && num(st.s
 function meldeBox(b){ if(b._draft || b.status==="storniert" || b.status==="storniert_bezahlt" || !b.anreise) return "";
   const T=todayISO(), frist=addDays(b.anreise,-1), spaet=!b.meldeOk && frist<T && b.anreise>=T;
   return `<div class="check ${b.meldeOk?"ok":spaet?"warn":"info"}" style="margin:0 0 14px"><b>Meldeschein</b><span>${b.meldeOk?`Online-Check-in erledigt${b.meldeOkAm?` (abgehakt am ${fD(b.meldeOkAm)})`:""}.`:`Online-Check-in (AVS) bis ${fD(frist)}${spaet?" – Frist ist vorbei, bitte beim Gast nachhaken":""}. Im AVS-Portal prüfen und abhaken.`} <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-mo="1" ${b.meldeOk?"checked":""}> erledigt</label></span></div>`; }
-function overlaps(b){ if(!b.anreise||!b.abreise) return []; return S.bookings.filter(o=>o.id!==b.id && !o._draft && o.status!=="storniert" && o.status!=="storniert_bezahlt" && o.anreise && o.abreise && o.anreise < b.abreise && b.anreise < o.abreise); }
+function overlaps(b){ if(!b.anreise||!b.abreise) return []; return S.bookings.filter(o=>o.id!==b.id && !o._draft && o.status!=="storniert" && o.status!=="storniert_bezahlt" && !(o.unverbindlich && OFFEN.includes(o.status)) && o.anreise && o.abreise && o.anreise < b.abreise && b.anreise < o.abreise); }
 function noteClash(b){ if(!b.anreise||!b.abreise) return []; const last=addDays(b.abreise,-1); return (S.notes||[]).filter(n=>(n.art==="eigennutzung"||n.art==="blockiert") && n.d<=last && (n.bis||n.d)>=b.anreise); }
 function guestLabel(b){ return bookingLabel(b); }
 function invTotals(inv){
@@ -902,11 +903,19 @@ function mails(b, opt={}){
     `vielen Dank für Ihre Anfrage für die Zeit vom ${D(b.anreise)} bis ${D(b.abreise)}. Leider können wir Ihnen die Ferienwohnung für diesen Zeitraum nicht anbieten. Ihnen entstehen selbstverständlich keine Kosten.\n\nVielleicht passt ein anderer Termin? Die freien Tage sehen Sie jederzeit in unserem Belegungskalender auf ${hp} – wir würden uns freuen, Sie ein anderes Mal bei uns begrüßen zu dürfen.`,
     `Thank you for your enquiry for ${D(b.anreise)} to ${D(b.abreise)}. Unfortunately, we are unable to offer you the apartment for these dates. Of course, no costs have been incurred.\n\nPerhaps another date would suit you? You can see our availability at any time on ${hp} – we would be delighted to welcome you another time.`,
     `Hartelijk dank voor uw aanvraag voor ${D(b.anreise)} tot ${D(b.abreise)}. Helaas kunnen wij u de vakantiewoning voor deze periode niet aanbieden. Er zijn uiteraard geen kosten voor u.\n\nMisschien past een andere datum? De beschikbaarheid ziet u altijd op ${hp} – we zouden u graag een andere keer verwelkomen.`)}\n\n${sign}`;
-  return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind],[T("Absage auf eine Anfrage","Declining an enquiry","Afwijzing van een aanvraag"),decline]];
+  /* Antwort auf eine unverbindliche Anfrage: Zeitraum frei, Preis, Link zur Homepage mit eingetragenem Zeitraum (#buchen=…) */
+  const nr = b.stoTage!=="" && b.stoTage!=null && num(b.stoTage)===0, P_ = num(b.erw)+num(b.kinder);
+  const link = `${String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#buchen=${b.anreise}_${b.abreise}_${Math.min(4,Math.max(1,num(b.erw)))}_${Math.min(3,num(b.kinder))}_${Math.min(99,num(b.saunaTage))}_${nr?"nr":"flex"}`;
+  const inkl = c.gb>0 ? T(` (inklusive Gästebeitrag${c.sauna?" und Sauna":""})`, ` (including the guest contribution${c.sauna?" and sauna":""})`, ` (inclusief gastenbijdrage${c.sauna?" en sauna":""})`) : c.sauna ? T(" (inklusive Sauna)"," (including sauna)"," (inclusief sauna)") : "";
+  const frei = `${T("Betreff","Subject", "Onderwerp")}: ${T("Ihre Anfrage","Your enquiry","Uw aanvraag")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(
+    `vielen Dank für Ihre Anfrage. Gute Nachricht: Die Ferienwohnung ist vom ${D(b.anreise)} bis ${D(b.abreise)} noch frei.\n\nFür ${c.n} ${c.n===1?"Nacht":"Nächte"} und ${P_} ${P_===1?"Gast":"Gäste"} kostet der Aufenthalt insgesamt ${M(c.zahlbar)}${inkl}.\n\nReserviert ist der Zeitraum damit noch nicht – wer zuerst bucht, bekommt ihn. Buchen können Sie direkt über diesen Link, Zeitraum und Gäste sind schon eingetragen:\n${link}\n\nBei Fragen antworten Sie einfach auf diese E-Mail. Wir würden uns freuen, Sie bei uns zu begrüßen!`,
+    `Thank you for your enquiry. Good news: the apartment is still available from ${D(b.anreise)} to ${D(b.abreise)}.\n\nFor ${c.n} ${c.n===1?"night":"nights"} and ${P_} ${P_===1?"guest":"guests"}, the total price is ${M(c.zahlbar)}${inkl}.\n\nThe dates are not yet reserved – whoever books first gets them. You can book directly via this link; your dates and number of guests are already filled in:\n${link}\n\nIf you have any questions, simply reply to this e-mail. We would be delighted to welcome you!`,
+    `Hartelijk dank voor uw aanvraag. Goed nieuws: de vakantiewoning is van ${D(b.anreise)} tot ${D(b.abreise)} nog vrij.\n\nVoor ${c.n} ${c.n===1?"nacht":"nachten"} en ${P_} ${P_===1?"gast":"gasten"} kost het verblijf in totaal ${M(c.zahlbar)}${inkl}.\n\nDe periode is daarmee nog niet gereserveerd – wie het eerst boekt, krijgt hem. U kunt direct boeken via deze link; periode en aantal gasten zijn al ingevuld:\n${link}\n\nHeeft u vragen, beantwoord dan gewoon deze e-mail. We zouden u graag bij ons verwelkomen!`)}\n\n${sign}`;
+  return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind],[T("Absage auf eine Anfrage","Declining an enquiry","Afwijzing van een aanvraag"),decline],[T("Antwort auf eine unverbindliche Anfrage: Zeitraum frei","Reply to an enquiry: dates available","Antwoord op een aanvraag: periode vrij"),frei]];
 }
 
 /* ================= Buchungsbeleg: ein Blatt je Buchung für eure Unterlagen und die Steuer ================= */
-const KANAL = b => isPlat(b) ? (b.channel==="booking" ? "Booking.com" : "Airbnb") : "Direkt (privat)";
+const KANAL = b => isPlat(b) ? (b.channel==="booking" ? "Booking.com" : "Airbnb") : "Homepage (Direktbuchung)";
 /* gleiche Einnahme wie in der Steuer-Übersicht (Übersicht → Steuer), damit die Summen zusammenpassen */
 const stEinnahme = d => d.p==="Booking.com" ? (d.dac7 ?? d.netto) : d.p==="Airbnb" ? (d.brutto ?? d.netto) : r2(d.netto - d.gb);
 const stHinweis = d => d.p==="Booking.com" ? "kommissionspflichtiger Betrag, wie in der DAC7-Meldung" : d.p==="Airbnb" ? "Betrag vor Gastgeber-Gebühr, wie in der DAC7-Meldung" + (d.est ? " (geschätzt)" : "") : "Zahlung des Gastes ohne Gästebeitrag";
@@ -1074,7 +1083,7 @@ const SATZ = [["Alle Details finden Sie in der beigefügten Buchungsbestätigung
 function satzTausch(d){ SATZ.forEach(([pdf,inl])=>{ d.text = d.inkl ? d.text.split(pdf).join(inl) : d.text.split(inl).join(pdf); }); }
 function vorlageLaden(b, i){ const txt=mails(b,{inline:i===0})[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
   if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; d.inkl = i===0; return d; }
-function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; CONFIRM={ id:b.id, art, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b, art==="nein"?2:0); d.an=b.gEmail||d.an; d.msg=""; d.files=[]; }
+function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; if(art==="ja" && b.unverbindlich){ toast("Unverbindliche Anfrage – erst buchen lassen oder „Als Buchung behandeln“"); return; } CONFIRM={ id:b.id, art, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b, art==="nein"?2:0); d.an=b.gEmail||d.an; d.msg=""; d.files=[]; }
 function confirmPanel(b){
   const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;
   const kv=(k,v)=>`<span class="k">${k}</span><span>${v}</span>`;
@@ -1251,19 +1260,19 @@ function pRechner(p){ const r = privatPreis(p);
   return `${pInputs(p, F("Airbnb-Preis gesamt (leer = laut Einstellungen)","airbnbManuell",p.airbnbManuell,{dec:true}))}
   <div class="hint" style="margin:10px 0 16px">${r.n} Nächte · ${r.P} Personen · Booking-Listenpreis ${money(tarifRate(r.P,r.n,{sauna:p.saunaTarif,ohne:p.ohne}))}/Nacht${num(p.genius)?` − ${p.genius} % Genius`:""}${r.n>=num(S.settings.tarifWeeklyAb)&&!p.saunaTarif?" (Wochentarif)":""} · Airbnb ${money(num(S.settings.abNacht))}/Nacht${num(S.settings.abGaesteInkl)?"":" für alle Gäste"}</div>
   <div class="privat">
-    <div><h3>Privatpreis für eine Direktbuchung</h3>
-    <p class="hint" style="margin:0 0 10px">Bei einer Direktbuchung fallen keine Plattformgebühren an. Der Schieber legt fest, wie viel von dieser Ersparnis der Gast bekommt.</p>
+    <div><h3>Privatpreis für eine Buchung über die Homepage</h3>
+    <p class="hint" style="margin:0 0 10px">Bei einer Buchung über die Homepage fallen keine Plattformgebühren an. Der Schieber legt fest, wie viel von dieser Ersparnis der Gast bekommt.</p>
     <label class="f" for="f_share">Ersparnis an den Gast weitergeben: <b>${esc(p.share)} %</b><input id="f_share" data-f="share" type="range" min="0" max="100" step="5" value="${esc(p.share)}"></label>
-    <div class="grid" style="margin-top:10px">${F("Runden auf (€)","rund",p.rund,{type:"select",options:[["1","1 €"],["5","5 €"],["10","10 €"]]})}${F("Eigener Direktpreis (Unterkunft, €)","direktManuell",p.direktManuell,{dec:true,ph:String(r.empf)})}</div></div>
+    <div class="grid" style="margin-top:10px">${F("Runden auf (€)","rund",p.rund,{type:"select",options:[["1","1 €"],["5","5 €"],["10","10 €"]]})}${F("Eigener Homepage-Preis (Unterkunft, €)","direktManuell",p.direktManuell,{dec:true,ph:String(r.empf)})}</div></div>
     <div class="big-rec"><span class="hint">Empfohlener Unterkunftspreis</span><b>${money(r.direkt)}</b>
       <span>zzgl. Gästebeitrag ${money(r.gb)} = <b>${money(r2(r.direkt + r.gb))}</b> für den Gast</span>
       <span class="hint">Spanne: ${money(r.min)} (ihr bekommt so viel wie bei Booking) bis ${money(r.max)} (Gast zahlt so viel wie bei Booking)</span>
       <span class="${vorteilGast>=0?"good":"bad"}">Gast spart gegenüber Booking: ${money(vorteilGast)}</span>
       <span class="${mehr>=0?"good":"bad"}">Euch bleibt ${mehr>=0?"mehr":"weniger"} als bei Booking: ${money(Math.abs(mehr))}</span>
-      <button class="btn primary" data-act="prToBooking" style="margin-top:8px">Als Direktbuchung anlegen</button></div>
+      <button class="btn primary" data-act="prToBooking" style="margin-top:8px">Als Homepage-Buchung anlegen</button></div>
   </div>
   ${LEG}
-  <div class="chans">${col("Direkt", r.eD, `<span class="pill acc">Privatpreis</span>`)}${col("Booking.com", r.eB, `<span class="pill">${money(r.B)}</span>`)}${col("Airbnb", r.eA, `<span class="pill">${money(r.AB)}</span>`)}</div>`;
+  <div class="chans">${col("Homepage", r.eD, `<span class="pill acc">Privatpreis</span>`)}${col("Booking.com", r.eB, `<span class="pill">${money(r.B)}</span>`)}${col("Airbnb", r.eA, `<span class="pill">${money(r.AB)}</span>`)}</div>`;
 }
 function zgCalc(p, b){
   const st=S.settings, c=calc(b), n=c.n, k=Math.max(1,num(p.zgAnz)), nx=Math.min(n, num(p.zgNaechte)>0?num(p.zgNaechte):n);
@@ -1319,7 +1328,7 @@ function pMatrix(p){ const st=S.settings, ch=p.mxKanal, P=Array.from({length:Mat
     else e=econ({channel:ch,price:ch==="airbnb"?airbnbPrice(pers,n):B,adults:pers,persons:pers,nights:n,saunaDays:p.saunaTarif?n:0});
     return `<td><b>${money(e.guest)}</b><br><span class="hint">bleibt ${money(e.gewinn)}<br>${money(e.perNight)}/N.</span></td>`; };
   return `<div class="grid">
-    ${F("Kanal","mxKanal",p.mxKanal,{type:"select",options:[["booking","Booking.com"],["airbnb","Airbnb"],["direkt","Direkt (Privatpreis)"]]})}
+    ${F("Kanal","mxKanal",p.mxKanal,{type:"select",options:[["booking","Booking.com"],["airbnb","Airbnb"],["direkt","Homepage (Privatpreis)"]]})}
     ${F("Booking-Tarif","saunaTarif",p.saunaTarif?"1":"",{type:"select",options:[["","Normal / Wochentarif"],["1","Sauna-Tarif"]]})}
     ${F("Stornierung","ohne",p.ohne?"1":"",{type:"select",options:[["","mit kostenfreier Stornierung"],["1","ohne Stornierung"]]})}
     ${F("Genius-Rabatt %","genius",p.genius,{type:"select",options:[["0","kein"],["10","10 %"],["15","15 %"],["20","20 %"]]})}
@@ -1331,7 +1340,7 @@ function pJahr(p){ const Y=p.jahr; const years=[...new Set(S.bookings.map(b=>(b.
   const bs=S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && !b.beispiel && (b.anreise||"").startsWith(Y));
   const agg={}; const add=(k,b,e)=>{ const a=agg[k]=agg[k]||{n:0,nights:0,guest:0,fees:0,gb:0,einnahme:0,tb:0,kosten:0,gewinn:0,anlageV:0,wk:0}; a.n++; a.nights+=e.n; ["guest","fees","gb","einnahme","tb","kosten","gewinn","anlageV","wk"].forEach(f=>a[f]+=e[f]); };
   bs.forEach(b=>{ const e=econBooking(b); add(b.channel,b,e); add("summe",b,e); });
-  const rows=[["direkt","Direkt"],["booking","Booking.com"],["airbnb","Airbnb"],["sonstige","Sonstige"],["summe","Gesamt"]].filter(([k])=>agg[k]);
+  const rows=[["direkt","Homepage"],["booking","Booking.com"],["airbnb","Airbnb"],["sonstige","Sonstige"],["summe","Gesamt"]].filter(([k])=>agg[k]);
   const days = (Number(Y)%4===0)?366:365;
   const s=agg.summe;
   return `<div class="grid">${F("Jahr (nach Anreise)","jahr",p.jahr,{type:"select",options:years.map(y=>[y,y])})}</div>
@@ -1389,7 +1398,7 @@ const F = (label, path, val, opts={}) => {
 const C = (label, path, val) => `<label class="chk"><input type="checkbox" data-f="${path}" id="f_${path.replace(/\W/g,"_")}"${val?" checked":""}> ${esc(label)}</label>`;
 
 const STATUS = {anfrage:["Anfrage",""], bestaetigt:["Bestätigt","acc"], bezahlt:["Bezahlt","ok"], abgeschlossen:["Abgeschlossen",""], storniert:["Storniert","err"], storniert_bezahlt:["Storniert, Gast zahlt","warn"]};
-const CHANNEL = {direkt:"Direkt (privat)", booking:"Booking.com", airbnb:"Airbnb"};
+const CHANNEL = {direkt:"Homepage", booking:"Booking.com", airbnb:"Airbnb"};
 
 function docToolbar(kind, lang, extra, noOut){
   return `<div class="toolbar">
@@ -1409,9 +1418,9 @@ function hbD(b){ /* Haushaltsbuch-Sicht (Zettel) für jede Buchung, auch ungespe
   try{ return fwD(coreFromView(b, coreById(b.id))); }catch(_){ return null; } }
 function stPill(b){ const d=hbD(b);
   if(b._draft) return `<span class="pill warn">Nicht gespeichert</span>`;
-  if(b.status==="storniert") return `<span class="pill">${b.abgelehnt?"Abgelehnt":"Storniert"}</span>`;
+  if(b.status==="storniert") return `<span class="pill">${b.erledigtDurch?"Erledigt · hat gebucht":b.abgelehnt&&b.unverbindlich?"Geschlossen":b.abgelehnt?"Abgelehnt":"Storniert"}</span>`;
   if(b.status==="storniert_bezahlt") return `<span class="pill warn">Storniert · bezahlt</span>`;
-  if(!isPlat(b) && OFFEN.includes(b.status)){ const s=STATUS[b.status]; return `<span class="pill ${s[1]}">${s[0]}</span>`; }
+  if(!isPlat(b) && OFFEN.includes(b.status)){ const s=STATUS[b.status]; return `<span class="pill ${s[1]}">${b.unverbindlich?"Unverbindliche Anfrage":s[0]}</span>`; }
   if(d && d.nichtStorno) return `<span class="pill ok">Sicher · nicht stornierbar</span>`;
   if(d && d.sicher) return `<span class="pill ok">Sicher</span>`;
   return d ? `<span class="pill warn">Stornierbar bis ${fD(d.frist).slice(0,6)}</span>` : `<span class="pill">Daten offen</span>`; }
@@ -1429,7 +1438,7 @@ function viewBookings(v){
       <div class="hint" id="kiMsg"></div></div>
     <div><div class="listhead"><h2>Buchungen</h2><select id="bFilter" aria-label="Auswahl"><option value="kommend"${(S.ui.bFilter||"kommend")==="kommend"?" selected":""}>Kommende</option>${years.map(y=>`<option${S.ui.bFilter===y?" selected":""}>${y}</option>`).join("")}<option value="alle"${S.ui.bFilter==="alle"?" selected":""}>Alle</option></select></div>
     <div class="list" id="bList">${listBookings()}</div></div></div>
-    <div class="col">${b?editorBooking(b):`<div class="panel empty">Wähle links eine Buchung. Neue Buchungen von Booking.com oder Airbnb fügst du oben als Text ein; Direktbuchungen legst du „von Hand“ an. Für Direktbuchungen entstehen hier Bestätigung, E-Mails und Rechnung.</div>`}</div></div>`;
+    <div class="col">${b?editorBooking(b):`<div class="panel empty">Wähle links eine Buchung. Neue Buchungen von Booking.com oder Airbnb fügst du oben als Text ein; Anfragen von der Homepage erscheinen von selbst (gelb); andere Gäste ohne Plattform legst du „von Hand“ an. Für Homepage-Buchungen entstehen hier Bestätigung, E-Mails und Rechnung.</div>`}</div></div>`;
 }
 function listBookings(){ const l=filteredBookings(); if(!l.length) return `<div class="empty">Keine Buchungen in dieser Auswahl.</div>`;
   return l.map(b=>{ const d=hbD(b); return `<button class="item${b.status==="storniert"?" off":""}${hpNeu(b)?" hpneu":""}" data-act="selB" data-id="${b.id}" aria-selected="${b.id===S.ui.selB}">
@@ -1458,7 +1467,11 @@ function editorBooking(b){
   const mbTop = !b.meldeOk && b.anreise && b.anreise>=todayISO() && b.anreise<=addDays(todayISO(),3);
   const gesendet = ((S.maillog||{})[b.id]||[]).length>0;
   const stepBox = isPlat(b) || b._draft ? "" : OFFEN.includes(b.status)
-      ? (CONFIRM && CONFIRM.id===b.id ? confirmPanel(b) : `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen …</button><button class="btn" style="margin-left:6px" data-act="askGuest">Nachricht an den Gast</button><button class="btn" style="margin-left:6px" data-act="declineB">✕ Ablehnen …</button></span></div>`)
+      ? (CONFIRM && CONFIRM.id===b.id ? confirmPanel(b) : b.unverbindlich ? `<div class="check warn" style="margin-bottom:14px"><b>Unverbindlich</b><span>Der Gast fragt nur an – das ist noch <b>keine Buchung</b>, der Zeitraum ist nicht blockiert und bestätigen kann man sie nicht. ${overlaps(b).length?"<b>Der Zeitraum ist schon belegt</b> – bitte absagen oder einen anderen Termin vorschlagen.":"Ist der Zeitraum frei, schickt ihm den Link zum Buchen (Zeitraum und Gäste sind darin schon eingetragen)."}
+         <span style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${overlaps(b).length?"":`<button class="btn primary" data-act="vbFrei">✉ Antworten: Zeitraum frei …</button>`}<button class="btn" data-act="askGuest">Andere Nachricht</button><button class="btn" data-act="declineB">✕ Absage …</button></span>
+         <span class="hint" style="display:block;margin-top:8px">Bucht der Gast danach auf der Homepage zahlungspflichtig, kommt eine neue Buchung und diese Anfrage schließt sich von selbst. Hat er per E-Mail oder Telefon fest zugesagt: <button class="btn" data-act="vbZusage">Als Buchung behandeln</button></span></span></div>`
+        : `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>${b.ausAnfrage?`Hatte vorher unverbindlich angefragt <button class="btn" data-act="goB" data-id="${esc(b.ausAnfrage)}">ansehen</button> – `:""}Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen …</button><button class="btn" style="margin-left:6px" data-act="askGuest">Nachricht an den Gast</button><button class="btn" style="margin-left:6px" data-act="declineB">✕ Ablehnen …</button></span></div>`)
+    : b.status==="storniert" && b.erledigtDurch ? `<div class="check ok" style="margin-bottom:14px"><b>Erledigt</b><span>Der Gast hat am ${fD(b.abgelehntAm)} auf der Homepage zahlungspflichtig gebucht – diese unverbindliche Anfrage ist damit geschlossen. <button class="btn" style="margin-left:6px" data-act="goB" data-id="${esc(b.erledigtDurch)}">Zur Buchung</button></span></div>`
     : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
       ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
@@ -1472,7 +1485,7 @@ function editorBooking(b){
   else if(sub==="daten") body = formBooking(b);
   else if(sub==="beleg") body = `<div class="toolbar"><span class="hint">Ein Blatt mit allen wichtigen Daten für eure Unterlagen und die Steuer. „Drucken / PDF“ → als PDF sichern.</span><span class="sp"></span>${IN_FRAME?"":`<button class="btn primary" data-act="print" data-kind="beleg">Drucken / PDF</button><button class="btn" data-act="word" data-kind="beleg">Word-Datei</button>`}</div><div class="sheetwrap"><div class="sheet doc" id="docOut">${docBeleg(b)}</div></div>`;
   else if(sub==="bestaetigung") body = checksHtml(checksBooking(b)) + `<p class="hint" style="margin:0 0 10px">Als PDF speichern und an die E-Mail „Buchungsbestätigung“ (unter „E-Mails“) anhängen. Das Datum oben ist der heutige Tag.</p>` + docToolbar("bestaetigung", b.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docBestaetigung(b)}</div></div>`;
-  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map(([t,txt],i)=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div><pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
+  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map((x,i)=>[x,i]).filter(([,i])=>i!==3||OFFEN.includes(b.status)).map(([[t,txt],i])=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div><pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
   const canDel = b._draft || !b.core || b.src==="app";
   return `<div class="panel">
     <div class="toolbar"><h2>${esc(bookingLabel(b))}</h2><span class="pill">${esc(CH_LABEL(b))}</span><span class="sp"></span>
@@ -1487,7 +1500,7 @@ function editorBooking(b){
 function formBooking(b){
   const st=S.settings, plat=isPlat(b);
   const statusOpts = plat ? [["bestaetigt","Bestätigt"],["storniert","Storniert (kostenlos)"],["storniert_bezahlt","Storniert, Gast zahlt trotzdem"]]
-    : OFFEN.includes(b.status) ? [["anfrage","Anfrage"],["storniert","Abgelehnt (ohne Nachricht)"]]
+    : OFFEN.includes(b.status) ? (b.unverbindlich ? [["anfrage","Unverbindliche Anfrage"],["storniert","Geschlossen (ohne Nachricht)"]] : [["anfrage","Anfrage"],["storniert","Abgelehnt (ohne Nachricht)"]])
     : b.abgelehnt && b.status==="storniert" ? [["storniert","Abgelehnt"],["anfrage","Wieder offen (Anfrage)"]]   /* bestätigen nur über „✓ Buchung bestätigen“ in der Übersicht */
     : Object.entries(STATUS).map(([k,v])=>[k,v[0]]);
   return `<form id="bForm" data-ent="booking" onsubmit="return false">
@@ -1579,7 +1592,7 @@ function viewUebersicht(v){
   const by={}; [...fwAlt().map(a=>({a:a.a, n:nightsBetween(a.a,a.ab), netto:a.net||0})), ...L.map(x=>({a:x.b.anreise, n:x.d.nOcc, netto:x.d.netto}))].forEach(o=>{ const k=o.a.slice(0,4); const q=by[k]??={n:0,b:0,c:0}; q.n+=o.n||0; q.b+=o.netto||0; q.c++; });
   const cy=by[y]||{n:0,b:0,c:0}; const offen=L.filter(x=>x.b.anreise>=T && !x.d.sicher);
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
-  const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.quelle==="homepage"?" Neue Buchung über die Homepage:":" Anfrage:"} prüfen und mit „✓ Buchung bestätigen“ bestätigen · ${fD(b.anreise)}</button>`));
+  const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.unverbindlich?" Unverbindliche Anfrage über die Homepage: beantworten (Zeitraum frei → Link zum Buchen, sonst Absage)":b.quelle==="homepage"?" Neue Buchung über die Homepage: prüfen und mit „✓ Buchung bestätigen“ bestätigen":" Anfrage: prüfen und mit „✓ Buchung bestätigen“ bestätigen"} · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
   S.notes.forEach(n=>{ const z=zuSperre(n); if(z && z.offen.length) todo.push(`<button class="todo" data-act="goN" data-d="${n.d}"><b>Kalender sperren</b> ${esc(zuLabel(n))} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""} bei ${z.offen.map(k=>PLAT_NAME[k]).join(" und ")} (Anreise wieder ab ${fD(addDays(zuEnde(n),1))})</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
@@ -1628,7 +1641,7 @@ function steuerTable(y, L){
   if(bk.length||aB.length) rows.push(["Booking.com",bk.length+aB.length,sum(bk,d=>d.dac7??d.netto)+sum(aB,b=>b.br||b.net),"DAC7: kommissionspflichtiger Betrag"]);
   if(ab.length||aA.length) rows.push(["Airbnb",ab.length+aA.length,sum(ab,d=>d.brutto)+sum(aA,b=>b.br||b.net),"DAC7: vor Gastgeber-Gebühr"+(ab.some(d=>d.est)?" (teils geschätzt)":"")]);
   const bar=sum(l,d=>d.bar); if(bar>0) rows.push(["Zusätzlich vor Ort",l.filter(d=>d.bar).length,bar,"nicht per DAC7 gemeldet"]);
-  if(pr.length||aP.length) rows.push(["Privat",pr.length+aP.length,sum(pr,d=>d.netto-d.gb)+sum(aP,b=>b.net),"Betrag minus Gästebeitrag"]);
+  if(pr.length||aP.length) rows.push(["Homepage",pr.length+aP.length,sum(pr,d=>d.netto-d.gb)+sum(aP,b=>b.net),"Betrag minus Gästebeitrag"]);
   const wk=sum(bk,d=>d.geb);
   return `<div style="overflow-x:auto"><table class="yr"><tr><th>Kanal</th><th>Buch.</th><th>Einnahmen ${esc(y)}</th></tr>${rows.map(r=>`<tr><td>${r[0]}<div class="hint">${r[3]}</div></td><td>${r[1]}</td><td>${money(r[2])}</td></tr>`).join("")}<tr class="sumrow"><td>Summe</td><td>${rows.reduce((a,r)=>a+r[1],0)}</td><td>${money(rows.reduce((a,r)=>a+r[2],0))}</td></tr></table></div>
   <p class="hint">Werbungskosten Booking.com (Provision + Zahlungsgebühr) ${esc(y)}: <b>${money(wk)}</b>. Airbnb-Gebühren nicht angeben (eure Hilfestellung). Tourismusbeitrag: der im Jahr tatsächlich gezahlte Betrag laut Bescheid. Keine Steuerberatung.</p>`; }
@@ -1650,7 +1663,7 @@ function viewKalender(v){
   const cell = d => { if(!d) return `<div class="cd empty"></div>`;
     const occ=B.filter(b=>b.anreise<=d && b.abreise>d), dep=B.filter(b=>b.abreise===d), ns=notesOn(d); const hol=holidays(+d.slice(0,4))[d];
     return `<button class="cd${d===T?" today":""}${d===sel?" sel":""}${occ.length?" occ":""}${hol?" hol":""}" data-act="calDay" data-d="${d}" title="${esc(hol||"")}"><span class="dn">${+d.slice(8)}${hol?` <span class="hol-t">${esc(hol)}</span>`:""}</span>
-      ${occ.map(b=>`<span class="bk ch-${b.channel}${b.anreise===d?" start":""}${!isPlat(b)&&OFFEN.includes(b.status)?" tent":""}">${b.anreise===d?esc(bookingLabel(b)).slice(0,18):"&nbsp;"}</span>`).join("")}
+      ${occ.map(b=>`<span class="bk ch-${b.channel}${b.anreise===d?" start":""}${!isPlat(b)&&OFFEN.includes(b.status)?(b.unverbindlich?" tent vb":" tent"):""}">${b.anreise===d?esc(bookingLabel(b)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${ns.filter(isZu).map(n=>`<span class="bk ch-zu${n.d===d?" start":""}${zuEnde(n)===d?" end":""}">${n.d===d||d.endsWith("-01")?esc(zuLabel(n)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${dep.length&&!occ.length?`<span class="dep">Abreise</span>`:""}
       ${ns.filter(n=>!isZu(n)).map(n=>`<span class="nt nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}">${esc(n.t||"").slice(0,16)}</span>`).join("")}</button>`; };
@@ -1658,9 +1671,9 @@ function viewKalender(v){
   const edit = S.notes.find(n=>n.id===S.ui.noteEdit) || null; const nf = edit || {d:sel, bis:"", art:"notiz", t:""};
   v.innerHTML = `<div class="calwrap"><div class="panel">
     <div class="toolbar"><button class="btn" data-act="calNav" data-v="-1" aria-label="Vormonat">←</button><h2 style="min-width:150px;text-align:center">${MON_DE[m-1]} ${y}</h2><button class="btn" data-act="calNav" data-v="1" aria-label="Nächster Monat">→</button><button class="btn" data-act="calNav" data-v="0">Heute</button><span class="sp"></span>
-      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Direkt</span><span><i class="ch-tent"></i>Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span></span></div>
+      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Homepage</span><span><i class="ch-tent"></i>Buchungsanfrage</span><span><i class="ch-vb"></i>Unverbindliche Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span></span></div>
     <div class="cal"><div class="wd">Mo</div><div class="wd">Di</div><div class="wd">Mi</div><div class="wd">Do</div><div class="wd">Fr</div><div class="wd">Sa</div><div class="wd">So</div>${cells.map(cell).join("")}</div>
-    <p class="hint">Gelb hinterlegt: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. „Geschlossen“ und „Eigennutzung“ gelten für die Nächte vom ersten bis zum letzten Tag (Anreise ab dem Tag danach möglich); sie werden bei Buchungen als Überschneidung gemeldet und erinnern ans Sperren bei Booking.com und Airbnb.</p></div>
+    <p class="hint">Gelbe Balken: Anfragen von der Homepage, die noch zu beantworten sind (gestreift = unverbindlich, blockiert nichts). Gelb hinterlegte Tage: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. „Geschlossen“ und „Eigennutzung“ gelten für die Nächte vom ersten bis zum letzten Tag (Anreise ab dem Tag danach möglich); sie werden bei Buchungen als Überschneidung gemeldet und erinnern ans Sperren bei Booking.com und Airbnb.</p></div>
    <div class="panel"><h3>${fD(sel,"de",true)}${sel===T?' <span class="pill acc">Heute</span>':''}${holidays(+sel.slice(0,4))[sel]?` <span class="pill warn">${esc(holidays(+sel.slice(0,4))[sel])}</span>`:""}</h3>
     ${selB.length?`<div class="list" style="margin-bottom:12px">${selB.map(b=>`<button class="item" data-act="goB" data-id="${b.id}"><span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}</span>${stPill(b)}<span class="s">${b.anreise===sel?(sel===T?"Anreise heute":"Anreise an diesem Tag"):b.abreise===sel?(sel===T?"Abreise heute":"Abreise an diesem Tag"):"Gäste im Haus"} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}</span></button>`).join("")}</div>`:`<p class="hint">Keine Gäste.</p>`}
     ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div>${(()=>{ const z=zuSperre(n); return z?`<div class="nsp">${z.plats.map(k=>`<label class="chk"><input type="checkbox" data-nsp="${k}" data-id="${n.id}" ${(n.sperre||{})[k]?"checked":""}> bei ${PLAT_NAME[k]} gesperrt</label>`).join("")}</div>`:""; })()}</div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
@@ -1978,6 +1991,8 @@ document.addEventListener("click", async ev=>{
     case "mailNew": FREE_MAIL=true; mailDraft("frei",null); ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "mailClose": FREE_MAIL=false; ru(); break;
     case "mailUse": useTemplate(b, +t.dataset.i); break;
+    case "vbFrei": S.ui.subB="mails"; useTemplate(b, 3); break;
+    case "vbZusage": if(arm(t,"Wirklich? Dann wie eine Buchung bestätigen")){ b.unverbindlich=false; b.zusageManuell=todayISO(); b.vertragDatum=todayISO(); b._dirty=true; b._touched=true; save(); ru(); toast("Jetzt wie eine Buchung prüfen und bestätigen"); } break;
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
     case "confirmB": case "declineB": confirmOpen(b, a==="declineB"?"nein":"ja"); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "confirmCancel": CONFIRM=null; ru(); break;

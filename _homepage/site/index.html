@@ -212,7 +212,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 </style>
 <section class="band" id="buchen"><div class="wrap">
   <h2 data-t="k_t">Preise und Buchen</h2>
-  <p class="lead" data-t="k_p">Wählen Sie Ihren Zeitraum, und Sie sehen sofort den Gesamtpreis. Ihre Anfrage ist verbindlich; der Vertrag kommt erst zustande, wenn wir sie bestätigen – meist innerhalb eines Tages.</p>
+  <p class="lead" data-t="k_p">Wählen Sie Ihren Zeitraum, und Sie sehen sofort den Gesamtpreis. Sie können gleich zahlungspflichtig buchen oder erst unverbindlich anfragen. Eine Buchung wird mit unserer Bestätigung verbindlich – meist innerhalb eines Tages.</p>
   <div class="bk">
     <div>
       <div class="card">
@@ -256,11 +256,20 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
           </div>
           <label class="f"><span data-t="k_adr">Anschrift</span><input id="adr" autocomplete="street-address"></label>
           <label class="f"><span data-t="k_msg">Nachricht an uns (optional)</span><textarea id="msg" rows="3"></textarea></label>
+        </div>
+        <div class="step"><h3 data-t="k_s5">5 · Buchen oder erst anfragen</h3>
+          <div class="rates" role="radiogroup">
+            <label class="rate"><input type="radio" name="art" value="buchen" checked><b data-t="a_b">Zahlungspflichtig buchen</b><span data-t="a_b_d">Sie buchen verbindlich. Wir bestätigen meist innerhalb eines Tages, danach wird bezahlt.</span></label>
+            <label class="rate"><input type="radio" name="art" value="frage"><b data-t="a_f">Erst unverbindlich anfragen</b><span data-t="a_f_d">Sie fragen nur an, z. B. ob es passt. Es wird nichts reserviert und nichts bezahlt.</span></label>
+          </div>
+          <div id="agbw">
           <label class="chk"><input type="checkbox" id="agb" required><span data-t="k_agb">Ich habe die <a href="#" data-open="rules">Hausregeln</a> und die <a href="#" data-open="mb">Mietbedingungen</a> gelesen und akzeptiere sie.</span></label>
           <label class="chk"><input type="checkbox" id="wid" required><span data-t="k_wid">Mir ist bekannt, dass bei Unterkünften zu einem festen Termin kein gesetzliches Widerrufsrecht besteht; es gelten die Stornobedingungen.</span></label>
+          </div>
           <div class="err" id="berr" role="alert"></div>
-          <button class="btn" type="submit" style="width:100%;min-height:52px;font-size:17px" data-t="k_send">Zahlungspflichtig buchen</button>
-          <p class="small" style="margin-top:10px" data-t="k_after">Sie erhalten sofort eine Eingangsbestätigung per E-Mail. Verbindlich wird die Buchung mit unserer Bestätigung; bezahlt wird erst danach.</p>
+          <button class="btn" type="submit" id="bsend" style="width:100%;min-height:52px;font-size:17px" data-t="k_send">Zahlungspflichtig buchen</button>
+          <p class="small" style="margin-top:10px" id="aft_b" data-t="k_after">Sie erhalten sofort eine Eingangsbestätigung per E-Mail. Verbindlich wird die Buchung mit unserer Bestätigung; bezahlt wird erst danach.</p>
+          <p class="small" style="margin-top:10px" id="aft_f" data-t="k_after_f" hidden>Sie erhalten sofort eine Eingangsbestätigung per E-Mail, und wir antworten Ihnen meist noch am selben Tag. Buchen können Sie danach jederzeit hier mit „Zahlungspflichtig buchen“.</p>
         </div>
       </form>
     </div>
