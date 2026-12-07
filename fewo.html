@@ -1429,7 +1429,7 @@ function render(){ if(!S.loaded.ready) return; renderTabs(); $("#frameNote").hid
 
 const F = (label, path, val, opts={}) => {
   const id = "f_" + path.replace(/\W/g,"_");
-  const attrs = `id="${id}" data-f="${path}"${opts.ph?` placeholder="${esc(opts.ph)}"`:""}${opts.dis?" disabled":""}`;
+  const attrs = `id="${id}" data-f="${path}"${opts.ph?` placeholder="${esc(opts.ph)}"`:""}${opts.dis?" disabled":""}${opts.list?` list="${opts.list}" autocomplete="off"`:""}`;
   let ctl;
   if(opts.type==="select") ctl = `<select ${attrs}>${opts.options.map(([v,l])=>`<option value="${esc(v)}"${String(val)===String(v)?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
   else if(opts.type==="area") ctl = `<textarea ${attrs}>${esc(val)}</textarea>`;
@@ -1538,6 +1538,9 @@ function editorBooking(b){
     <div class="subtabs">${tabs.map(([k,l])=>`<button data-act="subB" data-v="${k}" aria-current="${sub===k}">${l}</button>`).join("")}</div>
     ${body}</div>`;
 }
+/* Länder zum Auswählen – deutsche Namen, daraus macht der Server im Handy-Kalender die Flagge */
+const LAENDER = ["Deutschland","Niederlande","Belgien","Luxemburg","Frankreich","Österreich","Schweiz","Dänemark","Polen","Tschechien","Slowenien","Kroatien","Italien","Spanien","Portugal","Vereinigtes Königreich","Irland","Schweden","Norwegen","Finnland","Ungarn","Slowakei","Rumänien","Bulgarien","Griechenland","Estland","Lettland","Litauen","Ukraine","Türkei","USA","Kanada","Australien"];
+const landListe = () => `<datalist id="laender">${LAENDER.map(l=>`<option value="${esc(l)}">`).join("")}</datalist>`;
 function formBooking(b){
   const st=S.settings, plat=isPlat(b);
   const statusOpts = plat ? [["bestaetigt","Bestätigt"],["storniert","Storniert (kostenlos)"],["storniert_bezahlt","Storniert, Gast zahlt trotzdem"]]
@@ -1558,11 +1561,16 @@ function formBooking(b){
     ${plat?"":F("Sprache der Dokumente","lang",b.lang,{type:"select",options:[["de","Deutsch"],["en","English"],["nl","Nederlands"]]})}
     ${plat?"":F("Buchungsdatum","vertragDatum",b.vertragDatum,{type:"date"})}
   </div></fieldset>
-  ${plat?"":`<fieldset><legend>Gast</legend><div class="grid">
+  ${landListe()}
+  ${plat?`<fieldset><legend>Gast</legend><div class="grid">
+    ${F("Name (optional)","gName",b.gName)}
+    ${F("Land","gLand",b.gLand,{list:"laender",ph:"z. B. Niederlande",hint:"Steht als Flagge im Handy-Kalender."})}
+    ${F("Telefon (optional)","gTel",b.gTel)}
+  </div></fieldset>`:`<fieldset><legend>Gast</legend><div class="grid">
     ${F("Art","gTyp",b.gTyp,{type:"select",options:[["privat","Privatperson"],["firma","Firma"]]})}
     ${b.gTyp==="firma"?F("Firma","gFirma",b.gFirma)+F("Anschrift der Firma","gFirmaAdr",b.gFirmaAdr,{ph:"Straße, PLZ Ort, Land"}):""}
     ${F(b.gTyp==="firma"?"Hauptgast (Name)":"Hauptgast (Vor- und Nachname)","gName",b.gName)}
-    ${F("Straße und Nr.","gStrasse",b.gStrasse)}${F("PLZ","gPlz",b.gPlz)}${F("Ort","gOrt",b.gOrt)}${F("Land","gLand",b.gLand)}
+    ${F("Straße und Nr.","gStrasse",b.gStrasse)}${F("PLZ","gPlz",b.gPlz)}${F("Ort","gOrt",b.gOrt)}${F("Land","gLand",b.gLand,{list:"laender"})}
     ${F("E-Mail","gEmail",b.gEmail,{type:"email"})}${F("Telefon","gTel",b.gTel)}
   </div></fieldset>`}
   <fieldset><legend>Preis und Leistungen</legend><div class="grid">
