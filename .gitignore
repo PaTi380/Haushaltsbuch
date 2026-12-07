@@ -6,3 +6,6 @@ out/
 # Inhalt der Gästemappe nie ins öffentliche Repository
 _homepage/site/mappe.js
 **/mappe.js
+
+# Abhängigkeiten der Server-Funktion (werden beim Hochladen installiert)
+_homepage/functions/node_modules/

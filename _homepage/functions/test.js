@@ -1,0 +1,72 @@
+"use strict";
+/* Lokaler Test der reinen Logik: node test.js  (ohne Firebase, ohne Internet) */
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const L = require("./lib");
+
+/* 1. Preise identisch zur Homepage (P, privat, saunaPrice aus site/app.js) */
+const app = fs.readFileSync(path.join(__dirname, "../site/app.js"), "utf8");
+const grab = re => { const m = app.match(re); assert(m, "nicht gefunden: " + re); return m[0]; };
+const src = [grab(/const r2=.*\n/), grab(/const P=\{[^\n]*\n/), grab(/function bkRate[\s\S]*?return r2\(std\*\(1-rab\/100\)\);\}\n/),
+  grab(/function privat[\s\S]*?return Math\.ceil\([^\n]*\n/), grab(/const saunaPrice=[^\n]*\n/)].join("");
+const H = new Function(src + "return {P,privat,saunaPrice};")();
+for (const k of ["std", "extra", "weeklyAb", "nonref", "weekly", "weeklyOhne", "genius", "share", "gb", "bkSteuer", "prov", "zahl", "dog", "storno", "minN", "saunaFolgetag"])
+  assert.strictEqual(H.P[k], L.P[k], "P." + k);
+assert.deepStrictEqual(H.P.sauna, L.P.sauna); assert.deepStrictEqual(H.P.bel, L.P.bel);
+for (let A = 1; A <= 4; A++) for (let k = 0; A + k <= 4; k++) for (const n of [2, 3, 6, 7, 10, 14, 30]) for (const nr of [false, true])
+  assert.strictEqual(L.privat(A, A + k, n, nr), H.privat(A, A + k, n, nr), `privat ${A}/${k}/${n}/${nr}`);
+for (let d = 0; d <= 20; d++) assert.strictEqual(L.saunaPrice(d), H.saunaPrice(d));
+assert.strictEqual(L.saunaPrice(8), 140);
+
+/* 2. Belegung */
+const today = "2026-12-07";
+const R = L.belegt({ today,
+  cores: [{ id: "a", a: "2026-12-10", ab: "2026-12-13" }, { id: "b", a: "2026-12-13", ab: "2026-12-15" }, { id: "c", a: "2026-12-20", ab: "2026-12-22", storniert: true },
+    { id: "d", a: "2026-11-01", ab: "2026-11-05" }, { id: "e", a: "2026-12-24", ab: "2026-12-26", stoBez: true }],
+  notes: [{ art: "blockiert", d: "2027-01-05", bis: "2027-01-07" }, { art: "notiz", d: "2027-02-01" }, { art: "eigennutzung", d: "2027-03-01" }],
+  ext: { a: { status: "bestaetigt" }, x: { status: "anfrage", created: "2026-12-01", anreise: "2027-04-01", abreise: "2027-04-03" },
+    y: { status: "anfrage", created: "2026-11-01", anreise: "2027-05-01", abreise: "2027-05-03" },
+    t: { status: "anfrage", created: "2026-12-06", anreise: "2027-06-01", abreise: "2027-06-03", hpTest: true },
+    z: { status: "storniert", anreise: "2027-07-01", abreise: "2027-07-03" } } });
+assert.deepStrictEqual(R, [["2026-12-10", "2026-12-15"], ["2027-01-05", "2027-01-08"], ["2027-03-01", "2027-03-02"], ["2027-04-01", "2027-04-03"]]);
+const RT = L.belegt({ today, ext: { t: { status: "anfrage", created: "2026-12-06", anreise: "2027-06-01", abreise: "2027-06-03", hpTest: true } }, test: true });
+assert.deepStrictEqual(RT, [["2027-06-01", "2027-06-03"]]);
+assert(L.frei(R, "2026-12-15", "2026-12-17")); assert(L.frei(R, "2026-12-08", "2026-12-10")); assert(!L.frei(R, "2026-12-14", "2026-12-16"));
+
+/* 3. Prüfung der Anfrage */
+const ok = { a: "2027-03-12", b: "2027-03-15", erw: 2, kind: 1, sauna: 2, rate: "flex", name: "Max Muster", email: "Max@Example.org", agb: true, wid: true, ms: 9000, lang: "nl", hund: true, ankunft: "18:00", stamm: true, total: 0 };
+let p = L.pruefeAnfrage(ok, today); assert(p.ok, JSON.stringify(p));
+assert.strictEqual(p.d.email, "max@example.org"); assert.strictEqual(p.d.q.n, 3);
+assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40 + 35));
+assert.strictEqual(p.d.q.frei, "2027-03-07");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, hp: "x" }, today).err, "spam");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, ms: 500 }, today).err, "spam");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, b: "2027-03-13" }, today).err, "dates");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, a: "2026-12-01" }, today).err, "dates");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, a: "2027-02-30" }, today).err, "dates");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, erw: 3, kind: 2 }, today).err, "persons");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, sauna: 4 }, today).err, "sauna");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, email: "kein-mail" }, today).err, "email");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, name: "http://spam.example" }, today).err, "name");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, wid: false }, today).err, "agb");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, beruf: true }, today).err, "firma");
+const pb = L.pruefeAnfrage({ ...ok, beruf: true, firma: "Muster GmbH\nHauptstr. 1" }, today); assert(pb.ok); assert.strictEqual(pb.d.q.gb, 0);
+assert.strictEqual(L.pruefeAnfrage({ ...ok, name: "A\r\nBcc: x@y.z" }, today).d.name, "A Bcc: x@y.z");
+
+/* 4. Datensatz fürs Verwaltungsprogramm */
+const rec = L.extRecord(p.d, { today, test: true, id: "abc" });
+assert.strictEqual(rec.status, "anfrage"); assert.strictEqual(rec.lang, "nl"); assert.strictEqual(rec.hpTest, true); assert(rec.gName.startsWith("TEST – "));
+assert.strictEqual(rec.preis, String(p.d.q.acc)); assert.strictEqual(rec.saunaTage, 2); assert.strictEqual(rec.stoTage, 5); assert.strictEqual(rec.hund, true);
+assert(!Object.values(rec).some(v => v === undefined));
+assert.strictEqual(L.extRecord({ ...p.d, lang: "fr" }, { today, test: false, id: "x" }).lang, "en");
+assert.strictEqual(L.extRecord({ ...p.d, nr: true }, { today, test: false, id: "x" }).stoTage, 0);
+assert.strictEqual(L.pin("2027-07-24"), "2407");
+assert.strictEqual(L.normCode(" abcd-efgh "), "ABCDEFGH");
+
+/* 5. Mails (zum Ansehen) */
+for (const lang of ["de", "en", "fr", "nl"]) { const m = L.mailGast({ ...p.d, lang }, lang === "de"); assert(!/undefined|null|NaN/.test(m.text + m.subject), lang); if (process.argv[2] === "-v") console.log("----", m.subject, "\n" + m.text); }
+const mh = L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://x" }); assert(!/undefined|null|NaN/.test(mh.text)); if (process.argv[2] === "-v") console.log("----", mh.subject, "\n" + mh.text);
+const mk = L.mailKontakt({ name: "A B", email: "a@b.de", msg: "Hallo\nWelt", lang: "de" }, true); assert(!/undefined|null/.test(mk.text)); if (process.argv[2] === "-v") console.log("----", mk.subject, "\n" + mk.text);
+assert.strictEqual(L.heute(new Date("2026-12-06T23:30:00Z")), "2026-12-07");
+console.log("Alle Tests bestanden.");

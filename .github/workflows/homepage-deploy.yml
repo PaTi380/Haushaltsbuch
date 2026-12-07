@@ -1,5 +1,6 @@
-# Lädt die FeWo-Homepage (Ordner _homepage) zu Firebase Hosting hoch,
-# Website "fewo-vulkaneifeloase" im Projekt haushaltsbuch-b4f70.
+# Lädt die FeWo-Homepage (Ordner _homepage) zu Firebase hoch: Hosting (Websites
+# "fewo-vulkaneifeloase" und "fewo-vulkaneifeloase-test") und die Server-Funktion "api"
+# (europe-west3) im Projekt haushaltsbuch-b4f70.
 # Anmeldung ohne gespeicherten Schlüssel über Workload Identity Federation:
 # Google vertraut nur Läufen aus diesem Repository auf dem Branch main.
 name: Homepage hochladen
@@ -42,8 +43,14 @@ jobs:
         working-directory: _homepage
         run: npx --yes firebase-tools@latest hosting:sites:create fewo-vulkaneifeloase-test --project haushaltsbuch-b4f70 --non-interactive || echo "Test-Website existiert bereits"
 
-      - name: Firebase Hosting (live = Platzhalter, test = komplette Homepage)
+      - name: Server-Funktion vorbereiten und prüfen
+        working-directory: _homepage/functions
+        run: |
+          npm install --no-audit --no-fund --omit=dev
+          node test.js
+
+      - name: Firebase (Funktion + Hosting live = Platzhalter, test = komplette Homepage)
         working-directory: _homepage
         run: |
           test ! -e site/mappe.js || { echo "mappe.js darf nicht veröffentlicht werden"; exit 1; }
-          npx --yes firebase-tools@latest deploy --only hosting --project haushaltsbuch-b4f70 --non-interactive
+          npx --yes firebase-tools@latest deploy --only functions,hosting --project haushaltsbuch-b4f70 --non-interactive --force

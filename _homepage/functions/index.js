@@ -1,0 +1,181 @@
+"use strict";
+/* Server-Funktion der Homepage fewo-vulkaneifeloase.de
+   Wege (über Firebase Hosting /api/… ):
+     GET  /api/frei      belegte Zeiträume (nur Datumsangaben)
+     POST /api/anfrage   Buchung von der Homepage → Verwaltungsprogramm + E-Mails
+     POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
+     POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
+   Läuft als eigenes Konto fewo-functions (nur Datenbank + Postfach-Passwort). */
+const { onRequest } = require("firebase-functions/v2/https");
+const logger = require("firebase-functions/logger");
+const admin = require("firebase-admin");
+const nodemailer = require("nodemailer");
+const L = require("./lib");
+
+admin.initializeApp();
+const db = admin.firestore();
+const PROJECT = "haushaltsbuch-b4f70";
+const MAIL = "info@fewo-vulkaneifeloase.de";
+const APP_URL = "https://pati380.github.io/Haushaltsbuch/fewo.html";
+/* Auf der Test-Website gehen Mails an Gäste nur an diese Adressen */
+const TEST_ERLAUBT = ["tillgroessges@googlemail.com", "tillgroessges@gmail.com", "patrickmorbach84@gmail.com", MAIL];
+const TAGESLIMIT = { anfrage: 25, kontakt: 40, mappe: 300 };
+
+/* ---------- Hilfen ---------- */
+const hostOf = req => String(req.headers["x-forwarded-host"] || req.headers["x-fh-requested-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
+const isTest = host => /(^|\.)fewo-vulkaneifeloase-test\.(web\.app|firebaseapp\.com)$/.test(host) || /^localhost(:\d+)?$/.test(host);
+const ipOf = req => String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim();
+const send = (res, code, obj, cache) => { res.set("Cache-Control", cache || "no-store"); res.set("X-Content-Type-Options", "nosniff"); res.status(code).json(obj); };
+
+/* kurzzeitige Bremse je Internetadresse (pro laufender Instanz) */
+const hits = new Map();
+function zuViel(ip, art, max, minuten) {
+  const k = art + "|" + ip, now = Date.now(), win = minuten * 60e3;
+  const arr = (hits.get(k) || []).filter(t => now - t < win); arr.push(now); hits.set(k, arr);
+  if (hits.size > 5000) hits.clear();
+  return arr.length > max;
+}
+/* Tageslimit über alle Instanzen (gegen Missbrauch als Mail-Schleuder) */
+async function tagesLimit(art) {
+  const ref = db.doc("homepage/zaehler"), tag = L.heute();
+  return db.runTransaction(async t => {
+    const s = await t.get(ref); let d = s.exists ? s.data() : {};
+    if (d.tag !== tag) d = { tag };
+    d[art] = (d[art] || 0) + 1; t.set(ref, d);
+    return d[art] > TAGESLIMIT[art];
+  });
+}
+
+/* ---------- Postfach-Passwort aus dem Secret Manager (immer die neueste Version) ---------- */
+let pwCache = null;
+async function smtpPass() {
+  if (pwCache && Date.now() - pwCache.t < 5 * 60e3) return pwCache.v;
+  const tr = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" } });
+  const { access_token } = await tr.json();
+  const r = await fetch(`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/IONOS_SMTP_PASS/versions/latest:access`, { headers: { Authorization: "Bearer " + access_token } });
+  if (!r.ok) throw new Error("Secret Manager " + r.status);
+  const j = await r.json();
+  const v = Buffer.from(j.payload.data, "base64").toString("utf8").replace(/[\r\n]+$/, "");
+  pwCache = { t: Date.now(), v }; return v;
+}
+async function mail(to, { subject, text }) {
+  const pass = await smtpPass();
+  if (!pass || pass === "PLATZHALTER") { logger.warn("Kein Postfach-Passwort hinterlegt – Mail nicht gesendet", { subject }); return false; }
+  const tp = nodemailer.createTransport({ host: "smtp.ionos.de", port: 465, secure: true, auth: { user: MAIL, pass } });
+  await tp.sendMail({ from: { name: "Vulkaneifeloase", address: MAIL }, replyTo: MAIL, to, subject: subject.replace(/[\r\n]+/g, " "), text });
+  return true;
+}
+const mailSicher = async (to, m) => { try { return await mail(to, m); } catch (e) { logger.error("Mail fehlgeschlagen", { msg: e.message, subject: m.subject }); return false; } };
+async function hostAdresse() {
+  try { const s = await db.doc("fewoverwaltung/einstellungen").get(); const a = s.exists && s.data().hpMail; if (a && /@/.test(a)) return a; } catch (_) {}
+  return MAIL;
+}
+
+/* ---------- Belegung ---------- */
+let belCache = null;
+async function belegung(test, frisch) {
+  const key = test ? "t" : "l";
+  if (!frisch && belCache && belCache[key] && Date.now() - belCache[key].t < 60e3) return belCache[key].v;
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, kal, bu] = await Promise.all([
+    db.getAll(...[y - 1, y, y + 1, y + 2].map(x => db.doc("fewo/" + x))),
+    db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get()]);
+  const cores = snaps.flatMap(s => (s.exists && s.data().b) || []);
+  const kd = kal.exists ? kal.data() : {};
+  const notes = kd.m ? Object.values(kd.m) : (kd.n || []);
+  const v = L.belegt({ cores, notes, ext: (bu.exists && bu.data().m) || {}, today, test });
+  belCache = Object.assign(belCache || {}, { [key]: { t: Date.now(), v } });
+  return v;
+}
+
+/* ---------- Wege ---------- */
+async function frei(req, res, test) {
+  const v = await belegung(test);
+  send(res, 200, { stand: new Date().toISOString(), heute: L.heute(), minN: L.P.minN, vorlauf: L.P.vorlauf, belegt: v }, "public, max-age=60, s-maxage=60");
+}
+
+async function anfrage(req, res, test) {
+  if (zuViel(ipOf(req), "anfrage", 4, 30)) return send(res, 429, { ok: false, err: "limit" });
+  const today = L.heute();
+  const p = L.pruefeAnfrage(req.body, today);
+  if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
+  const d = p.d;
+  if (await tagesLimit("anfrage")) return send(res, 429, { ok: false, err: "limit" });
+  if (!L.frei(await belegung(test, true), d.a, d.b)) return send(res, 409, { ok: false, err: "belegt" });
+  const id = L.newId();
+  const rec = L.extRecord(d, { today, test, id });
+  const ref = db.doc("fewoverwaltung/buchungen");
+  const fp = new admin.firestore.FieldPath("m", id);
+  try { await ref.update(fp, rec); } catch (e) { if (e.code === 5) await ref.set({ m: { [id]: rec } }, { merge: true }); else throw e; }
+  belCache = null;
+  logger.info("Neue Anfrage", { id, test, a: d.a, b: d.b });
+  const host = await mailSicher(await hostAdresse(), L.mailHost(d, { test, id, appUrl: APP_URL }));
+  const gastErlaubt = !test || TEST_ERLAUBT.includes(d.email);
+  const gast = gastErlaubt ? await mailSicher(d.email, L.mailGast(d, test)) : false;
+  send(res, 200, { ok: true, id, total: d.q.total, frei: d.q.frei, mail: gast, hostMail: host, testOhneMail: test && !gastErlaubt });
+}
+
+async function kontakt(req, res, test) {
+  if (zuViel(ipOf(req), "kontakt", 5, 30)) return send(res, 429, { ok: false, err: "limit" });
+  const p = L.pruefeKontakt(req.body);
+  if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
+  if (await tagesLimit("kontakt")) return send(res, 429, { ok: false, err: "limit" });
+  const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test));
+  if (!ok) return send(res, 503, { ok: false, err: "mail" });
+  send(res, 200, { ok: true });
+}
+
+async function mappe(req, res, test) {
+  if (zuViel(ipOf(req), "mappe", 12, 10)) return send(res, 429, { ok: false, err: "limit" });
+  const code = L.normCode(req.body && req.body.code);
+  if (code.length < 6) return send(res, 400, { ok: false, err: "code" });
+  if (await tagesLimit("mappe")) return send(res, 429, { ok: false, err: "limit" });
+  const today = L.heute();
+  let info = null;
+  if (test && code === "TESTMAPPE") info = { anreise: L.add(today, 3), abreise: L.add(today, 6), name: "Testgast" };
+  else {
+    const bu = await db.doc("fewoverwaltung/buchungen").get();
+    const m = (bu.exists && bu.data().m) || {};
+    const hit = Object.entries(m).find(([, e]) => e && e.mappeCode && L.normCode(e.mappeCode) === code);
+    if (hit) {
+      const [id, e] = hit;
+      let ok = L.validIso(e.anreise) && L.validIso(e.abreise) && today <= L.add(e.abreise, 1);
+      if (ok && e.hpTest) ok = test;                       /* Test-Buchungen nur auf der Test-Website */
+      else if (ok) {                                       /* echte Buchung: muss bestätigt im Haushaltsbuch stehen */
+        const ys = [...new Set([e.anreise.slice(0, 4), String(+e.anreise.slice(0, 4) - 1)])];
+        const snaps = await db.getAll(...ys.map(y => db.doc("fewo/" + y)));
+        const core = snaps.flatMap(s => (s.exists && s.data().b) || []).find(c => c.id === id);
+        ok = !!core && !core.storniert && !core.stoBez && ["bestaetigt", "bezahlt", "abgeschlossen"].includes(e.status || "bestaetigt");
+        if (core) { e.anreise = core.a; e.abreise = core.ab; }
+      }
+      if (ok) info = { anreise: e.anreise, abreise: e.abreise, name: (e.gName || "").replace(/^TEST – /, "") };
+    }
+  }
+  if (!info) return send(res, 404, { ok: false, err: "code" });
+  const s = await db.doc("homepage/gaestemappe").get();
+  let mpx = null; try { mpx = s.exists ? JSON.parse(s.data().json) : null; } catch (_) {}
+  if (!mpx) return send(res, 503, { ok: false, err: "leer" });
+  send(res, 200, { ok: true, mpx, pin: L.pin(info.anreise), anreise: info.anreise, abreise: info.abreise, name: info.name });
+}
+
+exports.api = onRequest({
+  region: "europe-west3",
+  serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`,
+  memory: "256MiB", timeoutSeconds: 30, maxInstances: 3, invoker: "public",
+}, async (req, res) => {
+  const host = hostOf(req), test = isTest(host);
+  const pfad = req.path.replace(/^\/api/, "").replace(/\/+$/, "") || "/";
+  try {
+    if (req.method === "GET" && pfad === "/frei") return await frei(req, res, test);
+    if (req.method === "POST") {
+      if (!/application\/json/.test(req.headers["content-type"] || "")) return send(res, 415, { ok: false, err: "format" });
+      if (pfad === "/anfrage") return await anfrage(req, res, test);
+      if (pfad === "/kontakt") return await kontakt(req, res, test);
+      if (pfad === "/mappe") return await mappe(req, res, test);
+    }
+    send(res, 404, { ok: false, err: "weg" });
+  } catch (e) {
+    logger.error("Fehler", { pfad, msg: e.message, stack: e.stack });
+    send(res, 500, { ok: false, err: "server" });
+  }
+});

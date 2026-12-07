@@ -1,0 +1,239 @@
+"use strict";
+/* Reine Logik ohne Firebase – lokal testbar mit `node test.js`.
+   Preise MÜSSEN zu P in _homepage/site/app.js passen (Privatpreis wie im Verwaltungsprogramm). */
+
+const P = { std: 105, bel: [20, 10, 0], extra: 10.5, weeklyAb: 7, nonref: 10, weekly: 8, weeklyOhne: 15, genius: 10, share: 50,
+  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 35, storno: 5, minN: 2, maxN: 60, vorlauf: 550,
+  sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15 };
+
+const r2 = x => Math.round(x * 100) / 100;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const pd = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+const ymd = t => new Date(t).toISOString().slice(0, 10);
+const add = (s, n) => ymd(pd(s) + n * 864e5);
+const diff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
+const validIso = s => typeof s === "string" && ISO.test(s) && ymd(pd(s)) === s;
+/* "heute" in deutscher Zeit, nicht UTC */
+const heute = (now = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(now);
+
+function bkRate(p, n, nr) { p = Math.max(1, p); const red = p <= 3 ? P.bel[p - 1] : 0; const std = P.std * (1 - red / 100) + (p > 3 ? (p - 3) * P.extra : 0);
+  const wk = n >= P.weeklyAb; const rab = wk ? (nr ? P.weeklyOhne : P.weekly) : (nr ? P.nonref : 0); return r2(std * (1 - rab / 100)); }
+function privat(A, Pp, n, nr) { const B = r2(bkRate(Pp, n, nr) * n * (1 - P.genius / 100)), gb = r2(P.gb * A * n), max = r2(B - gb);
+  const base = r2(B - P.bkSteuer * Pp * n), konto = r2(B - r2(base * P.prov / 100) - r2(B * P.zahl / 100)), min = r2(konto - gb);
+  return Math.ceil(max - (max - min) * P.share / 100); }
+const saunaPrice = d => d <= 0 ? 0 : d <= 7 ? P.sauna[d] : P.sauna[7] + (d - 7) * P.saunaFolgetag;
+
+function quote({ a, b, erw, kind, nr, beruf, sauna, hund }) {
+  const n = diff(a, b), Pp = erw + kind;
+  const acc = privat(erw, Pp, n, nr), gb = beruf ? 0 : r2(P.gb * erw * n), sp = saunaPrice(sauna), dog = hund ? P.dog : 0;
+  return { n, acc, gb, sauna: sp, dog, total: r2(acc + gb + sp + dog), frei: nr ? null : add(a, -P.storno) };
+}
+
+/* ---------- Belegung ---------- */
+const ZU_ART = ["blockiert", "eigennutzung"];
+const AKTIV_ZU = ["storniert", "storniert_bezahlt"];
+/* Liefert sortierte, zusammengelegte Zeiträume [anreise, abreise) – Abreisetag ist wieder frei. */
+function belegt({ cores = [], notes = [], ext = {}, today, test = false }) {
+  const R = [];
+  const ids = new Set();
+  for (const c of cores) {
+    if (!c || !c.a) continue; ids.add(c.id);
+    if (c.storniert || c.stoBez || !validIso(c.a) || !validIso(c.ab)) continue;
+    R.push([c.a, c.ab]);
+  }
+  for (const n of notes) {
+    if (!n || !ZU_ART.includes(n.art) || !validIso(n.d)) continue;
+    const last = validIso(n.bis) && n.bis >= n.d ? n.bis : n.d;
+    R.push([n.d, add(last, 1)]);
+  }
+  for (const [id, e] of Object.entries(ext || {})) {
+    if (ids.has(id) || !e || AKTIV_ZU.includes(e.status)) continue;
+    if (e.hpTest && !test) continue;
+    if (e.channel && e.channel !== "direkt") continue;
+    if (!validIso(e.anreise) || !validIso(e.abreise) || e.abreise <= e.anreise) continue;
+    /* offene Anfragen halten die Tage 14 Tage lang frei, danach gelten sie als erledigt */
+    if ((e.status || "anfrage") === "anfrage" && !(validIso(e.created) && e.created >= add(today, -14))) continue;
+    R.push([e.anreise, e.abreise]);
+  }
+  const bis = add(today, P.vorlauf + 60);
+  const L = R.filter(([a, b]) => b > today && a < bis).sort((x, y) => x[0].localeCompare(y[0]));
+  const out = [];
+  for (const [a, b] of L) { const last = out[out.length - 1]; if (last && a <= last[1]) { if (b > last[1]) last[1] = b; } else out.push([a, b]); }
+  return out;
+}
+const frei = (ranges, a, b) => !ranges.some(([x, y]) => x < b && a < y);
+
+/* ---------- Eingaben prüfen ---------- */
+const LANGS = ["de", "en", "fr", "nl"];
+const ANK = ["17:00", "18:00", "19:00", "20:00", "21:00", "22:00"];
+const EMAIL = /^[^\s@<>(),;:"\[\]\\]{1,64}@[^\s@<>(),;:"\[\]\\]{1,190}\.[a-z]{2,24}$/i;
+/* Text säubern: Steuerzeichen raus, Länge begrenzen; Zeilenumbrüche nur wo erlaubt */
+function txt(v, max, multi) {
+  if (v == null) return "";
+  let s = String(v).normalize("NFC").replace(multi ? /[\u0000-\u0009\u000B-\u001F\u007F]/g : /[\u0000-\u001F\u007F]/g, " ");
+  s = multi ? s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n") : s.replace(/\s+/g, " ");
+  return s.trim().slice(0, max);
+}
+const int = (v, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
+
+function pruefeAnfrage(body, today) {
+  const f = body || {};
+  const e = k => ({ ok: false, err: k });
+  if (txt(f.hp, 50)) return e("spam");                                  /* Honigtopf-Feld muss leer sein */
+  if (!(Number(f.ms) >= 2500)) return e("spam");                        /* in unter 2,5 s ausgefüllt = Bot */
+  const lang = LANGS.includes(f.lang) ? f.lang : "de";
+  const a = f.a, b = f.b;
+  if (!validIso(a) || !validIso(b)) return e("dates");
+  const n = diff(a, b);
+  if (a < today || a > add(today, P.vorlauf) || n < P.minN || n > P.maxN) return e("dates");
+  const erw = int(f.erw, 1, 4), kind = int(f.kind, 0, 3);
+  if (erw == null || kind == null || erw + kind > 4) return e("persons");
+  const sauna = int(f.sauna ?? 0, 0, n); if (sauna == null) return e("sauna");
+  const nr = f.rate === "nr";
+  const name = txt(f.name, 80), email = txt(f.email, 160).toLowerCase();
+  if (name.length < 2 || /https?:|www\.|<|>/i.test(name)) return e("name");
+  if (!EMAIL.test(email)) return e("email");
+  const beruf = f.beruf === true, firma = txt(f.firma, 300, true);
+  if (beruf && firma.length < 2) return e("firma");
+  if (f.agb !== true || f.wid !== true) return e("agb");
+  const d = { lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
+    tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
+    hund: f.hund === true, eauto: f.eauto === true, stamm: f.stamm === true, ankunft: ANK.includes(f.ankunft) ? f.ankunft : "",
+    total: Number(f.total) || 0 };
+  d.q = quote(d);
+  return { ok: true, d };
+}
+
+function pruefeKontakt(body) {
+  const f = body || {};
+  if (txt(f.hp, 50) || !(Number(f.ms) >= 2500)) return { ok: false, err: "spam" };
+  const name = txt(f.name, 80), email = txt(f.email, 160).toLowerCase(), msg = txt(f.msg, 4000, true);
+  if (name.length < 2 || /https?:|www\.|<|>/i.test(name)) return { ok: false, err: "name" };
+  if (!EMAIL.test(email)) return { ok: false, err: "email" };
+  if (msg.length < 3) return { ok: false, err: "msg" };
+  return { ok: true, d: { name, email, msg, lang: LANGS.includes(f.lang) ? f.lang : "de" } };
+}
+
+/* ---------- Gästemappe ---------- */
+const CODE_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const normCode = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+const pin = anreise => anreise.slice(8, 10) + anreise.slice(5, 7);   /* Anreisetag TTMM */
+
+/* ---------- Datensatz fürs Verwaltungsprogramm (fewoverwaltung/buchungen → m.<id>) ---------- */
+function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+const LAND_DE = { "Nederland": "Niederlande", "België": "Belgien", "France": "Frankreich", "Luxembourg": "Luxemburg" };
+function extRecord(d, { today, test, id }) {
+  const q = d.q;
+  const notiz = [
+    test ? "TEST-ANFRAGE von der Test-Website – bitte nicht bestätigen, nur zum Ausprobieren. Wird nie ins Haushaltsbuch übernommen." : "",
+    `Über die Homepage gebucht am ${today} (Sprache ${d.lang.toUpperCase()}).`,
+    `Rate: ${d.nr ? "nicht erstattbar" : `flexibel, kostenlos stornierbar bis ${q.frei}`}.`,
+    `Gesamtpreis laut Homepage: ${q.total.toFixed(2).replace(".", ",")} € (Unterkunft ${q.acc} €, Gästebeitrag ${q.gb} €, Sauna ${q.sauna} €, Hund ${q.dog} €).`,
+    Math.abs(d.total - q.total) > 0.5 ? `Achtung: Die Seite hat ${d.total} € angezeigt, der Server rechnet ${q.total} €.` : "",
+    d.ankunft ? `Ankunft ca. ${d.ankunft} Uhr.` : "",
+    d.stamm ? "War schon einmal zu Gast – kontaktlose Anreise möglich." : "Erster Besuch – möglichst persönlich begrüßen.",
+    d.hund ? "Möchte einen Hund mitbringen – Freigabe nötig." : "",
+    d.eauto ? "Möchte das E-Auto laden (Preis nach Absprache)." : "",
+    d.tel ? `Telefon: ${d.tel}` : "",
+    d.msg ? `Nachricht des Gastes: ${d.msg}` : "",
+  ].filter(Boolean).join("\n");
+  return {
+    id, created: today, channel: "direkt", status: "anfrage", lang: d.lang === "fr" ? "en" : d.lang,
+    gTyp: d.beruf ? "firma" : "privat", gFirma: d.beruf ? d.firma.split("\n")[0].slice(0, 120) : "", gFirmaAdr: d.beruf ? d.firma : "",
+    gName: (test ? "TEST – " : "") + d.name, gStrasse: d.adr, gPlz: "", gOrt: "", gLand: LAND_DE[d.land] || (d.land === "Deutschland" ? "Deutschland" : d.land),
+    gEmail: d.email, gTel: d.tel,
+    anreise: d.a, abreise: d.b, erw: d.erw, kinder: d.kind,
+    preisModus: "gesamt", preis: String(q.acc), hund: d.hund, hundAnz: 1, hundGeb: P.dog,
+    extras: [], saunaOpt: true, saunaTage: d.sauna, kautionArt: "keine", kautionBetrag: "", kautionZahlung: "ueberweisung",
+    zahlFrist: "", vertragDatum: today, stoTage: d.nr ? 0 : P.storno, notizen: notiz, sonder: "",
+    meldeOk: false, meldeOkAm: "",
+    quelle: "homepage", hpLang: d.lang, hpAnkunft: d.ankunft, hpStamm: d.stamm, hpEauto: d.eauto, hpTotal: q.total,
+    ...(test ? { hpTest: true } : {}),
+  };
+}
+
+/* ---------- E-Mail-Texte ---------- */
+const LOC = { de: "de-DE", en: "en-GB", fr: "fr-FR", nl: "nl-NL" };
+const fmtD = (s, l) => new Date(pd(s)).toLocaleDateString(LOC[l], { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const fmtS = (s, l) => new Date(pd(s)).toLocaleDateString(LOC[l], { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+const eur = (x, l) => new Intl.NumberFormat(LOC[l], { style: "currency", currency: "EUR" }).format(x);
+const SIGN = "Patrick Morbach & Till Größges\nVulkaneifeloase · 54552 Üdersdorf\ninfo@fewo-vulkaneifeloase.de · https://fewo-vulkaneifeloase.de";
+
+function mailGast(d, test) {
+  const l = d.lang, q = d.q, T = (de, en, fr, nl) => ({ de, en, fr, nl })[l], C = l === "fr" ? "\u00a0:" : ":";
+  const pers = T(`${d.erw} Erwachsene${d.kind ? `, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}` : ""}`,
+    `${d.erw} adult${d.erw > 1 ? "s" : ""}${d.kind ? `, ${d.kind} child${d.kind > 1 ? "ren" : ""}` : ""}`,
+    `${d.erw} adulte${d.erw > 1 ? "s" : ""}${d.kind ? `, ${d.kind} enfant${d.kind > 1 ? "s" : ""}` : ""}`,
+    `${d.erw} volwassene${d.erw > 1 ? "n" : ""}${d.kind ? `, ${d.kind} kind${d.kind > 1 ? "eren" : ""}` : ""}`);
+  const rate = d.nr ? T("Nicht erstattbar", "Non-refundable", "Non remboursable", "Niet restitueerbaar")
+    : T(`Flexibel – kostenlos stornierbar bis ${fmtS(q.frei, l)}`, `Flexible – free cancellation until ${fmtS(q.frei, l)}`,
+      `Flexible – annulation gratuite jusqu'au ${fmtS(q.frei, l)}`, `Flexibel – gratis annuleren tot ${fmtS(q.frei, l)}`);
+  const subject = (test ? "[TEST] " : "") + T("Ihre Buchung bei der Vulkaneifeloase", "Your booking at Vulkaneifeloase", "Votre réservation à la Vulkaneifeloase", "Uw boeking bij de Vulkaneifeloase") + ` (${fmtS(d.a, l)} – ${fmtS(d.b, l)})`;
+  const lines = [
+    test ? T("DIES IST EIN TEST von der Test-Website. Es wurde nichts gebucht.", "THIS IS A TEST from the test website. Nothing has been booked.", "CECI EST UN TEST du site de test. Rien n'a été réservé.", "DIT IS EEN TEST van de testwebsite. Er is niets geboekt.") : null,
+    test ? "" : null,
+    T(`Guten Tag ${d.name},`, `Dear ${d.name},`, `Bonjour ${d.name},`, `Beste ${d.name},`), "",
+    T("vielen Dank für Ihre Buchung. Sie ist bei uns eingegangen und wir prüfen sie jetzt.",
+      "Thank you for your booking. We have received it and are checking it now.",
+      "Merci pour votre réservation. Nous l'avons bien reçue et la vérifions maintenant.",
+      "Hartelijk dank voor uw boeking. We hebben hem ontvangen en controleren hem nu."), "",
+    T("Ihre Angaben", "Your details", "Vos informations", "Uw gegevens") + C,
+    `${T("Anreise", "Arrival", "Arrivée", "Aankomst")}${C} ${fmtD(d.a, l)} (${T("17–22 Uhr", "5–10 pm", "17 h–22 h", "17–22 uur")})`,
+    `${T("Abreise", "Departure", "Départ", "Vertrek")}${C} ${fmtD(d.b, l)} (${T("bis 14 Uhr", "by 2 pm", "avant 14 h", "tot 14 uur")})`,
+    `${T("Gäste", "Guests", "Voyageurs", "Gasten")}${C} ${pers}`,
+    `${T("Rate", "Rate", "Tarif", "Tarief")}${C} ${rate}`,
+    d.sauna ? `${T("Sauna vorab", "Sauna booked", "Sauna réservé", "Sauna vooraf")}${C} ${d.sauna} ${T(d.sauna === 1 ? "Tag" : "Tage", d.sauna === 1 ? "day" : "days", d.sauna === 1 ? "jour" : "jours", d.sauna === 1 ? "dag" : "dagen")}` : null,
+    d.hund ? T("Hund: angefragt (wir geben ihn mit der Bestätigung frei)", "Dog: requested (we will confirm with our confirmation)", "Chien : demandé (nous confirmerons avec notre confirmation)", "Hond: aangevraagd (we bevestigen dit met onze bevestiging)") : null,
+    `${T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
+    T("So geht es weiter", "What happens next", "La suite", "Hoe het verder gaat") + C,
+    T("1. Wir bestätigen Ihre Buchung per E-Mail, meist noch am selben Tag. Erst mit unserer Bestätigung ist sie verbindlich.",
+      "1. We will confirm your booking by e-mail, usually on the same day. It only becomes binding with our confirmation.",
+      "1. Nous confirmons votre réservation par e-mail, généralement le jour même. Elle ne devient définitive qu'avec notre confirmation.",
+      "1. We bevestigen uw boeking per e-mail, meestal nog dezelfde dag. Pas met onze bevestiging is hij definitief."),
+    T("2. Mit der Bestätigung erhalten Sie die Zahlungsinformationen.", "2. With the confirmation you will receive the payment details.",
+      "2. Avec la confirmation, vous recevrez les informations de paiement.", "2. Met de bevestiging ontvangt u de betaalgegevens."),
+    T("3. Nach der Zahlung bekommen Sie die genaue Adresse, den Link zum Online-Check-in und den Zugang zur digitalen Gästemappe.",
+      "3. After payment you will receive the exact address, the link to online check-in and access to the digital guest folder.",
+      "3. Après le paiement, vous recevrez l'adresse exacte, le lien d'enregistrement en ligne et l'accès au livret d'accueil numérique.",
+      "3. Na betaling ontvangt u het exacte adres, de link voor online inchecken en toegang tot de digitale gastenmap."), "",
+    T("Bei Fragen antworten Sie einfach auf diese E-Mail.", "If you have any questions, simply reply to this e-mail.", "Pour toute question, répondez simplement à cet e-mail.", "Heeft u vragen? Beantwoord dan gewoon deze e-mail."), "",
+    T("Herzliche Grüße", "Kind regards", "Bien cordialement", "Hartelijke groet"), SIGN,
+  ];
+  return { subject, text: lines.filter(x => x !== null).join("\n") };
+}
+
+function mailHost(d, { test, id, appUrl }) {
+  const q = d.q;
+  const subject = `${test ? "[TEST] " : ""}Neue Buchung über die Homepage: ${fmtS(d.a, "de")}–${fmtS(d.b, "de")}, ${d.name}`;
+  const text = [
+    test ? "TEST von der Test-Website – im Verwaltungsprogramm nur löschen, nicht bestätigen." : null,
+    test ? "" : null,
+    `${d.name} hat über die Homepage gebucht (wird mit eurer Bestätigung verbindlich).`, "",
+    `Anreise:  ${fmtD(d.a, "de")}${d.ankunft ? `, ca. ${d.ankunft} Uhr` : ""}`,
+    `Abreise:  ${fmtD(d.b, "de")} (${q.n} Nächte)`,
+    `Gäste:    ${d.erw} Erwachsene, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}`,
+    `Rate:     ${d.nr ? "nicht erstattbar" : `flexibel (kostenlos stornierbar bis ${fmtS(q.frei, "de")})`}`,
+    `Sauna:    ${d.sauna ? d.sauna + " Tage vorab" : "keine vorab"}`,
+    `Hund:     ${d.hund ? "ja – Freigabe nötig" : "nein"} · E-Auto: ${d.eauto ? "ja" : "nein"}`,
+    d.beruf ? `Beruflich: ${d.firma.replace(/\n/g, ", ")}` : null,
+    `Besuch:   ${d.stamm ? "war schon einmal da (kontaktlos möglich)" : "erster Besuch – persönlich begrüßen"}`,
+    `Preis:    ${eur(q.total, "de")} (Unterkunft ${eur(q.acc, "de")}, Gästebeitrag ${eur(q.gb, "de")}${q.sauna ? `, Sauna ${eur(q.sauna, "de")}` : ""}${q.dog ? `, Hund ${eur(q.dog, "de")}` : ""})`,
+    Math.abs(d.total - q.total) > 0.5 ? `ACHTUNG: Die Seite hat ${eur(d.total, "de")} angezeigt.` : null, "",
+    `E-Mail:   ${d.email}`, d.tel ? `Telefon:  ${d.tel}` : null, d.adr ? `Adresse:  ${d.adr}` : null, d.land ? `Land:     ${d.land}` : null,
+    `Sprache:  ${d.lang.toUpperCase()}`,
+    d.msg ? "" : null, d.msg ? `Nachricht:\n${d.msg}` : null, "",
+    `Die Buchung steht als Anfrage im Verwaltungsprogramm: ${appUrl}`,
+    "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten über info@ (IONOS-Webmail).",
+    `Nr. ${id}`,
+  ];
+  return { subject, text: text.filter(x => x !== null).join("\n") };
+}
+
+function mailKontakt(d, test) {
+  return { subject: `${test ? "[TEST] " : ""}Kontaktformular: ${d.name}`,
+    text: [test ? "TEST von der Test-Website." : null, test ? "" : null, `Von: ${d.name} <${d.email}> (Sprache ${d.lang.toUpperCase()})`, "", d.msg, "",
+      "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antwort über info@ (IONOS-Webmail)."].filter(x => x !== null).join("\n") };
+}
+
+module.exports = { P, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+  CODE_ABC, normCode, pin, newId, extRecord, mailGast, mailHost, mailKontakt };

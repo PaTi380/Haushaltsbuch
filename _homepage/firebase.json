@@ -1,4 +1,17 @@
 {
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "test.js",
+        "*.log"
+      ]
+    }
+  ],
   "hosting": [
     {
       "target": "live",
@@ -86,6 +99,15 @@
               "value": "public, max-age=604800"
             }
           ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/api/**",
+          "function": {
+            "functionId": "api",
+            "region": "europe-west3"
+          }
         }
       ]
     }
