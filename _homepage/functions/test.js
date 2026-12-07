@@ -157,9 +157,29 @@ const KE = L.kalenderEintraege({ today, appUrl: "https://app",
 assert.deepStrictEqual(KE.map(e => [e.k, e.titel, e.start, e.ende]), [
   ["n:n1", "Eigennutzung: Besuch", "2027-03-01", "2027-03-04"],
   ["b:c1", "3/AO 🇸🇮 Airbnb ✅", "2027-05-28", "2027-05-31"],
+  ["m:c3", "🔔 Meldeschein prüfen: 2/17 🇳🇱 Homepage", "2027-06-29T09:00:00", "2027-06-29T09:15:00"],
   ["b:c3", "2/17 🇳🇱 Homepage", "2027-07-01", "2027-07-04"],
   ["b:x1", "Anfrage: 3/18 🇧🇪 Homepage", "2027-08-01", "2027-08-04"]]);
 assert(KE[1].text.includes("https://app#buchung=c1") && KE[1].text.includes("Meldeschein liegt vor"));
 assert.strictEqual(L.extRecord(p.d, { today, test: false, id: "b9" }).ankunft, "18:00");
+
+assert(KE.find(e => e.k === "m:c3").zeit && /Erinnerungsmail|Keine E-Mail/.test(KE.find(e => e.k === "m:c3").text));
+/* Erinnerungstermin auch für Plattform-Buchungen (Hinweis „über Airbnb erinnern“), nicht nach dem Abhaken, nicht für Anfragen */
+const KM = L.kalenderEintraege({ today, cores: [{ id: "p1", p: "Airbnb", a: "2026-12-20", ab: "2026-12-22", erw: 2 }, { id: "p2", p: "Booking.com", a: "2026-12-08", ab: "2026-12-10", erw: 2 }], ext: { p1: {}, p2: {} } });
+assert.strictEqual(KM.find(e => e.k === "m:p1").start, "2026-12-18T09:00:00"); assert(KM.find(e => e.k === "m:p1").text.includes("über Airbnb"));
+assert.strictEqual(KM.find(e => e.k === "m:p2").start, "2026-12-07T09:00:00");      /* Anreise morgen: Termin heute */
+assert(!L.kalenderEintraege({ today, cores: [{ id: "p1", p: "Airbnb", a: "2026-12-20", ab: "2026-12-22", erw: 2 }], ext: { p1: { meldeOk: true } } }).some(e => e.k === "m:p1"));
+
+/* 10. Automatische Erinnerung an den Online-Check-in: nur Direktgäste mit E-Mail, genau 2 Tage vorher, nicht abgehakt, nur einmal */
+const MF = L.meldeFaellig({ today, cores: [{ id: "d1", p: "Privat", a: "2026-12-09", ab: "2026-12-11" }, { id: "d2", p: "Privat", a: "2026-12-09", ab: "2026-12-11", storniert: true },
+    { id: "a1", p: "Airbnb", a: "2026-12-09", ab: "2026-12-11" }, { id: "d6", p: "Privat", a: "2026-12-10", ab: "2026-12-12" }],
+  ext: { d1: { status: "bestaetigt", gEmail: "Gast@Example.org", hpLang: "nl", gName: "Jan" }, d2: { status: "bestaetigt", gEmail: "a@b.de" }, a1: { status: "bestaetigt", gEmail: "a@b.de" },
+    d3: { status: "anfrage", channel: "direkt", anreise: "2026-12-09", gEmail: "a@b.de" }, d4: { status: "bezahlt", channel: "direkt", anreise: "2026-12-09", gEmail: "a@b.de", meldeOk: true },
+    d5: { status: "bezahlt", channel: "direkt", anreise: "2026-12-09", gEmail: "a@b.de", meldeErinnertAm: "2026-12-07" }, d6: { status: "bestaetigt", gEmail: "a@b.de" },
+    d7: { status: "bezahlt", channel: "direkt", anreise: "2026-12-09", gEmail: "keine-mail" }, t1: { status: "bestaetigt", channel: "direkt", anreise: "2026-12-09", gEmail: "x@y.de", hpTest: true } } });
+assert.deepStrictEqual(MF.map(x => x.id), ["d1", "t1"]); assert.strictEqual(MF[0].an, "gast@example.org");
+const MM = L.mailMelde(MF[0].e, { checkin: "https://avs.example/x", objName: "Vulkaneifeloase", vName: "Patrick Morbach", a: MF[0].a });
+assert(MM.subject.startsWith("Herinnering") && MM.text.includes("https://avs.example/x") && MM.text.includes("Beste Jan") && MM.text.includes("8 december 2026"));
+assert(L.mailMelde({ lang: "de" }, { checkin: "L", a: "2026-12-09" }).text.includes("bis spätestens Dienstag, 8. Dezember 2026"));
 
 console.log("Alle Tests bestanden.");

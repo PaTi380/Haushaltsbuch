@@ -227,6 +227,14 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
       e.gTel ? `Telefon: ${e.gTel}` : "", anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : "Meldeschein fehlt noch.",
       appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n");
     R.push({ k: "b:" + id, titel, start: a, ende: add(ab, 1), text });
+    if (!anfrage && !e.meldeOk && a >= today) {
+      const tag = add(a, -2) >= today ? add(a, -2) : today, direkt = plat === "Homepage" || plat === "privat";
+      R.push({ k: "m:" + id, titel: `🔔 Meldeschein prüfen: ${titel}`, start: tag + "T09:00:00", ende: tag + "T09:15:00", zeit: true,
+        text: ["Im AVS-Portal nachsehen, ob sich der Gast schon eingetragen hat, und dann im Verwaltungsprogramm abhaken – dann verschwindet dieser Termin.",
+          direkt ? (e.gEmail ? "Ist um 18 Uhr noch nicht abgehakt, bekommt der Gast automatisch eine Erinnerungsmail." : "Keine E-Mail-Adresse hinterlegt – Gast bitte selbst erinnern.")
+            : `Gast bitte über ${plat} erinnern.`,
+          appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n") });
+    }
   };
   for (const c of cores) {
     if (!c || !c.id) continue; ids.add(c.id);
@@ -249,6 +257,49 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
     R.push({ k: "n:" + (n.id || n.d), titel: `${KAL_NOTIZ[n.art]}${n.t ? ": " + String(n.t).slice(0, 80) : ""}`, start: n.d, ende: add(last, 1), text: "Aus dem Kalender im Verwaltungsprogramm." });
   }
   return R.sort((x, y) => x.start.localeCompare(y.start) || x.k.localeCompare(y.k));
+}
+
+/* ---------- Meldeschein (AVS-Online-Check-in) ----------
+   2 Tage vor Anreise: um 9 Uhr Erinnerungstermin für Till/Patrick im Handy-Kalender (verschwindet, sobald abgehakt),
+   um 18 Uhr – wenn noch nicht abgehakt – automatische Erinnerungsmail an Direktgäste (Homepage/privat) mit E-Mail. */
+const DIREKT_OK = ["bestaetigt", "bezahlt"];
+function meldeFaellig({ cores = [], ext = {}, today }) {
+  const ziel = add(today, 2), byId = new Map(cores.filter(c => c && c.id).map(c => [c.id, c])), R = [];
+  for (const [id, e] of Object.entries(ext || {})) {
+    if (!e || (e.channel && e.channel !== "direkt") || e.abgelehnt || e.unverbindlich || !DIREKT_OK.includes(e.status)) continue;
+    const c = byId.get(id);
+    if (c && (c.storniert || c.stoBez || /booking|airbnb/i.test(c.p || ""))) continue;
+    const a = c ? c.a : e.anreise;
+    if (a !== ziel || e.meldeOk || e.meldeErinnertAm) continue;
+    const an = String(e.gEmail || "").trim().toLowerCase();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(an)) continue;
+    R.push({ id, an, e, a });
+  }
+  return R;
+}
+function mailMelde(e, { checkin, objName = "Vulkaneifeloase", vName = "", a, test = false }) {
+  const l = ["de", "en", "fr", "nl"].includes(e.hpLang) ? e.hpLang : ["de", "en", "nl"].includes(e.lang) ? e.lang : "de";
+  const T = (de, en, fr, nl) => ({ de, en, fr, nl })[l];
+  const frist = fmtD(add(a, -1), l), tag = fmtD(a, l), name = String(e.gName || "").replace(/^TEST – /, "").trim();
+  const subject = (test ? "[TEST] " : "") + T(`Erinnerung: Online-Check-in für Ihre Anreise am ${tag}`, `Reminder: online check-in for your arrival on ${tag}`,
+    `Rappel : enregistrement en ligne pour votre arrivée le ${tag}`, `Herinnering: online inchecken voor uw aankomst op ${tag}`);
+  const text = [
+    test ? "TEST von der Test-Website." : null, test ? "" : null,
+    T(`Guten Tag${name ? " " + name : ""},`, `Dear ${name || "guest"},`, `Bonjour${name ? " " + name : ""},`, `Beste ${name || "gast"},`), "",
+    T("in zwei Tagen ist es so weit – wir freuen uns auf Sie!", "Only two more days – we are looking forward to welcoming you!",
+      "Plus que deux jours – nous nous réjouissons de vous accueillir !", "Nog twee dagen – we kijken ernaar uit u te verwelkomen!"), "",
+    T(`Bitte füllen Sie bis spätestens ${frist} den digitalen Meldeschein (Online-Check-in) aus. Er ist für Übernachtungsgäste vorgeschrieben und dauert nur wenige Minuten:`,
+      `Please complete the digital registration form (online check-in) by ${frist} at the latest. It is required for overnight guests and only takes a few minutes:`,
+      `Merci de remplir la fiche d'enregistrement numérique (enregistrement en ligne) au plus tard le ${frist}. Elle est obligatoire pour les hôtes et ne prend que quelques minutes :`,
+      `Vul uiterlijk ${frist} het digitale meldingsformulier (online inchecken) in. Dit is verplicht voor overnachtende gasten en duurt maar een paar minuten:`),
+    checkin, "",
+    T("Falls Sie das schon erledigt haben: vielen Dank – dann ist diese E-Mail gegenstandslos.", "If you have already done this: thank you – please disregard this e-mail.",
+      "Si c'est déjà fait : merci – vous pouvez ignorer cet e-mail.", "Heeft u dit al gedaan? Hartelijk dank – dan kunt u deze e-mail negeren."), "",
+    T("Bei Fragen antworten Sie einfach auf diese E-Mail.", "If you have any questions, simply reply to this e-mail.",
+      "Pour toute question, répondez simplement à cet e-mail.", "Heeft u vragen, beantwoord dan gewoon deze e-mail."), "",
+    T("Viele Grüße", "Kind regards", "Bien cordialement", "Met vriendelijke groet"), vName || null, objName, "info@fewo-vulkaneifeloase.de",
+  ].filter(x => x !== null).join("\n");
+  return { subject, text };
 }
 
 /* offene unverbindliche Anfragen derselben E-Mail-Adresse – werden geschlossen, sobald der Gast zahlungspflichtig bucht */
@@ -409,5 +460,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

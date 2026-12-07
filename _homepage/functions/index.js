@@ -6,12 +6,15 @@
      POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
      POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
      POST /api/mail      E-Mail aus dem Verwaltungsprogramm über info@ (Login der Verwaltung)
+     täglich 18 Uhr     Erinnerungsmail Online-Check-in an Direktgäste (2 Tage vor Anreise, nicht abgehakt) + Kalender-Abgleich
      POST /api/kalender  Handy-Kalender (Google-Kalender, ID in den Verwaltungs-Einstellungen gcalId) auf den Stand des Verwaltungsprogramms bringen (Login der Verwaltung)
    Läuft als eigenes Konto fewo-functions (Datenbank, Postfach-Passwort, freigegebener Google-Kalender). */
 const { onRequest } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
+const crypto = require("crypto");
 const L = require("./lib");
 
 admin.initializeApp();
@@ -240,12 +243,15 @@ async function kalenderSyncJetzt() {
   } while (page);
   const map = new Map(), weg = [];
   for (const ev of ist) { const k = ev.extendedProperties && ev.extendedProperties.private && ev.extendedProperties.private.k; if (!k || map.has(k)) weg.push(ev.id); else map.set(k, ev); }
-  const body = e => ({ summary: e.titel, description: e.text, start: { date: e.start }, end: { date: e.ende }, extendedProperties: { private: { veo: "1", k: e.k } } });
+  /* Fingerabdruck je Eintrag: nur wenn er sich ändert, wird der Termin geändert */
+  const sig = e => crypto.createHash("sha1").update(JSON.stringify([e.titel, e.text, e.start, e.ende])).digest("hex").slice(0, 16);
+  const zeit = (e, x) => e.zeit ? { dateTime: x, timeZone: "Europe/Berlin" } : { date: x };
+  const body = e => ({ summary: e.titel, description: e.text, start: zeit(e, e.start), end: zeit(e, e.ende), extendedProperties: { private: { veo: "1", k: e.k, s: sig(e) } } });
   let neu = 0, geaendert = 0, geloescht = 0;
   for (const e of soll) {
     const ev = map.get(e.k); map.delete(e.k);
     if (!ev) { await gcal(tok, "POST", base, body(e)); neu++; }
-    else if (ev.summary !== e.titel || (ev.description || "") !== e.text || (ev.start || {}).date !== e.start || (ev.end || {}).date !== e.ende) {
+    else if (((ev.extendedProperties || {}).private || {}).s !== sig(e) || ev.summary !== e.titel) {
       await gcal(tok, "PATCH", `${base}/${encodeURIComponent(ev.id)}`, body(e)); geaendert++;
     }
   }
@@ -275,6 +281,35 @@ async function kalenderVerwaltung(req, res) {
   const r = await kalenderSync();
   send(res, r.ok ? 200 : (r.err === "keinkalender" ? 200 : 502), r);
 }
+
+/* ---------- Erinnerung an den Online-Check-in (täglich 18 Uhr) ---------- */
+async function meldeErinnerungen() {
+  const st = await db.doc("fewoverwaltung/einstellungen").get(), s = st.exists ? st.data() : {};
+  if (s.meldeErinnerung === false) return { ok: true, aus: true };
+  const checkin = String(s.checkinLink || "").trim();
+  if (!/^https:\/\//.test(checkin)) { logger.warn("Kein Link zum Online-Check-in in den Einstellungen"); return { ok: false, err: "link" }; }
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, bu] = await Promise.all([db.getAll(...[y - 1, y, y + 1].map(x => db.doc("fewo/" + x))), db.doc("fewoverwaltung/buchungen").get()]);
+  const faellig = L.meldeFaellig({ cores: snaps.flatMap(x => (x.exists && x.data().b) || []), ext: (bu.exists && bu.data().m) || {}, today });
+  let gesendet = 0;
+  for (const f of faellig) {
+    if (f.e.hpTest && !TEST_ERLAUBT.includes(f.an)) continue;           /* Test-Buchungen nur an die eigenen Adressen */
+    const m = L.mailMelde(f.e, { checkin, objName: s.objName || "Vulkaneifeloase", vName: s.vName || "", a: f.a, test: !!f.e.hpTest });
+    if (!(await mailSicher(f.an, m))) continue;
+    gesendet++;
+    await db.doc("fewoverwaltung/buchungen").update(new admin.firestore.FieldPath("m", f.id, "meldeErinnertAm"), today);
+    await db.doc("fewoverwaltung/maillog").set({ m: { [f.id]: admin.firestore.FieldValue.arrayUnion({ am: new Date().toISOString(), an: f.an, betreff: m.subject, von: "automatisch (Erinnerung Online-Check-in)", anh: 0, kopie: false }) } }, { merge: true });
+  }
+  logger.info("Erinnerungen Online-Check-in", { faellig: faellig.length, gesendet });
+  return { ok: true, faellig: faellig.length, gesendet };
+}
+exports.taeglich = onSchedule({
+  schedule: "0 18 * * *", timeZone: "Europe/Berlin", region: "europe-west3",
+  serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 300, maxInstances: 1,
+}, async () => {
+  try { await meldeErinnerungen(); } catch (e) { logger.error("Erinnerungen fehlgeschlagen", { msg: e.message }); }
+  await kalenderSync();                                                  /* täglicher Abgleich als Sicherheitsnetz */
+});
 
 exports.api = onRequest({
   region: "europe-west3",

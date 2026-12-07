@@ -336,6 +336,8 @@ function defaultSettings(){ return {
   hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false, hpAnteil:50,
   /* Handy-Kalender: Google-Kalender, den der Server füllt */
   gcalId:"",
+  /* Erinnerungsmail an Direktgäste 2 Tage vor Anreise, wenn der Meldeschein noch nicht abgehakt ist (Server, täglich 18 Uhr) */
+  meldeErinnerung:true,
 }; }
 
 function fixChannel(b){ if(b && !CHANNEL[b.channel]) b.channel="direkt"; return b; }
@@ -684,7 +686,7 @@ function gbFreiAnz(b){ return Math.min(num(b.erw), b.gbFrei===undefined||b.gbFre
 function staffelOk(){ const st=S.settings; return !!st.stornoStaffel && num(st.stornoStaffelTage) > 0 && num(st.stornoStaffelTage) < num(st.stornoTage); }
 function meldeBox(b){ if(b._draft || b.status==="storniert" || b.status==="storniert_bezahlt" || !b.anreise) return "";
   const T=todayISO(), frist=addDays(b.anreise,-1), spaet=!b.meldeOk && frist<T && b.anreise>=T;
-  return `<div class="check ${b.meldeOk?"ok":spaet?"warn":"info"}" style="margin:0 0 14px"><b>Meldeschein</b><span>${b.meldeOk?`Online-Check-in erledigt${b.meldeOkAm?` (abgehakt am ${fD(b.meldeOkAm)})`:""}.`:`Online-Check-in (AVS) bis ${fD(frist)}${spaet?" – Frist ist vorbei, bitte beim Gast nachhaken":""}. Im AVS-Portal prüfen und abhaken.`} <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-mo="1" ${b.meldeOk?"checked":""}> erledigt</label></span></div>`; }
+  return `<div class="check ${b.meldeOk?"ok":spaet?"warn":"info"}" style="margin:0 0 14px"><b>Meldeschein</b><span>${b.meldeOk?`Online-Check-in erledigt${b.meldeOkAm?` (abgehakt am ${fD(b.meldeOkAm)})`:""}.`:`Online-Check-in (AVS) bis ${fD(frist)}${spaet?" – Frist ist vorbei, bitte beim Gast nachhaken":""}. Im AVS-Portal prüfen und abhaken.${b.meldeErinnertAm?` Erinnerungsmail an den Gast ging am ${fD(b.meldeErinnertAm)} raus.`:!isPlat(b)&&b.gEmail&&S.settings.meldeErinnerung!==false&&addDays(b.anreise,-2)>=T?` Ist es am ${fD(addDays(b.anreise,-2))} um 18 Uhr nicht abgehakt, bekommt der Gast automatisch eine Erinnerungsmail.`:isPlat(b)?` Gast bitte über ${b.channel==="booking"?"Booking":"Airbnb"} erinnern.`:""}`} <label class="chk" style="display:inline-flex;margin-left:8px"><input type="checkbox" data-mo="1" ${b.meldeOk?"checked":""}> erledigt</label></span></div>`; }
 function overlaps(b){ if(!b.anreise||!b.abreise) return []; return S.bookings.filter(o=>o.id!==b.id && !o._draft && o.status!=="storniert" && o.status!=="storniert_bezahlt" && !(o.unverbindlich && OFFEN.includes(o.status)) && o.anreise && o.abreise && o.anreise < b.abreise && b.anreise < o.abreise); }
 function noteClash(b){ if(!b.anreise||!b.abreise) return []; const last=addDays(b.abreise,-1); return (S.notes||[]).filter(n=>(n.art==="eigennutzung"||n.art==="blockiert") && n.d<=last && (n.bis||n.d)>=b.anreise); }
 function guestLabel(b){ return bookingLabel(b); }
@@ -1917,7 +1919,8 @@ function viewSettings(v){ const s=S.settings;
   <fieldset><legend>An- und Abreise</legend><div class="grid">
    ${F("Anreise ab (Uhr)","checkinAb",s.checkinAb,{ph:"15:00",review:!s.checkinAb})}${F("Abreise bis (Uhr)","checkoutBis",s.checkoutBis,{ph:"10:00",review:!s.checkoutBis})}
    ${F("Link Online-Check-in","checkinLink",s.checkinLink,{wide:true})}
-  </div></fieldset>
+  </div><div style="margin:10px 0 0">${C("Direktgäste (Homepage/privat) 2 Tage vor der Anreise um 18 Uhr automatisch per E-Mail an den Online-Check-in erinnern – nur wenn der Meldeschein dann noch nicht abgehakt ist","meldeErinnerung",s.meldeErinnerung!==false)}</div>
+  <p class="hint" style="margin:6px 0 0">Euch selbst erinnert der Handy-Kalender am selben Tag um 9 Uhr („🔔 Meldeschein prüfen …“), bei allen Buchungen. Benachrichtigung dafür im Google-Kalender „Ferienwohnung“ einstellen.</p></fieldset>
   </form></div>`;
 }
 
