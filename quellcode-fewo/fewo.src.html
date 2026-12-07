@@ -487,7 +487,7 @@ const mappeFmt = c => c ? c.slice(0,4)+"-"+c.slice(4) : "";
 const mappeLink = b => `${b.hpTest ? "https://fewo-vulkaneifeloase-test.web.app" : String(S.settings.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#mappe=${b.mappeCode}`;
 function mappeBox(b){ if(!b.mappeCode || !mappeOk(b)) return "";
   return `<div class="check info" style="margin-top:14px"><b>Gästemappe</b><span>Zugangscode <b>${mappeFmt(b.mappeCode)}</b> (gilt bis zum Tag nach der Abreise). ${S.settings.hpMappe||b.hpTest?"Steht in der Buchungsbestätigung.":"Noch nicht in der Bestätigung – erst nach dem Livegang der Homepage in den Einstellungen einschalten."} <button class="btn" style="margin-left:6px" data-act="copyMappe">Link kopieren</button></span></div>`; }
-function extOf(v){ const o = clean(v); ["core","_d","_draft","_base","_dirty","_touched","hbNotiz","src"].forEach(k=>delete o[k]); return o; }
+function extOf(v){ const o = clean(v); ["core","_d","_draft","_base","_dirty","_touched","_mappeNeu","hbNotiz","src"].forEach(k=>delete o[k]); return o; }
 function coreFromView(v, prev){
   const R=FR(), c=calc(v); const p = v.channel==="booking"?"Booking.com":v.channel==="airbnb"?"Airbnb":"Privat";
   const n=c.n, erw=num(v.erw), ki=num(v.kinder);
@@ -1096,7 +1096,15 @@ function inlineDoc(html){
   plan.forEach(([el,st])=>{ el.setAttribute("style", st); el.removeAttribute("class"); el.removeAttribute("id"); });
   const fs=getComputedStyle(box).fontSize, out=`<div style="font-family:Arial,Helvetica,sans-serif;font-size:${fs};line-height:1.4;color:#151515">${box.innerHTML}</div>`;
   box.remove(); return out; }
-function mailHtml(b, text){
+/* Die Bestätigungs-Mail (und das PDF im Bestätigen-Dialog) entsteht, BEVOR der Status auf „Bestätigt“ wechselt.
+   Damit der Gästemappe-Code trotzdem drinsteht, das Dokument so erzeugen, wie es nach der Bestätigung aussieht;
+   der vorab gezogene Code wird in confirmGo übernommen. */
+function vorBestaetigung(b){ if(!b || !CONFIRM || CONFIRM.id!==b.id || CONFIRM.art==="nein" || !OFFEN.includes(b.status) || b.unverbindlich || isPlat(b)) return b;
+  const bb = Object.assign({}, b, {status:"bestaetigt"});
+  if(!mappeOk(bb)) return b;
+  if(!b.mappeCode && !b._mappeNeu) b._mappeNeu = mappeCodeNeu();
+  bb.mappeCode = b.mappeCode || b._mappeNeu; return bb; }
+function mailHtml(b, text){ b = vorBestaetigung(b);
   const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1">$1</a>').replace(/\n/g,"<br>");
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;padding:16px;background:#ffffff">
    <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#151515;max-width:680px">${body}</div>
@@ -1189,7 +1197,8 @@ async function confirmGo(b){
     if(!r.ok){ K.busy=false; K.msg=(nein?"Nicht abgelehnt: ":"Nicht bestätigt: ") + mailErr(r); deferRender(); return; }   /* ohne Mail keine Änderung – sonst wüsste der Gast nichts */
     mailGesendet(b.id, d, r); }
   if(nein){ b.status="storniert"; b.abgelehnt=true; b.abgelehntAm=todayISO(); }
-  else { b.status="bestaetigt"; b.abgelehnt=false; }
+  else { b.status="bestaetigt"; b.abgelehnt=false; if(!b.mappeCode && b._mappeNeu) b.mappeCode=b._mappeNeu; }
+  delete b._mappeNeu;
   b._dirty=true; b._touched=true; CONFIRM=null; save(); render();
   toast(nein ? (K.send ? "Abgelehnt und Absage gesendet" : "Abgelehnt") : (K.send ? "Bestätigt und an den Gast gesendet" : "Bestätigt")); }
 
@@ -2078,7 +2087,7 @@ document.addEventListener("click", async ev=>{
     case "mkInv": { const ni=invFromBooking(b); S.invoices.push(ni); S.ui.selI=ni.id; S.ui.subI="daten"; S.ui.tab="rechnungen"; rr(); window.scrollTo(0,0); toast("Rechnungsentwurf erstellt"); break; }
     case "lang": { const o = S.ui.tab==="buchungen"?b:S.ui.tab==="rechnungen"?inv:g; if(o){ if(o.status && S.ui.tab==="rechnungen" && o.status!=="entwurf"){ toast("Festgeschrieben – Sprache gesperrt"); break; } o.lang=t.dataset.v; if(S.ui.tab==="buchungen"){ o._dirty=true; o._touched=true; } o._draft?ru():rr(); } break; }
     case "print": case "word": { const k=t.dataset.kind; let html,name;
-      if(k==="bestaetigung"){ html=docBestaetigung(b); name=`Buchungsbestaetigung_${safeName(b.gTyp==="firma"?b.gFirma:b.gName)}_${b.anreise}`; }
+      if(k==="bestaetigung"){ html=docBestaetigung(vorBestaetigung(b)); name=`Buchungsbestaetigung_${safeName(b.gTyp==="firma"?b.gFirma:b.gName)}_${b.anreise}`; }
       if(k==="rechnung"){ html=docRechnung(inv); name= inv.nr!=null ? `${inv.stornoVon?"Stornorechnung":"Rechnung"}_${invNo(inv.nr)}` : "Rechnung_Entwurf"; }
       if(k==="garage"){ html=docGarage(g); name=`Garagenvertrag_${safeName(g.mName)}_${g.beginn}`; }
       if(k==="beleg"){ html=docBeleg(b); name=`Buchungsbeleg_${b.anreise}_${safeName(bookingLabel(b))}`; }
