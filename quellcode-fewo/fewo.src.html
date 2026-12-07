@@ -877,13 +877,13 @@ function docGarage(g){
   <td><div class="line">${esc(st.vName)} – ${T("Vermieter","Landlord", "Verhuurder")}</div><div class="line">${T("Ort, Datum","Place, date", "Plaats, datum")}: ${esc(st.vOrt)}, ${D(g.datum)}</div></td></tr></table>`;
 }
 
-function mails(b){
+function mails(b, opt={}){
   const st=S.settings, L=b.lang||"de", T=(d,e,n)=>L==="en"?e:L==="nl"?(n??e):d, c=calc(b), M=x=>money(x,L,"eur"), D=s=>fD(s,L,true);
   const name = b.gName ? b.gName.split(" ")[0] : "";
   const anr = T(`Guten Tag ${b.gName||""},`, `Dear ${b.gName||"guest"},`, `Beste ${b.gName||"gast"},`);
   const sign = `${T("Viele Grüße","Kind regards", "Met vriendelijke groet")}\n${st.vName}\n${st.objName}${st.vTel?"\n"+st.vTel:""}`;
-  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF).\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.zahlbar-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.zahlbar)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
-    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. You will find all details in the attached booking confirmation (PDF).\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.zahlbar-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.zahlbar)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in no later than one day before arrival:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf).\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.zahlbar-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.zahlbar)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in uiterlijk één dag vóór aankomst af te ronden:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
+  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. ${opt.inline?"Alle Details finden Sie in der Buchungsbestätigung unten in dieser E-Mail.":"Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF)."}\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.zahlbar-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.zahlbar)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
+    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. ${opt.inline?"You will find all details in the booking confirmation below.":"You will find all details in the attached booking confirmation (PDF)."}\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.zahlbar-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.zahlbar)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in no later than one day before arrival:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. ${opt.inline?"Alle details vindt u in de boekingsbevestiging onderaan deze e-mail.":"Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf)."}\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.zahlbar-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.zahlbar)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in uiterlijk één dag vóór aankomst af te ronden:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
   const remind = `${T("Betreff","Subject", "Onderwerp")}: ${T("Zahlungserinnerung","Payment reminder", "Betalingsherinnering")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`für Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} ist bei uns bis heute keine Zahlung über ${M(c.zahlbar)} eingegangen (fällig am ${D(c.zahlFrist)}). Bitte überweisen Sie den Betrag bis spätestens ${D(addDays(todayISO(),7))}. Geht die Zahlung bis dahin nicht ein, behalten wir uns vor, die Buchung zu stornieren; es gelten dann die Stornobedingungen aus Ihrer Buchungsbestätigung.`,
     `We have not yet received payment of ${M(c.zahlbar)} for your booking from ${D(b.anreise)} to ${D(b.abreise)} (due on ${D(c.zahlFrist)}). Please transfer the amount by ${D(addDays(todayISO(),7))} at the latest. If payment is not received by then, we reserve the right to cancel the booking; the cancellation terms in your booking confirmation will then apply.`, `Voor uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} hebben wij tot op heden geen betaling van ${M(c.zahlbar)} ontvangen (verschuldigd op ${D(c.zahlFrist)}). Wilt u het bedrag uiterlijk ${D(addDays(todayISO(),7))} overmaken? Ontvangen wij de betaling niet binnen deze termijn, dan behouden wij ons het recht voor de boeking te annuleren; dan gelden de annuleringsvoorwaarden uit uw boekingsbevestiging.`)}\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic}\n\n${sign}`;
   const hp = String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/^https?:\/\//,"").replace(/\/+$/,"");
@@ -981,6 +981,8 @@ function mailDraft(key, b){
 const fDT = iso => { const d=new Date(iso); return isNaN(d) ? "" : d.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); };
 /* Eingabefelder einer Nachricht (für das Antwortfeld und den Bestätigen-Dialog) */
 function composeFields(key, d, extra){
+  const bk = key==="frei" ? null : S.bookings.find(x=>x.id===key);
+  const inl = bk && !isPlat(bk) ? `<label class="chk" style="margin:10px 0 0"><input type="checkbox" data-mf="inkl" data-mk="${key}"${d.inkl?" checked":""}> Buchungsbestätigung unten in die E-Mail einfügen (kein PDF nötig)</label>` : "";
   return `<div class="grid">
     <label class="f wide">An<input type="email" data-mf="an" data-mk="${key}" value="${esc(d.an)}" autocomplete="off"></label>
     <label class="f wide">Betreff<input data-mf="betreff" data-mk="${key}" value="${esc(d.betreff)}" autocomplete="off"></label>
@@ -988,7 +990,9 @@ function composeFields(key, d, extra){
    </div>
    <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><label class="btn">Anhang (PDF, JPG, PNG) …<input type="file" data-mfile="${key}" accept="application/pdf,image/jpeg,image/png" multiple hidden></label>${extra||""}
     ${d.files.map((f,i)=>`<span class="att">${esc(f.name)} · ${Math.max(1,Math.round(f.size/1024))} KB<button type="button" data-act="mailRmFile" data-k="${key}" data-i="${i}" aria-label="Anhang entfernen">×</button></span>`).join("")}</div>
-   <label class="chk" style="margin:10px 0"><input type="checkbox" data-mf="kopie" data-mk="${key}"${d.kopie?" checked":""}> Kopie an info@ (landet zur Ablage in eurem Postfach)</label>`; }
+   ${inl}
+   <label class="chk" style="margin:10px 0"><input type="checkbox" data-mf="kopie" data-mk="${key}"${d.kopie?" checked":""}> Kopie an info@ (landet zur Ablage in eurem Postfach)</label>
+   <div class="toolbar" style="margin:0 0 8px"><button class="btn" type="button" data-act="mailPreview" data-k="${key}">Vorschau: so sieht der Gast die E-Mail</button></div>`; }
 const mailLogHtml = key => { const log=(((S.maillog||{})[key])||[]).slice().reverse();
   return log.length?`<p class="hint" style="margin:12px 0 0"><b>Bereits gesendet:</b><br>${log.map(e=>`${fDT(e.am)} · ${esc(e.betreff)} · an ${esc(e.an)}${e.anh?` · ${e.anh} ${e.anh>1?"Anhänge":"Anhang"}`:""}`).join("<br>")}</p>`:""; };
 function composeHtml(key, b){
@@ -1008,14 +1012,37 @@ async function mailFiles(key, list){ const d=MAILDRAFT[key]; if(!d) return;
     const data = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=rej; r.readAsDataURL(f); });
     d.files.push({name:f.name, type:f.type, size:f.size, data}); }
   deferRender(); }
+/* Buchungsbestätigung für die E-Mail: gleiche Inhalte wie das PDF, Stile direkt an den Elementen (Mailprogramme lesen keine Stylesheets) */
+function inlineDoc(html){
+  html = html.replace(/<div class="wm"[^>]*>[\s\S]*?<\/div>/g,"").replace(/<div class="logo[^"]*"[^>]*>[\s\S]*?<\/div>/g, `<div style="font-size:17pt;font-weight:700;color:#1E3B2F">${esc(S.settings.objName)}</div>`);
+  const box=document.createElement("div"); box.className="doc"; box.style.cssText="position:absolute;left:-10000px;top:0;width:680px"; box.innerHTML=html; box.querySelectorAll(".bs-hello").forEach(x=>x.remove()); /* die Anrede steht schon im Mailtext */ document.body.appendChild(box);
+  const P=["display","font-size","font-weight","font-style","color","background-color","text-align","vertical-align","line-height","letter-spacing","text-transform","padding-top","padding-right","padding-bottom","padding-left","margin-top","margin-bottom","border-top","border-right","border-bottom","border-left","border-radius","border-collapse","border-spacing"];
+  /* erst alle Stile messen, dann setzen – sonst ändern sich die Stile der inneren Elemente, sobald außen die Klassen weg sind */
+  const plan = [...box.querySelectorAll("*")].map(el=>{
+    const cs=getComputedStyle(el), st=[], own=el.style.width, k=el.classList.contains("k");
+    P.forEach(p=>{ const v=cs.getPropertyValue(p); if(!v || v==="normal" || v==="0px") return;
+      if(p==="display" && !/^(block|inline-block|none)$/.test(v)) return;
+      if(/^border-(top|right|bottom|left)$/.test(p) && /^0px|none/.test(v)) return;
+      if(p==="background-color" && /rgba\(0, 0, 0, 0\)|transparent/.test(v)) return; st.push(p+":"+v); });
+    if(el.tagName==="TABLE") st.push("width:100%"); else if(own) st.push("width:"+own); else if(k && el.tagName==="TD") st.push("width:32%");
+    return [el, st.join(";")]; });
+  plan.forEach(([el,st])=>{ el.setAttribute("style", st); el.removeAttribute("class"); el.removeAttribute("id"); });
+  const fs=getComputedStyle(box).fontSize, out=`<div style="font-family:Arial,Helvetica,sans-serif;font-size:${fs};line-height:1.4;color:#151515">${box.innerHTML}</div>`;
+  box.remove(); return out; }
+function mailHtml(b, text){
+  const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1">$1</a>').replace(/\n/g,"<br>");
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;padding:16px;background:#ffffff">
+   <div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#151515;max-width:680px">${body}</div>
+   <div style="margin-top:24px;padding-top:16px;border-top:2px solid #6E8B5A;max-width:680px">${inlineDoc(docBestaetigung(b))}</div></body></html>`; }
 /* Nachricht an den Server schicken; liefert {ok, am} oder {err} */
 async function postMail(key, d){
+  const bk = key==="frei" ? null : S.bookings.find(x=>x.id===key) || null;
   if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(d.an.trim())) return {ok:false, err:"an"};
   if(!d.betreff.trim() || !d.text.trim()) return {ok:false, err:"leer"};
   let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
   if(!tok) return {ok:false, err:"nologin"};
   try{ const res=await fetch(MAIL_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},
-      body:JSON.stringify({an:d.an.trim(), betreff:d.betreff, text:d.text, kopie:!!d.kopie, buchung:key==="frei"?null:key, dateien:d.files.map(f=>({name:f.name,type:f.type,data:f.data}))})});
+      body:JSON.stringify({an:d.an.trim(), betreff:d.betreff, text:d.text, html:(d.inkl && bk) ? mailHtml(bk, d.text) : undefined, kopie:!!d.kopie, buchung:key==="frei"?null:key, dateien:d.files.map(f=>({name:f.name,type:f.type,data:f.data}))})});
     const r=await res.json().catch(()=>({})); r.status=res.status; return r; }catch(_){ return {status:0}; } }
 const mailErr = r => ({login:"Bitte neu anmelden – die Anmeldung ist abgelaufen oder nicht freigegeben.", nologin:"Senden geht nur in der echten Verwaltung mit Google-Anmeldung.", nopass:"Im Server fehlt das Postfach-Passwort (Secret Manager).", an:"Bitte eine gültige E-Mail-Adresse eintragen (nur eine).", leer:"Bitte Betreff und Text ausfüllen.", anhang:"Ein Anhang hat ein nicht erlaubtes Format.", groesse:"Die Anhänge sind zu groß (zusammen höchstens 7 MB).", limit:"Zu viele E-Mails in kurzer Zeit – bitte später noch einmal."})[r.err]
     || (r.err==="smtp" ? "Der Mailserver hat abgelehnt" + (r.msg?": "+r.msg:".") : "Senden hat nicht geklappt. Internetverbindung prüfen und noch einmal versuchen.");
@@ -1030,9 +1057,13 @@ async function mailSend(key){
 
 /* ================= Buchung bestätigen: Dialog mit Prüfung und optionaler Nachricht an den Gast ================= */
 let CONFIRM = null;   /* {id, send, busy, msg} – nur im Speicher */
-function vorlageLaden(b, i){ const txt=mails(b)[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
-  if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; return d; }
-function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; CONFIRM={ id:b.id, art, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b, art==="nein"?2:0); d.an=b.gEmail||d.an; d.msg=""; d.files=art==="nein"?[]:d.files; }
+const SATZ = [["Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF).","Alle Details finden Sie in der Buchungsbestätigung unten in dieser E-Mail."],
+  ["You will find all details in the attached booking confirmation (PDF).","You will find all details in the booking confirmation below."],
+  ["Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf).","Alle details vindt u in de boekingsbevestiging onderaan deze e-mail."]];
+function satzTausch(d){ SATZ.forEach(([pdf,inl])=>{ d.text = d.inkl ? d.text.split(pdf).join(inl) : d.text.split(inl).join(pdf); }); }
+function vorlageLaden(b, i){ const txt=mails(b,{inline:i===0})[i][1]; const m=/^(?:Betreff|Subject|Onderwerp): (.*)\n\n([\s\S]*)$/.exec(txt); const d=mailDraft(b.id,b);
+  if(m){ d.betreff=m[1]; d.text=m[2]; } else d.text=txt; if(!d.an) d.an=b.gEmail||""; d.inkl = i===0; return d; }
+function confirmOpen(b, art){ art = art==="nein" ? "nein" : "ja"; CONFIRM={ id:b.id, art, send:!!b.gEmail, busy:false, msg:"" }; const d=vorlageLaden(b, art==="nein"?2:0); d.an=b.gEmail||d.an; d.msg=""; d.files=[]; }
 function confirmPanel(b){
   const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;
   const kv=(k,v)=>`<span class="k">${k}</span><span>${v}</span>`;
@@ -1053,7 +1084,8 @@ function confirmPanel(b){
   </div>`;
   return `<div class="panel confirm" id="confirmPanel">
    <h3 style="margin:0 0 4px">Buchung verbindlich bestätigen</h3>
-   <p class="hint" style="margin:0 0 12px">Bitte prüfen. Erst mit „Jetzt verbindlich bestätigen“ ist die Buchung fest – vorher ändert sich nichts.</p>
+   <p class="hint" style="margin:0 0 8px">Ein Klick unten erledigt alles: Buchung bestätigen <i>und</i> die E-Mail an den Gast senden. Vorher ändert sich nichts.</p>
+   <h4 style="margin:8px 0 6px">1. Prüfen</h4>
    <div class="wf" style="margin-bottom:12px">
     ${kv("Gast", esc(b.gTyp==="firma"&&b.gFirma?`${b.gFirma} (${b.gName||""})`:(b.gName||"—")))}
     ${kv("Zeitraum", `${fD(b.anreise)} – ${fD(b.abreise)} · ${n} ${n===1?"Nacht":"Nächte"}`)}
@@ -1064,12 +1096,14 @@ function confirmPanel(b){
    </div>
    ${overlaps(b).length?`<div class="check err" style="margin-bottom:10px"><b>Achtung</b><span>Der Zeitraum überschneidet sich mit einer anderen Buchung oder Sperre.</span></div>`:""}
    ${checksHtml(checksBooking(b).filter(([k])=>k!=="ok"))}
-   <label class="chk" style="margin:4px 0 8px;font-weight:600"><input type="checkbox" data-cf="send"${K.send?" checked":""}${b.gEmail?"":" disabled"}> Bestätigung gleich per E-Mail an den Gast schicken (über info@)</label>
-   ${K.send?`<div class="mailbox compose" style="margin-bottom:10px">${composeFields(b.id, d, `<button class="btn" data-act="print" data-kind="bestaetigung" title="Als PDF sichern und dann über „Anhang …“ anhängen">PDF der Bestätigung sichern</button>`)}
-     ${d.files.some(f=>f.type==="application/pdf")?"":`<p class="hint" style="margin:0">Der Text verweist auf die Bestätigung als PDF: erst „PDF der Bestätigung sichern“, dann über „Anhang …“ dazulegen.</p>`}</div>`
+   <h4 style="margin:14px 0 6px">2. Nachricht an den Gast</h4>
+   <label class="chk" style="margin:4px 0 8px;font-weight:600"><input type="checkbox" data-cf="send"${K.send?" checked":""}${b.gEmail?"":" disabled"}> Bestätigung beim Bestätigen automatisch per E-Mail schicken (über info@)</label>
+   ${K.send?`<div class="mailbox compose" style="margin-bottom:10px">${composeFields(b.id, d)}
+     <p class="hint" style="margin:0">${d.inkl?"Unter eurem Text steht in der E-Mail die komplette Buchungsbestätigung (Preis, Zahlung, Storno, Hausregeln) – ein PDF braucht ihr nicht.":"Ohne eingefügte Bestätigung: bitte das PDF als Anhang dazulegen (Reiter „Bestätigung“ → Drucken / PDF)."}</p></div>`
      :`<p class="hint">${b.gEmail?"Es wird keine E-Mail verschickt – ihr könnt die Bestätigung später unter „E-Mails“ senden.":"Keine E-Mail-Adresse eingetragen – die Bestätigung bitte auf anderem Weg schicken."}</p>`}
+   <h4 style="margin:14px 0 6px">3. Bestätigen</h4>
    <div class="toolbar" style="margin:6px 0 0"><button class="btn" data-act="confirmCancel"${K.busy?" disabled":""}>Abbrechen</button><span class="sp"></span><span class="hint" role="status" style="color:var(--err)">${esc(K.msg||"")}</span>
-    <button class="btn primary" data-act="confirmGo"${K.busy?" disabled":""}>${K.busy?"Wird erledigt …":K.send?"Jetzt verbindlich bestätigen und senden":"Jetzt verbindlich bestätigen"}</button></div>
+    <button class="btn primary" data-act="confirmGo"${K.busy?" disabled":""}>${K.busy?"Wird erledigt …":K.send?"✓ Bestätigen und E-Mail senden":"✓ Jetzt verbindlich bestätigen"}</button></div>
    ${mailLogHtml(b.id)}
   </div>`; }
 async function confirmGo(b){
@@ -1086,7 +1120,7 @@ async function confirmGo(b){
 
 /* Mail-Vorlage (z. B. Buchungsbestätigung) ins Antwortfeld übernehmen */
 function useTemplate(b, i){ const d=vorlageLaden(b, i);
-  d.msg = i===0 ? "Vorlage übernommen – jetzt noch das PDF der Bestätigung anhängen (Reiter „Bestätigung“ → Drucken / PDF → als PDF sichern)." : "Vorlage übernommen."; saveUi(); render();
+  d.msg = i===0 ? "Vorlage übernommen – die Buchungsbestätigung wird automatisch unten in die E-Mail eingefügt." : "Vorlage übernommen."; saveUi(); render();
   setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); }
 /* Links aus den Benachrichtigungs-Mails: #buchung=<id> öffnet die Buchung, #antwort=… einen fertigen Antwort-Entwurf */
 function handleHash(){ const h=location.hash; if(!S.loaded.ready || h.length<2) return; let m;
@@ -1833,7 +1867,7 @@ const STRUCT = new Set(["gTyp","preisModus","hund","kautionArt","steuerModus","s
 document.addEventListener("input", onField); document.addEventListener("change", onField);
 function onField(ev){
   const el = ev.target;
-  if(el.dataset.mf){ const d=MAILDRAFT[el.dataset.mk]; if(d) d[el.dataset.mf] = el.type==="checkbox" ? el.checked : el.value; return; }
+  if(el.dataset.mf){ const d=MAILDRAFT[el.dataset.mk]; if(d){ d[el.dataset.mf] = el.type==="checkbox" ? el.checked : el.value; if(el.dataset.mf==="inkl"){ satzTausch(d); deferRender(); } } return; }
   if(el.dataset.cf){ if(CONFIRM && ev.type==="change"){ CONFIRM[el.dataset.cf]=el.checked; deferRender(); } return; }
   if(el.dataset.mfile){ if(ev.type==="change"){ mailFiles(el.dataset.mfile, el.files); el.value=""; } return; }
   if(el.dataset.mo && ev.type==="change"){ const b=curB(); if(!b) return; b.meldeOk=el.checked; b.meldeOkAm=el.checked?todayISO():""; b._touched=true; save(); deferRender(); toast(el.checked?"Meldeschein abgehakt":"Haken entfernt"); return; }
@@ -1936,6 +1970,10 @@ document.addEventListener("click", async ev=>{
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
     case "confirmB": case "declineB": confirmOpen(b, a==="declineB"?"nein":"ja"); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "confirmCancel": CONFIRM=null; ru(); break;
+    case "mailPreview": { const k=t.dataset.k, d=MAILDRAFT[k]; if(!d) break; const bk=k==="frei"?null:S.bookings.find(x=>x.id===k);
+      const html = (d.inkl && bk) ? mailHtml(bk, d.text) : `<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px"><div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;max-width:680px">${esc(d.text).replace(/\n/g,"<br>")}</div></body>`;
+      const w=window.open("","_blank"); if(!w){ toast("Vorschau blockiert – bitte Pop-ups erlauben"); break; }
+      w.document.open(); w.document.write(html.replace("<body", `<title>${esc(d.betreff)}</title><body`).replace(/<body([^>]*)>/, `<body$1><div style="font-family:Arial,sans-serif;font-size:13px;color:#555;max-width:680px;margin:0 0 12px;padding:8px 10px;background:#f2f2f2;border-radius:6px">Vorschau · An: ${esc(d.an)} · Betreff: ${esc(d.betreff)}${d.files.length?` · ${d.files.length} Anhang/Anhänge`:""}</div>`)); w.document.close(); break; }
     case "confirmGo": confirmGo(b); break;
     case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
