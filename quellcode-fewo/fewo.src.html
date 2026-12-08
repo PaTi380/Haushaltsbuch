@@ -489,10 +489,9 @@ const hpPill = b => b.hpTest ? ` <span class="pill err">Test</span>` : hpNeu(b) 
 /* Zahlung erhalten: vor/während des Aufenthalts „Bezahlt“, danach gleich „Abgeschlossen“ */
 const payNext = b => b.abreise && b.abreise < todayISO() ? ["abgeschlossen","✓ Bezahlt & abgeschlossen"] : ["bezahlt","✓ Bezahlt"];
 const mappeFmt = c => c ? c.slice(0,4)+"-"+c.slice(4) : "";
-/* Gästebuch: Dank-Vorlage nur nach der Anreise und nicht bei Anfragen/Stornos; Code beim Benutzen der Vorlage speichern */
-const gbVorlageOk = b => !b._draft && !!b.anreise && b.anreise <= todayISO() && !OFFEN.includes(b.status) && !/^storniert/.test(b.status||"");
+/* Gästebuch: Dank-Vorlage nur für Homepage-/Direktbuchungen (Booking/Airbnb bleiben unberührt, Tills Vorgabe 08.12.2026), nach der Anreise, nicht bei Anfragen/Stornos; Code beim Benutzen der Vorlage speichern */
+const gbVorlageOk = b => !b._draft && !isPlat(b) && !!b.anreise && b.anreise <= todayISO() && !OFFEN.includes(b.status) && !/^storniert/.test(b.status||"");
 function gbVorlageHint(b){ const h=[];
-  if(isPlat(b)) h.push("Booking.com und Airbnb erlauben in ihren Nachrichten oft keine Links zu eigenen Websites – bei Plattform-Gästen nur verschicken, wenn ihr eine E-Mail-Adresse direkt vom Gast habt.");
   if(!b.hpTest && !S.settings.hpMappe) h.push("Die Homepage ist noch nicht live – der Link funktioniert erst danach.");
   if(Object.values(S.gbuch||{}).some(g=>g&&g.bid===b.id)) h.push("Dieser Gast hat schon ins Gästebuch geschrieben.");
   return h.length?`<p class="hint" style="margin:6px 0 0">${h.map(esc).join(" ")}</p>`:""; }

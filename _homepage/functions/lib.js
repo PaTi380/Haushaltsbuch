@@ -160,6 +160,7 @@ function gbBuchung({ ext = {}, cores = [], code, today, test }) {
   const hit = Object.entries(ext || {}).find(([, e]) => e && e.gbCode && normCode(e.gbCode) === code);
   if (!hit) return { err: "code" };
   const [id, e] = hit, c = cores.find(x => x && x.id === id);
+  if (/booking|airbnb/i.test(`${e.channel || ""} ${(c && c.p) || ""}`)) return { err: "code" };   /* nur Homepage-/Direktbuchungen */
   if (/^storniert/.test(e.status || "") || e.abgelehnt || (e.hpTest ? !test : (!c || c.storniert || c.stoBez))) return { err: "code" };
   const a = (c && c.a) || e.anreise, ab = (c && c.ab) || e.abreise;
   if (!validIso(a) || !validIso(ab)) return { err: "code" };

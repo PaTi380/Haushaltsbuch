@@ -233,6 +233,7 @@ assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Me
   assert.strictEqual(L.gbBuchung({ ext, cores, code: "TESTCODE", today: "2026-12-07", test: true }).id, "b2");
   assert.strictEqual(L.gbBuchung({ ext, cores, code: "STORNO11", today: "2026-12-07" }).err, "code");
   assert.strictEqual(L.gbBuchung({ ext: { b4: { gbCode: "KEINKERN" } }, cores, code: "KEINKERN", today: "2026-12-07" }).err, "code", "echte Buchung braucht den Kern");
+  assert.strictEqual(L.gbBuchung({ ext: { b5: { gbCode: "BOOKING1", status: "abgeschlossen" } }, cores: [{ id: "b5", a: "2026-11-01", ab: "2026-11-05", p: "Booking.com" }], code: "BOOKING1", today: "2026-12-07" }).err, "code", "Booking/Airbnb nie");
   const pub = L.gbOeffentlich({ a: { name: "A", text: "x", status: "ok", monat: "2026-08" }, b: { name: "B", text: "y", status: "neu", monat: "2026-09" },
     c: { name: "C", text: "z", status: "ok", monat: "2026-10", antwort: "Danke!", bid: "geheim", lang: "de" }, d: { name: "D", text: "t", status: "ok", test: true, monat: "2026-11" } }, false);
   assert.deepStrictEqual(pub, [{ name: "C", text: "z", monat: "2026-10", antwort: "Danke!" }, { name: "A", text: "x", monat: "2026-08", antwort: "" }]);
