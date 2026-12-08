@@ -190,16 +190,16 @@ function quote(){
 /* Storno, Zahlung (und Hund) als Zeilen – gleich in der Kurzfassung über dem Knopf und in „Ihr Preis“ */
 function msRows(q){ const r=(a,b)=>`<div class="msr"><span>${a}</span><span>${b}</span></div>`;
   return (q.hund?r(t("ms_dog"),t("ms_dog_d")):"")
-   +(q.nr||q.late ? r(t("ms_sto"),`${M(q.sto)} <span class="small">· ${t("ms_nofree")}</span>`) : r(t("ms_free"),t("ms_until",{d:fmtDn(q.free)}))+r(t("ms_after"),M(q.sto)))
+   +(q.nr||q.late ? r(t("ms_sto"),`${M(q.sto)}${q.hund?" "+t("ms_plusdog"):""} <span class="small">· ${t("ms_nofree")}</span>`) : r(t("ms_free"),t("ms_until",{d:fmtDn(q.free)}))+r(t("ms_after"),M(q.sto)+(q.hund?" "+t("ms_plusdog"):"")))
    +r(t("ms_pay"),q.due?t("ms_pay_d",{d:fmtDn(q.due)}):t("ms_pay_now"))
-   +`<p class="small msf">${t("ms_foot")}</p>`; }
+   +`<p class="small msf">${t("ms_foot")}${q.hund?" "+t("ms_foot_dog"):""}</p>`; }
 function renderSum(){
   const q=quote(), el=$("#sum");
   $("#r_flex_d").textContent = S.a ? (add(S.a,-P.storno)<today ? t("flex_late") : t("flex_d",{d:fmtD(add(S.a,-P.storno))})) : t("flex_d0");
   /* Kurzfassung direkt über dem Buchungsknopf (auch am Handy, wo die Preisübersicht erst unter dem Formular steht) */
   const ms=$("#minisum");
   if(!q){ el.innerHTML=`<h3>${t("sum_t")}</h3><p class="small">${t("sum_empty")}</p><p class="small">${t("paywith")}</p>`; if(ms) ms.innerHTML=`<span class="small" style="margin:0">${t("sum_empty")}</span>`; return; }
-  if(ms) ms.innerHTML=`<div class="msh"><b>${fmtDs(S.a)} – ${fmtDs(S.b)}</b><span>${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></div><div class="msr tot"><span>${t("total")}</span><b>${M(q.total)}</b></div>${msRows(q)}`;
+  if(ms) ms.innerHTML=`<div class="msh"><b>${fmtDs(S.a)} – ${fmtDs(S.b)}</b><span>${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></div><div class="msr tot"><span>${t(q.hund?"ms_tot_nd":"total")}</span><b>${M(q.total)}</b></div>${msRows(q)}`;
   const row=(a,b,c="")=>`<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
   el.innerHTML=`<h3>${t("sum_t")}</h3>
   <p style="margin:0 0 10px;font-weight:700">${fmtDs(S.a)} – ${fmtDs(S.b)}<br><span class="small">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></p>
@@ -208,7 +208,7 @@ function renderSum(){
    ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:gbPers(q.A,q.Pp),n:q.n,g:M(P.gb)}),M(q.gb),"muted")}
    ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
    ${q.dog?row(t("dog"),M(q.dog)):""}
-   ${row(t("total"),M(q.total),"tot")}
+   ${row(t(q.hund?"ms_tot_nd":"total"),M(q.total),"tot")}
   </table>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
   ${$("#eauto").checked?`<p class="small">${t("eauto")}</p>`:""}
@@ -244,7 +244,7 @@ async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF
 function showReal(q,r,D,em){ const due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
   const li=(i,a,b)=>`<li class="${i<2?"done":i===2?"now":""}"><span class="dot">${i<2?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
   const note = r.mail ? t("ok_mail",{e:esc(em)}) : r.testOhneMail ? t("ok_testmail") : t("ok_nomail");
-  $("#mbody").innerHTML=`<h3>${t("ok_t2")}</h3><p style="font-weight:700;margin:0 0 6px">${fmtD(D.a)} – ${fmtD(D.b)}</p><p class="small" style="margin:0 0 12px">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})} · ${M(r.total??q.total)}</p><p>${note}</p>
+  $("#mbody").innerHTML=`<h3>${t("ok_t2")}</h3><p style="font-weight:700;margin:0 0 6px">${fmtD(D.a)} – ${fmtD(D.b)}</p><p class="small" style="margin:0 0 12px">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})} · ${M(r.total??q.total)}${q.hund?" "+t("ms_plusdog"):""}</p><p>${note}</p>
    <ol class="tl">${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d")+(q.hund?t("tl2_dog"):""))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
   openModal(); }
 function showFrage(q,r,D,em){ const note = !HAS_API ? "" : r.mail ? t("ok_mail",{e:esc(em)}) : r.testOhneMail ? t("ok_testmail") : t("okf_nomail");

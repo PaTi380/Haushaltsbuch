@@ -765,7 +765,7 @@ function checksBooking(b){
   if(b.gTyp!=="firma" && (!b.gStrasse||!b.gOrt)) E("Die vollständige Anschrift des Hauptgastes fehlt. Ohne Anschrift lassen sich Forderungen kaum durchsetzen.");
   if(b.gTyp==="firma" && !b.gFirmaAdr) E("Die Anschrift der Firma fehlt.");
   if(!b.gEmail) W("Keine E-Mail-Adresse: Annahme, Stornierung und Belege laufen in Textform, die E-Mail ist dafür der Nachweis.");
-  if(b.hund && !isPlat(b) && !num(b.hundGeb)) W("Hund angefragt, aber noch kein Preis eingetragen (Homepage: „Preis nach Absprache“). Mit dem Gast absprechen und unter „Hundegebühr“ eintragen – 0 lassen, wenn er kostenlos ist.");
+  if(b.hund && !isPlat(b) && !num(b.hundGeb)) W("Hund angefragt, aber noch kein Preis eingetragen. Dem Gast den Preis vor der Bestätigung per E-Mail nennen (ist er nicht einverstanden, ist er laut Mietbedingungen nicht gebunden) und unter „Hundegebühr“ eintragen – 0 lassen, wenn der Hund kostenlos ist.");
   { const pp=num(b.erw)+num(b.kinder), mx=num(st.maxPers), ma=Math.max(mx, num(st.maxPersAusnahme)||mx);
     if(mx && pp>ma) E(`Mehr Personen (${pp}) als selbst in Ausnahmefällen möglich (${ma}).`);
     else if(mx && pp>mx) W(`${pp} Personen: Ausnahme über der Regelbelegung (${mx}). Mit den Gästen absprechen und unter „Besondere Vereinbarungen“ festhalten.`); }
