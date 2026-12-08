@@ -143,6 +143,44 @@ function pruefeKontakt(body) {
   return { ok: true, d: { name, email, msg, lang: LANGS.includes(f.lang) ? f.lang : "de" } };
 }
 
+/* ---------- Gästebuch (Tills Vorgaben 08.12.2026: nur Text, Code aus der Dankes-Mail, erst nach Freigabe sichtbar) ---------- */
+const GB_TAGE = 120;   /* Code gilt ab der Anreise bis 120 Tage nach der Abreise */
+function pruefeGb(body) {
+  const f = body || {};
+  if (txt(f.hp, 50) || !(Number(f.ms) >= 2500)) return { ok: false, err: "spam" };
+  const code = normCode(f.code), name = txt(f.name, 60), text = txt(f.text, 2000, true);
+  if (code.length < 6) return { ok: false, err: "code" };
+  if (name.length < 2 || /https?:|www\.|<|>|@/i.test(name)) return { ok: false, err: "name" };
+  if (text.length < 10 || /<\s*(script|iframe|a)\b/i.test(text)) return { ok: false, err: "text" };
+  if (f.ok !== true) return { ok: false, err: "ok" };
+  return { ok: true, d: { code, name, text, lang: LANGS.includes(f.lang) ? f.lang : "de" } };
+}
+/* Buchung zum Gästebuch-Code: Test-Buchungen nur auf der Test-Website; echte nur mit Haushaltsbuch-Kern, nicht storniert */
+function gbBuchung({ ext = {}, cores = [], code, today, test }) {
+  const hit = Object.entries(ext || {}).find(([, e]) => e && e.gbCode && normCode(e.gbCode) === code);
+  if (!hit) return { err: "code" };
+  const [id, e] = hit, c = cores.find(x => x && x.id === id);
+  if (/^storniert/.test(e.status || "") || e.abgelehnt || (e.hpTest ? !test : (!c || c.storniert || c.stoBez))) return { err: "code" };
+  const a = (c && c.a) || e.anreise, ab = (c && c.ab) || e.abreise;
+  if (!validIso(a) || !validIso(ab)) return { err: "code" };
+  if (today < a) return { err: "frueh" };
+  if (today > add(ab, GB_TAGE)) return { err: "alt" };
+  return { id, e, a, ab };
+}
+/* Was die Homepage zeigt: nur freigegebene Einträge, Test-Einträge nur auf der Test-Website, neueste zuerst */
+function gbOeffentlich(m, test) {
+  return Object.values(m || {}).filter(x => x && x.status === "ok" && (test || !x.test))
+    .sort((x, y) => String(y.monat || "").localeCompare(String(x.monat || "")) || String(y.am || "").localeCompare(String(x.am || "")))
+    .map(x => ({ name: x.name, text: x.text, monat: x.monat || "", antwort: x.antwort || "" }));
+}
+function mailGbHost(g, { test, appUrl, label }) {
+  return { subject: `${test ? "[TEST] " : ""}Neuer Gästebuch-Eintrag: ${g.name}`,
+    text: [test ? "TEST von der Test-Website." : null, test ? "" : null,
+      `${g.name} hat ins Gästebuch geschrieben (Aufenthalt ${label}, Sprache ${g.lang.toUpperCase()}):`, "", g.text, "",
+      "Der Eintrag ist noch NICHT sichtbar. Bitte im Verwaltungsprogramm (Übersicht → Gästebuch) veröffentlichen oder nicht veröffentlichen:",
+      `${appUrl || ""}#gaestebuch`].filter(x => x !== null).join("\n") };
+}
+
 /* ---------- Mail aus dem Verwaltungsprogramm (Antwortfeld) ---------- */
 const MAIL_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const MAIL_MAX = 8 * 1024 * 1024;   /* Anhänge zusammen */
@@ -516,4 +554,4 @@ function mailKontakt(d, test, appUrl) {
 }
 
 module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
+  CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

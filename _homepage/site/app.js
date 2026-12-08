@@ -14,7 +14,7 @@ function applyLang(){
   $("#lang").value=LANGS[L]; if(typeof navFit==="function") navFit(); renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
 try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
-$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG);});
+$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG); if(GBL) gbDraw();});
 
 /* ---------- Ansichten: jede Seite zeigt nur ihren Bereich, damit nichts vom Scrollen abhängt ---------- */
 const VIEWS={wohnung:["wohnung","grundriss"],sauna:["sauna"],buchen:["buchen"],umgebung:["umgebung"],hausregeln:["hausregeln"],anreise:["anreise"],gaestebuch:["gaestebuch","gaestemappe"],gaestemappe:["gaestemappe"],faq:["faq"],kontakt:["kontakt"]};
@@ -25,10 +25,10 @@ function show(v,keep){ v=VIEWS[v]?v:""; view=v; $("#modal").hidden=true;
   SECTIONS().forEach(s=>s.classList.toggle("off", !!v && !VIEWS[v].includes(s.id)));
   $("#backbar").hidden=!v; $("footer").classList.remove("off");
   try{ if(location.hash.slice(1)!==(v||"")) history.replaceState(null,"",v?"#"+v:location.pathname+location.search); }catch(x){}
-  if(!keep) top0(); if(v==="wohnung") setTimeout(draw,30); }
+  if(!keep) top0(); if(v==="wohnung") setTimeout(draw,30); if(v==="gaestebuch") gbLoad(); }
 document.addEventListener("click",e=>{const a=e.target.closest('a[href^="#"]'); if(!a||a.dataset.open!==undefined) return; const id=a.getAttribute("href").slice(1); if(!id) return;
   e.preventDefault(); links.classList.remove("open"); show(id==="start"?"":id);});
-window.addEventListener("hashchange",()=>{ if(!mappeHash() && !buchHash() && !mbHash()) show(location.hash.slice(1)); });
+window.addEventListener("hashchange",()=>{ if(!mappeHash() && !buchHash() && !mbHash() && !gbHash()) show(location.hash.slice(1)); });
 $("#back").addEventListener("click",()=>show(""));
 
 /* ---------- Menü ---------- */
@@ -310,10 +310,28 @@ document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); i
   openModal();});
 
 /* ---------- Gästebuch, Gästemappe, Kontakt ---------- */
-onSend("#gbform",f=>{ const err=$("#gberr");
-  if($("#gbc").value.trim().toUpperCase()!=="VEO-TEST"){err.textContent=t("e_code"); return;}
-  if(!$("#gbn").value.trim()||!$("#gbt").value.trim()){err.textContent=t("e_text"); return;}
-  err.textContent=""; f.innerHTML=`<p style="margin:0;font-weight:700">${t("gb_ok")}</p>`;});
+/* Gästebuch: mit Server echte Einträge (GET /api/gaestebuch, nur freigegebene) und Code aus der Dankes-Mail (POST, erst nach Freigabe sichtbar) */
+if(HAS_API) $("#gbdemo").hidden=true;
+let GBL=null;
+function gbMonat(m){ return /^\d{4}-\d{2}$/.test(m||"") ? new Date(m+"-15T12:00:00").toLocaleDateString(LOC[L],{month:"long",year:"numeric"}) : ""; }
+function gbDraw(){ const box=$("#gbentries"); if(!GBL||!GBL.length){ box.className="empty"; box.setAttribute("data-t","gb_e"); box.textContent=t("gb_e"); return; }
+  box.className="gbl"; box.removeAttribute("data-t");
+  box.innerHTML=GBL.map(g=>`<div class="gbi"><p>${esc(g.text)}</p><div class="who">${esc(g.name)}${g.monat?` <span>· ${esc(gbMonat(g.monat))}</span>`:""}</div>${g.antwort?`<div class="ant"><b>${t("gb_ant")}:</b> ${esc(g.antwort)}</div>`:""}</div>`).join(""); }
+async function gbLoad(){ if(!HAS_API||GBL) return; try{ const r=await api("gaestebuch"); if(r.ok&&Array.isArray(r.e)){ GBL=r.e; gbDraw(); } }catch(x){} }
+function gbHash(){ const m=/^#gaestebuch=([A-Za-z0-9-]{6,24})$/.exec(location.hash); if(!m) return false;
+  show("gaestebuch"); $("#gbc").value=m[1].toUpperCase(); try{ history.replaceState(null,"","#gaestebuch"); }catch(x){} gbLoad(); setTimeout(()=>{ try{$("#gbform").scrollIntoView({block:"start"}); $("#gbn").focus({preventScroll:true});}catch(x){} },120); return true; }
+onSend("#gbform",async f=>{ const err=$("#gberr");
+  if(!$("#gbn").value.trim()||$("#gbt").value.trim().length<10){err.textContent=t("e_gbtext"); return;}
+  if(!$("#gbok").checked){err.textContent=t("e_gbok"); return;}
+  if(!HAS_API){ if($("#gbc").value.trim().toUpperCase()!=="VEO-TEST"){err.textContent=t("e_code"); return;}
+    err.textContent=""; f.innerHTML=`<p style="margin:0;font-weight:700">${t("gb_ok")}</p>`; return; }
+  if($("#gbc").value.replace(/[^a-z0-9]/gi,"").length<6){err.textContent=t("e_code"); return;}
+  const btn=$('#gbform [data-t="gb_send"]'); btn.disabled=true; err.textContent="";
+  let r; try{ r=await api("gaestebuch",{code:$("#gbc").value,name:$("#gbn").value,text:$("#gbt").value,ok:$("#gbok").checked,lang:LANGS[L],hp:$("#hp_g").value,ms:Date.now()-T0}); }catch(x){ r={status:0}; }
+  btn.disabled=false;
+  if(r.ok){ f.innerHTML=`<p style="margin:0;font-weight:700">${t("gb_ok2")}</p>`; return; }
+  const k={code:"e_code",frueh:"e_gbfrueh",alt:"e_gbalt",doppelt:"e_gbdup",name:"e_gbname",text:"e_gbtext",ok:"e_gbok"}[r.err];
+  err.textContent = r.status===429?t("e_limit"):t(k||"e_net"); });
 let MXS=null, MINFO=null; /* Inhalt und Buchung vom Server */
 onSend("#mform",async ()=>{ const code=$("#mcode").value.trim(), e=$("#merr");
   if(!HAS_API){ if(code.toUpperCase()!=="EIFEL"){ e.textContent=t("e_code"); return; } e.textContent=""; openMappe(); return; }
@@ -450,5 +468,5 @@ function buchHash(){ const m=/^#buchen=(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})(?
   show("buchen"); renderCal(); renderSum(); return true; }
 /* Links aus Bestätigung und Mails: …/#mietbedingungen bzw. …/#datenschutz öffnen den jeweiligen Text */
 function mbHash(){ const k={"#mietbedingungen":"mb","#datenschutz":"ds"}[location.hash]; if(!k) return false; legalDraw(k); openModal(); return true; }
-if(!mappeHash() && !buchHash() && !mbHash() && location.hash.length>1) show(location.hash.slice(1));
+if(!mappeHash() && !buchHash() && !mbHash() && !gbHash() && location.hash.length>1) show(location.hash.slice(1));
 }

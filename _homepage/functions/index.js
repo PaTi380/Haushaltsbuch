@@ -5,8 +5,9 @@
      POST /api/anfrage   Buchung (art "buchen") oder unverbindliche Anfrage (art "frage") von der Homepage → Verwaltungsprogramm + E-Mails
      POST /api/kontakt   Kontaktformular → E-Mail an die Gastgeber
      POST /api/mappe     Gästemappe mit Zugangscode aus der Buchungsbestätigung
+     GET  /api/gaestebuch  freigegebene Gästebuch-Einträge;  POST /api/gaestebuch  neuer Eintrag mit Code aus der Dankes-Mail (erst nach Freigabe sichtbar)
      POST /api/mail      E-Mail aus dem Verwaltungsprogramm über info@ (Login der Verwaltung)
-     täglich 18 Uhr     Erinnerungsmail Online-Check-in an Direktgäste (2 Tage vor Anreise, nicht abgehakt) + Kalender-Abgleich
+     täglich 18 Uhr     Erinnerungsmail Online-Check-in an Direktgäste (2 Tage vor Anreise, nicht abgehakt), Gästedaten älter als 12 Monate löschen, Kalender-Abgleich
      POST /api/kalender  Handy-Kalender (Google-Kalender, ID in den Verwaltungs-Einstellungen gcalId) auf den Stand des Verwaltungsprogramms bringen (Login der Verwaltung)
    Läuft als eigenes Konto fewo-functions (Datenbank, Postfach-Passwort, freigegebener Google-Kalender). */
 const { onRequest } = require("firebase-functions/v2/https");
@@ -24,7 +25,7 @@ const MAIL = "info@fewo-vulkaneifeloase.de";
 const APP_URL = "https://pati380.github.io/Haushaltsbuch/fewo.html";
 /* Auf der Test-Website gehen Mails an Gäste nur an diese Adressen */
 const TEST_ERLAUBT = ["tillgroessges@googlemail.com", "tillgroessges@gmail.com", "patrickmorbach84@gmail.com", MAIL];
-const TAGESLIMIT = { anfrage: 25, kontakt: 40, mappe: 300, mail: 150 };
+const TAGESLIMIT = { anfrage: 25, kontakt: 40, mappe: 300, mail: 150, gb: 30 };
 /* Verwaltungsprogramm: nur diese Google-Konten dürfen über info@ senden (wie die Firestore-Regeln) */
 const VERWALTUNG = ["tillgroessges@googlemail.com", "tillgroessges@gmail.com", "patrickmorbach84@gmail.com"];
 const ORIGINS = ["https://pati380.github.io"];
@@ -144,6 +145,32 @@ async function kontakt(req, res, test) {
   if (await tagesLimit("kontakt")) return send(res, 429, { ok: false, err: "limit" });
   const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test, APP_URL));
   if (!ok) return send(res, 503, { ok: false, err: "mail" });
+  send(res, 200, { ok: true });
+}
+
+/* Gästebuch: GET = freigegebene Einträge, POST = neuer Eintrag mit Code aus der Dankes-Mail (erst nach Freigabe sichtbar) */
+let gbCache = { t: 0, test: null, v: null };
+async function gaestebuchListe(req, res, test) {
+  if (!gbCache.v || gbCache.test !== test || Date.now() - gbCache.t > 60e3) {
+    const s = await db.doc("fewoverwaltung/gaestebuch").get();
+    gbCache = { t: Date.now(), test, v: L.gbOeffentlich((s.exists && s.data().m) || {}, test) };
+  }
+  send(res, 200, { ok: true, e: gbCache.v }, "public, max-age=60");
+}
+async function gaestebuchNeu(req, res, test) {
+  if (zuViel(ipOf(req), "gb", 6, 30)) return send(res, 429, { ok: false, err: "limit" });
+  const p = L.pruefeGb(req.body);
+  if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
+  if (await tagesLimit("gb")) return send(res, 429, { ok: false, err: "limit" });
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, bu, gb] = await Promise.all([db.getAll(...[y - 1, y].map(x => db.doc("fewo/" + x))), db.doc("fewoverwaltung/buchungen").get(), db.doc("fewoverwaltung/gaestebuch").get()]);
+  const b = L.gbBuchung({ ext: (bu.exists && bu.data().m) || {}, cores: snaps.flatMap(x => (x.exists && x.data().b) || []), code: p.d.code, today, test });
+  if (b.err) return send(res, 404, { ok: false, err: b.err });
+  const alle = (gb.exists && gb.data().m) || {};
+  if (Object.values(alle).some(x => x && x.bid === b.id)) return send(res, 409, { ok: false, err: "doppelt" });
+  const id = L.newId(), eintrag = { bid: b.id, name: p.d.name, text: p.d.text, lang: p.d.lang, am: new Date().toISOString(), monat: b.a.slice(0, 7), status: "neu", ...(b.e.hpTest ? { test: true } : {}) };
+  await db.doc("fewoverwaltung/gaestebuch").set({ m: { [id]: eintrag } }, { merge: true });
+  await mailSicher(await hostAdresse(), L.mailGbHost(eintrag, { test: !!b.e.hpTest, appUrl: APP_URL, label: `${b.a} bis ${b.ab}` }));
   send(res, 200, { ok: true });
 }
 
@@ -346,10 +373,12 @@ exports.api = onRequest({
   if (req.method === "OPTIONS") return res.status(204).send("");
   try {
     if (req.method === "GET" && pfad === "/frei") return await frei(req, res, test);
+    if (req.method === "GET" && pfad === "/gaestebuch") return await gaestebuchListe(req, res, test);
     if (req.method === "POST") {
       if (!/application\/json/.test(req.headers["content-type"] || "")) return send(res, 415, { ok: false, err: "format" });
       if (pfad === "/anfrage") return await anfrage(req, res, test);
       if (pfad === "/kontakt") return await kontakt(req, res, test);
+      if (pfad === "/gaestebuch") return await gaestebuchNeu(req, res, test);
       if (pfad === "/mappe") return await mappe(req, res, test);
       if (pfad === "/mail") return await mailVerwaltung(req, res);
       if (pfad === "/kalender") return await kalenderVerwaltung(req, res);

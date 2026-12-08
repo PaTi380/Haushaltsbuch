@@ -218,4 +218,24 @@ assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Me
   assert(!f("k2") && !f("k3") && !f("a2"), "jünger als 12 Monate / nichts zu tun / schon bereinigt");
   assert.strictEqual(f("a1").gName, "Gelöschte Anfrage"); assert.strictEqual(f("a1").notizen, ""); assert.strictEqual(f("a1").gFirma, "");
   assert.deepStrictEqual(R.mail, [{ id: "k1", liste: [{ am: "2025-07-01", an: "", betreff: "Bestätigung" }] }]); }
+/* 13. Gästebuch */
+{ const ok = { code: "ab2c-d3ef", name: "Familie Jansen", text: "Wunderschöne Tage, danke!", ok: true, ms: 5000, lang: "nl" };
+  assert.strictEqual(L.pruefeGb(ok).d.code, "AB2CD3EF"); assert.strictEqual(L.pruefeGb({ ...ok, ok: false }).err, "ok");
+  assert.strictEqual(L.pruefeGb({ ...ok, name: "x" }).err, "name"); assert.strictEqual(L.pruefeGb({ ...ok, name: "www.spam.de" }).err, "name");
+  assert.strictEqual(L.pruefeGb({ ...ok, text: "kurz" }).err, "text"); assert.strictEqual(L.pruefeGb({ ...ok, hp: "bot" }).err, "spam"); assert.strictEqual(L.pruefeGb({ ...ok, ms: 100 }).err, "spam");
+  const ext = { b1: { gbCode: "AB2CD3EF", status: "abgeschlossen" }, b2: { gbCode: "TESTCODE", hpTest: true, status: "bestaetigt", anreise: "2026-11-20", abreise: "2026-11-23" },
+    b3: { gbCode: "STORNO11", status: "storniert" } };
+  const cores = [{ id: "b1", a: "2026-11-01", ab: "2026-11-05" }, { id: "b3", a: "2026-11-01", ab: "2026-11-05" }];
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "AB2CD3EF", today: "2026-12-07" }).id, "b1");
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "AB2CD3EF", today: "2026-10-30" }).err, "frueh");
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "AB2CD3EF", today: "2027-03-10" }).err, "alt");
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "TESTCODE", today: "2026-12-07", test: false }).err, "code", "Test-Code nur auf der Test-Website");
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "TESTCODE", today: "2026-12-07", test: true }).id, "b2");
+  assert.strictEqual(L.gbBuchung({ ext, cores, code: "STORNO11", today: "2026-12-07" }).err, "code");
+  assert.strictEqual(L.gbBuchung({ ext: { b4: { gbCode: "KEINKERN" } }, cores, code: "KEINKERN", today: "2026-12-07" }).err, "code", "echte Buchung braucht den Kern");
+  const pub = L.gbOeffentlich({ a: { name: "A", text: "x", status: "ok", monat: "2026-08" }, b: { name: "B", text: "y", status: "neu", monat: "2026-09" },
+    c: { name: "C", text: "z", status: "ok", monat: "2026-10", antwort: "Danke!", bid: "geheim", lang: "de" }, d: { name: "D", text: "t", status: "ok", test: true, monat: "2026-11" } }, false);
+  assert.deepStrictEqual(pub, [{ name: "C", text: "z", monat: "2026-10", antwort: "Danke!" }, { name: "A", text: "x", monat: "2026-08", antwort: "" }]);
+  assert.strictEqual(L.gbOeffentlich({ d: { name: "D", text: "t", status: "ok", test: true } }, true).length, 1);
+  assert(L.mailGbHost({ name: "A", text: "Hallo", lang: "nl" }, { appUrl: "https://app", label: "x" }).text.includes("https://app#gaestebuch")); }
 console.log("Alle Tests bestanden.");
