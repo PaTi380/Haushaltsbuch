@@ -167,7 +167,7 @@ $$("[data-st]").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.st,
   if(k==="sauna") S.sauna=Math.max(0,Math.min(nights()||0,S.sauna+d));
   $("#o_"+k).value=S[k]; renderSum();}));
 $("#beruf").addEventListener("change",e=>{$("#firmaw").hidden=!e.target.checked; renderSum()});
-["hund","eauto"].forEach(id=>$("#"+id).addEventListener("change",renderSum));
+["hund","eauto"].forEach(id=>{ const x=$("#"+id); if(x) x.addEventListener("change",renderSum); });
 $$("input[name=rate]").forEach(r=>r.addEventListener("change",renderSum));
 const rateNR=()=>$("input[name=rate]:checked").value==="nr";
 /* Seit 08.12.2026 nur noch „Zahlungspflichtig buchen“ (Fragen vorab über das Kontaktformular). Ohne Auswahlfeld ist artF() immer false;
@@ -177,15 +177,18 @@ function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidd
   if(!b.disabled) b.innerHTML = f ? t("b_frage") : (L===0 ? DE.k_send : ((window.T_STATIC.k_send||[])[L-1] ?? DE.k_send)); }
 $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").textContent=""; updArt(); }));
 
+/* Hund: seit 08.12.2026 kein Häkchen mehr im Formular (Tills Wunsch: absolute Ausnahme, nur nach vorheriger Anfrage über das Kontaktformular).
+   Die Anzeige-Logik für q.hund bleibt als Reserve, falls das Feld wiederkommt. */
+const hundOn=()=>{ const x=$("#hund"); return !!x && x.checked; };
 function quote(){
   const n=nights(); if(!n) return null;
   const A=S.erw, Pp=S.erw+S.kind, nr=rateNR(), beruf=$("#beruf").checked;
-  const acc=privat(A,Pp,n,nr), gb=beruf?0:r2(P.gb*gbPers(A,Pp)*n), sauna=saunaPrice(S.sauna), dog=$("#hund").checked?P.dog:0;
+  const acc=privat(A,Pp,n,nr), gb=beruf?0:r2(P.gb*gbPers(A,Pp)*n), sauna=saunaPrice(S.sauna), dog=hundOn()?P.dog:0;
   const total=r2(acc+gb+sauna+dog), free=add(S.a,-P.storno);
   const late = free<today;
   const due = nr || free<=today ? null : free;
   const sto=r2(0.9*(acc+dog));   /* Stornokosten laut Mietbedingungen: 90 % der Unterkunft (mit Hund), ohne Gästebeitrag und vorab gebuchte Sauna */
-  return {n,A,Pp,nr,beruf,acc,gb,sauna,dog,hund:$("#hund").checked,sto,total,free,due,late,week:n>=P.weeklyAb};
+  return {n,A,Pp,nr,beruf,acc,gb,sauna,dog,hund:hundOn(),sto,total,free,due,late,week:n>=P.weeklyAb};
 }
 /* Storno, Zahlung (und Hund) als Zeilen – gleich in der Kurzfassung über dem Knopf und in „Ihr Preis“ */
 function msRows(q){ const r=(a,b)=>`<div class="msr"><span>${a}</span><span>${b}</span></div>`;
@@ -228,7 +231,7 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
 /* ---------- Echte Buchung an den Server ---------- */
 async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF();
   const v=id=>$("#"+id).value, c=id=>$("#"+id).checked;
-  const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:c("hund"),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
+  const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:hundOn(),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
     stamm:!frage&&c("stamm"),ankunft:frage?"":v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),adr:v("adr"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
     lang:LANGS[L],total:q.total,hp:v("hp_b"),ms:Date.now()-T0};
   btn.disabled=true; btn.textContent=t("sending");
