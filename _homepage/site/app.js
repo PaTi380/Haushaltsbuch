@@ -66,6 +66,7 @@ async function api(path,body){
   const r=await fetch("/api/"+path, body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});
   let j={}; try{ j=await r.json(); }catch(x){} return Object.assign({status:r.status}, j); }
 const fmtD=s=>pd(s).toLocaleDateString(LOC[L],{day:"numeric",month:"long",year:"numeric"});
+const fmtDn=s=>pd(s).toLocaleDateString(LOC[L],{day:"2-digit",month:"2-digit",year:"numeric"});
 const fmtDs=s=>pd(s).toLocaleDateString(LOC[L],{weekday:"short",day:"numeric",month:"short"});
 const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).format(x);
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100; /* wie Verwaltungsprogramm */
@@ -183,15 +184,22 @@ function quote(){
   const total=r2(acc+gb+sauna+dog), free=add(S.a,-P.storno);
   const late = free<today;
   const due = nr || free<=today ? null : free;
-  return {n,A,Pp,nr,beruf,acc,gb,sauna,dog,total,free,due,late,week:n>=P.weeklyAb};
+  const sto=r2(0.9*(acc+dog));   /* Stornokosten laut Mietbedingungen: 90 % der Unterkunft (mit Hund), ohne Gästebeitrag und vorab gebuchte Sauna */
+  return {n,A,Pp,nr,beruf,acc,gb,sauna,dog,hund:$("#hund").checked,sto,total,free,due,late,week:n>=P.weeklyAb};
 }
+/* Storno, Zahlung (und Hund) als Zeilen – gleich in der Kurzfassung über dem Knopf und in „Ihr Preis“ */
+function msRows(q){ const r=(a,b)=>`<div class="msr"><span>${a}</span><span>${b}</span></div>`;
+  return (q.hund?r(t("ms_dog"),t("ms_dog_d")):"")
+   +(q.nr||q.late ? r(t("ms_sto"),`${M(q.sto)} <span class="small">· ${t("ms_nofree")}</span>`) : r(t("ms_free"),t("ms_until",{d:fmtDn(q.free)}))+r(t("ms_after"),M(q.sto)))
+   +r(t("ms_pay"),q.due?t("ms_pay_d",{d:fmtDn(q.due)}):t("ms_pay_now"))
+   +`<p class="small msf">${t("ms_foot")}</p>`; }
 function renderSum(){
   const q=quote(), el=$("#sum");
   $("#r_flex_d").textContent = S.a ? (add(S.a,-P.storno)<today ? t("flex_late") : t("flex_d",{d:fmtD(add(S.a,-P.storno))})) : t("flex_d0");
   /* Kurzfassung direkt über dem Buchungsknopf (auch am Handy, wo die Preisübersicht erst unter dem Formular steht) */
   const ms=$("#minisum");
   if(!q){ el.innerHTML=`<h3>${t("sum_t")}</h3><p class="small">${t("sum_empty")}</p><p class="small">${t("paywith")}</p>`; if(ms) ms.innerHTML=`<span class="small" style="margin:0">${t("sum_empty")}</span>`; return; }
-  if(ms) ms.innerHTML=`<b>${fmtDs(S.a)} – ${fmtDs(S.b)}</b> · ${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}<br>${t("total")}: <b>${M(q.total)}</b><span class="small">${q.nr?t("st_nr"):q.late?t("st_late"):t("st_flex",{d:fmtD(q.free)})} ${t("due")}: ${q.due?t("due_d",{d:fmtD(q.due)}):t("due_now")}. ${t("paywith")}</span>`;
+  if(ms) ms.innerHTML=`<div class="msh"><b>${fmtDs(S.a)} – ${fmtDs(S.b)}</b><span>${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></div><div class="msr tot"><span>${t("total")}</span><b>${M(q.total)}</b></div>${msRows(q)}`;
   const row=(a,b,c="")=>`<tr class="${c}"><td>${a}</td><td>${b}</td></tr>`;
   el.innerHTML=`<h3>${t("sum_t")}</h3>
   <p style="margin:0 0 10px;font-weight:700">${fmtDs(S.a)} – ${fmtDs(S.b)}<br><span class="small">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})}</span></p>
@@ -199,14 +207,12 @@ function renderSum(){
    ${row(`${t("acc")}${q.week?` <span class="small">(${t("weekly")})</span>`:""}${q.nr?` <span class="small">(${t("nrate")})</span>`:""}`,M(q.acc))}
    ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:gbPers(q.A,q.Pp),n:q.n,g:M(P.gb)}),M(q.gb),"muted")}
    ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
-   ${q.dog?row(t("dog"),M(q.dog)):$("#hund").checked?row(t("dog"),t("dog_ab"),"muted"):""}
+   ${q.dog?row(t("dog"),M(q.dog)):""}
    ${row(t("total"),M(q.total),"tot")}
   </table>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
   ${$("#eauto").checked?`<p class="small">${t("eauto")}</p>`:""}
-  <p style="margin:12px 0 4px;font-weight:700">${t("due")}: ${q.due?t("due_d",{d:fmtD(q.due)}):t("due_now")}</p>
-  <p class="small" style="margin:0">${q.nr?t("st_nr"):q.late?t("st_late"):t("st_flex",{d:fmtD(q.free)})}</p>
-  <p class="small" style="margin:8px 0 0">${t("paywith")}</p>`;
+  <div class="mstab">${msRows(q)}</div>`;
   if(S.sauna>q.n){S.sauna=q.n; $("#o_sauna").value=q.n;}
 }
 
@@ -239,7 +245,7 @@ function showReal(q,r,D,em){ const due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_n
   const li=(i,a,b)=>`<li class="${i<2?"done":i===2?"now":""}"><span class="dot">${i<2?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
   const note = r.mail ? t("ok_mail",{e:esc(em)}) : r.testOhneMail ? t("ok_testmail") : t("ok_nomail");
   $("#mbody").innerHTML=`<h3>${t("ok_t2")}</h3><p style="font-weight:700;margin:0 0 6px">${fmtD(D.a)} – ${fmtD(D.b)}</p><p class="small" style="margin:0 0 12px">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})} · ${M(r.total??q.total)}</p><p>${note}</p>
-   <ol class="tl">${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d"))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
+   <ol class="tl">${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d")+(q.hund?t("tl2_dog"):""))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
   openModal(); }
 function showFrage(q,r,D,em){ const note = !HAS_API ? "" : r.mail ? t("ok_mail",{e:esc(em)}) : r.testOhneMail ? t("ok_testmail") : t("okf_nomail");
   $("#mbody").innerHTML=`<h3>${t("okf_t")}</h3><p style="font-weight:700;margin:0 0 6px">${fmtD(D.a)} – ${fmtD(D.b)}</p><p class="small" style="margin:0 0 12px">${t("nights",{n:q.n})} · ${t("persons",{n:q.Pp})} · ${M(r.total??q.total)}</p>${note?`<p>${note}</p>`:""}<p>${t("okf_p")}</p>
@@ -255,9 +261,9 @@ function showDone(q){ flow={q,stage:1,dep:0}; drawFlow(); openModal(); }
 function drawFlow(){
   const {q,stage}=flow, due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
   const li=(i,a,b)=>`<li class="${i<stage?"done":i===stage?"now":""}"><span class="dot">${i<stage?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
-  const mail=[`Neue Anfrage – Vulkaneifeloase`,`${$("#nm").value} · ${$("#em").value}${$("#tel").value?" · "+$("#tel").value:""}`,`${fmtD(S.a)} – ${fmtD(S.b)} (${q.n} Nächte)`,`${q.A} Erwachsene, ${S.kind} Kinder · Rate: ${q.nr?"nicht erstattbar":"flexibel"}`,`Sauna vorab: ${S.sauna} Tage · Hund: ${q.dog?"ja (Freigabe nötig)":"nein"} · E-Auto: ${$("#eauto").checked?"ja":"nein"}`,`${q.beruf?"Beruflich: "+$("#firma").value+"\n":""}Ankunft ca. ${$("#ankunft").value} Uhr · ${$("#stamm").checked?"war schon einmal zu Gast (kontaktlos möglich)":"erster Besuch – persönlich begrüßen"}`,`Gesamt ${M(q.total)} (Kaution legt ihr bei der Bestätigung fest)`,$("#msg").value?`Nachricht: ${$("#msg").value}`:""].filter(Boolean).join("\n");
+  const mail=[`Neue Anfrage – Vulkaneifeloase`,`${$("#nm").value} · ${$("#em").value}${$("#tel").value?" · "+$("#tel").value:""}`,`${fmtD(S.a)} – ${fmtD(S.b)} (${q.n} Nächte)`,`${q.A} Erwachsene, ${S.kind} Kinder · Rate: ${q.nr?"nicht erstattbar":"flexibel"}`,`Sauna vorab: ${S.sauna} Tage · Hund: ${q.hund?"ja (Freigabe und Preis absprechen)":"nein"} · E-Auto: ${$("#eauto").checked?"ja":"nein"}`,`${q.beruf?"Beruflich: "+$("#firma").value+"\n":""}Ankunft ca. ${$("#ankunft").value} Uhr · ${$("#stamm").checked?"war schon einmal zu Gast (kontaktlos möglich)":"erster Besuch – persönlich begrüßen"}`,`Gesamt ${M(q.total)} (Kaution legt ihr bei der Bestätigung fest)`,$("#msg").value?`Nachricht: ${$("#msg").value}`:""].filter(Boolean).join("\n");
   let h=`<h3>${t("ok_t")}</h3><p class="small">${t("ok_note")}</p><ol class="tl">
-   ${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d"))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
+   ${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d")+(q.hund?t("tl2_dog"):""))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
   if(stage===2) h+=`<div class="card" style="background:var(--soft)"><b class="small">${t("dep_choose")}</b><div class="paym">${[0,100,150,200].map(v=>`<button type="button" data-dep="${v}" class="${v===flow.dep?"on":""}">${v?M(v):t("dep_none")}</button>`).join("")}</div><button class="btn" data-act="host">${t("host_ok")}</button></div>`;
   if(stage===3) h+=`<button class="btn" data-act="pay">${t("paynow")}</button>`;
   if(stage>=4) h+=`<div class="card" style="background:var(--soft)"><p style="margin:0 0 10px">${t("pay_ok")}</p><p style="margin:0 0 12px"><b>${t("adr_after")}:</b><br>${ADR}</p><a class="btn ghost" href="${AVS}">${t("avs")}</a></div>`;
@@ -442,17 +448,58 @@ const ROOMS=[["wohn",[[3.25,0],[8.85,0],[8.85,3.93],[7.62,3.93],[7.15,2.55],[6.8
  ["bad",[[3.25,3.1],[5.02,3.1],[5.84,5.1],[3.25,5.1]]],
  ["s2",[[3.25,5.2],[5.86,5.2],[6.9,8.0],[3.25,8.0]]],
  ["flur",[[5.45,3.97],[11.7,3.97],[11.7,5.18],[8.88,5.18],[8.88,6.65],[6.39,6.65]]]];
-/* [x0,y0,x1,y1,Höhe,Art] – Art: w weiß, d dunkel, t Holz, c Stuhl, s Sofa, b Bett (Decke oben), x Sanitär, sa Saunaholz, g Glas */
+/* Möbel skizzenhaft nach den Fotos: Teile als Prismen (Grundriss in Metern, Höhe z in Metern; Darstellung 1 m = V Einheiten).
+   Positionen sind geschätzt (Fotos, keine Maße) – bei Abweichungen einfach hier verschieben. */
+const MAT={wood:"#c9a06b",white:"#f2efe9",dark:"#4a4f56",black:"#2e3136",grey:"#757d86",grey2:"#8d959e",green:"#94aa9b",pillow:"#fbfaf6",glass:"#b9dbe6",sauna:"#dcaa73",stone:"#8b8680",tv:"#1f2226",plant:"#5e8f4f",pot:"#d9d2c4",tubin:"#d3e2e8",stool:"#c9bfad",gabion:"#9a8c7b"};
+const R4=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+const box=(x0,y0,x1,y1,z0,z1,c,a)=>({p:R4(x0,y0,x1,y1),z0,z1,c,a});
+const ell=(cx,cy,rx,ry,z0,z1,c,n=20,a)=>({p:[...Array(n)].map((_,i)=>[cx+rx*Math.cos(i/n*2*Math.PI),cy+ry*Math.sin(i/n*2*Math.PI)]),z0,z1,c,a});
+/* lokales Rechteck: u entlang der Seite „side“ (n/s/w/e), v von dieser Seite nach innen */
+const loc=(x0,y0,x1,y1,side)=>(u0,u1,v0,v1)=>{ const W=(side==="n"||side==="s")?x1-x0:y1-y0;
+  if(side==="n") return [x0+u0,y0+v0,x0+u1,y0+v1]; if(side==="s") return [x0+u0,y1-v1,x0+u1,y1-v0];
+  if(side==="w") return [x0+v0,y0+u0,x0+v1,y0+u1]; return [x1-v1,y0+u0,x1-v0,y0+u1]; };
+const span=(x0,y0,x1,y1,side)=>(side==="n"||side==="s")?[x1-x0,y1-y0]:[y1-y0,x1-x0];
+function table(x0,y0,x1,y1,h=.75,c="wood"){ const l=.05,i=.03; return [[x0+i,y0+i],[x1-i-l,y0+i],[x1-i-l,y1-i-l],[x0+i,y1-i-l]].map(([x,y])=>box(x,y,x+l,y+l,0,h-.035,c)).concat([box(x0,y0,x1,y1,h-.035,h,c)]); }
+function chair(cx,cy,back,c="black"){ const s=.21,l=.03, P=[[cx-s,cy-s],[cx+s-l,cy-s],[cx+s-l,cy+s-l],[cx-s,cy+s-l]].map(([x,y])=>box(x,y,x+l,y+l,0,.44,c));
+  P.push(box(cx-s,cy-s,cx+s,cy+s,.44,.48,c)); const t=.04;
+  P.push(back==="n"?box(cx-s,cy-s,cx+s,cy-s+t,.48,.92,c):back==="s"?box(cx-s,cy+s-t,cx+s,cy+s,.48,.92,c):back==="w"?box(cx-s,cy-s,cx-s+t,cy+s,.48,.92,c):box(cx+s-t,cy-s,cx+s,cy+s,.48,.92,c)); return P; }
+function bed(x0,y0,x1,y1,head){ const L=loc(x0,y0,x1,y1,head), [w,len]=span(x0,y0,x1,y1,head), r=a=>box(...a.slice(0,4),a[4],a[5],a[6]);
+  const P=[r([...L(0,w,0,len),0,.3,"wood"]), r([...L(.04,w-.04,.06,len-.03),.3,.46,"white"]), r([...L(.02,w-.02,len*.34,len-.01),.46,.51,"green"])];
+  const n=w>1.3?2:1, pw=(w-.24)/n; for(let i=0;i<n;i++) P.push(r([...L(.1+i*(pw+.04),.1+i*(pw+.04)+pw,.1,.46),.46,.57,"pillow"]));
+  P.push(r([...L(0,w,0,.06),0,.92,"wood"])); return P; }
+function sofa(x0,y0,x1,y1,back){ const L=loc(x0,y0,x1,y1,back), [w,d]=span(x0,y0,x1,y1,back), r=(a,z0,z1,c)=>box(...a,z0,z1,c), am=.2;
+  return [r(L(am,w-am,.2,d),0,.4,"grey"), r(L(0,w,0,.2),0,.82,"grey"), r(L(0,am,.2,d),0,.6,"grey"), r(L(w-am,w,.2,d),0,.6,"grey"),
+    r(L(am+.02,w/2-.01,.24,d-.03),.4,.48,"grey2"), r(L(w/2+.01,w-am-.02,.24,d-.03),.4,.48,"grey2")]; }
+const plant=(cx,cy)=>[ell(cx,cy,.13,.13,0,.28,"pot",14), ell(cx,cy,.28,.28,.28,.62,"plant",14)];
+function qcircle(cx,cy,r,z0,z1,c,a,sx=-1,sy=1){ const p=[[cx,cy]]; for(let i=0;i<=8;i++){const t=i/8*Math.PI/2; p.push([cx+sx*r*Math.cos(t),cy+sy*r*Math.sin(t)]);} return {p,z0,z1,c,a}; }
 const FURN=[
- [0.2,0.1,2.3,0.7,0.9,"w"],[2.3,0.1,2.95,0.7,1.0,"d"],[1.4,1.8,2.4,2.55,0.75,"t"],[1.7,2.65,2.1,3.05,0.45,"c"],                 /* Küche: Küchenzeile, Hochschrank, Tisch, Stuhl */
- [6.2,0.15,8.6,0.45,0.8,"s"],[6.2,0.45,8.6,1.05,0.42,"s"],[6.95,1.45,7.5,1.95,0.45,"t"],                                       /* Wohnzimmer: Sofa, Beistelltisch */
- [3.35,0.9,3.8,2.3,0.5,"t"],[3.42,1.05,3.52,2.15,0.95,"d"],[4.4,0.15,5.4,0.75,0.75,"t"],[4.55,0.85,4.95,1.25,0.45,"c"],[5.0,0.85,5.4,1.25,0.45,"c"], /* TV, Tisch mit 2 Stühlen */
- [9.8,0.9,11.45,2.9,0.45,"b"],[11.45,0.9,11.6,2.9,0.8,"t"],[11.15,0.4,11.6,0.85,0.5,"t"],[11.15,2.95,11.6,3.4,0.5,"t"],[8.95,0.1,9.55,1.3,1.0,"w"], /* Schlafzimmer 1: Doppelbett, Nachttische, Schrank */
- [3.35,5.9,4.3,7.75,0.45,"b"],[3.35,7.75,4.3,7.9,0.75,"t"],[3.35,5.35,3.8,5.8,0.5,"t"],[4.9,6.9,5.7,7.7,0.75,"t"],[5.0,6.45,5.4,6.85,0.45,"c"],[5.75,7.1,6.15,7.5,0.45,"c"], /* Schlafzimmer 2 */
- [3.4,3.3,4.2,5.0,0.55,"x"],[4.6,4.55,5.4,5.05,0.85,"x"],[4.4,3.2,4.8,3.75,0.4,"x"],                                            /* Bad: Wanne, Waschtisch, WC */
- [0.2,3.4,2.0,5.0,1.0,"sa"],[2.2,3.4,3.1,4.3,1.0,"g"],                                                                         /* Sauna und Dusche */
- [6.9,6.15,7.7,6.55,0.45,"t"],[8.78,5.35,8.88,6.4,0.9,"d"],[10.2,4.05,11.2,4.17,0.9,"d"]];                                     /* Flur: Bank, Garderobe, Spiegel */
-const FCOL={w:["#efebe3","#d9d3c6"],d:["#4b4f54"],t:["#c79d65"],c:["#3a3d42"],s:["#66707a"],b:["#a3b4a7","#c79d65"],x:["#f8f8f6","#dcdcd8"],sa:["#d38a4e"],g:["#a9cbd6"]};
+ /* Küche: Küchenzeile mit Kühlschrank und Hochschrank, Arbeitsplatte mit Kaffeemaschine, Tisch mit Stuhl */
+ {r:"kueche",p:[box(.15,.9,.75,2.2,0,.86,"white"),box(.13,.88,.77,2.22,.86,.9,"wood")]},
+ {r:"kueche",p:[box(.15,2.2,.75,2.85,0,2.05,"dark")]},
+ {r:"kueche",p:[box(.15,.12,1.35,.72,0,.86,"dark"),box(.13,.1,1.37,.74,.86,.9,"wood"),box(.3,.2,.62,.5,.9,1.28,"black")]},
+ {r:"kueche",p:table(1.85,2.15,2.75,2.95)},{r:"kueche",p:chair(2.3,1.88,"n")},
+ /* Wohnzimmer: Sofa unter den Fenstern, Beistelltisch, TV-Möbel, Hocker, Pflanze, Schreibtisch mit Stuhl, zweiter Stuhl */
+ {r:"wohn",p:sofa(3.7,.08,5.6,.98,"n")},{r:"wohn",p:[box(5.75,.62,6.15,1.0,.66,.69,"black"),box(5.75,.62,5.79,1.0,0,.66,"black")]},
+ {r:"wohn",p:[box(4.1,2.55,5.0,2.95,0,.06,"wood"),box(4.1,2.55,4.14,2.95,.06,.5,"wood"),box(4.96,2.55,5.0,2.95,.06,.5,"wood"),box(4.1,2.55,5.0,2.95,.5,.55,"wood"),box(4.25,2.76,4.85,2.8,.55,1.22,"tv")]},
+ {r:"wohn",p:[box(3.32,1.6,3.72,2.4,0,.4,"stool")]},{r:"wohn",p:plant(3.55,1.25)},
+ {r:"wohn",p:table(7.7,.06,8.75,.56)},{r:"wohn",p:chair(8.2,.82,"s")},{r:"wohn",p:chair(8.55,1.55,"e")},
+ /* Schlafzimmer 1: Doppelbett (Kopf an der Wand mit dem Seebild), Nachttische, Kleiderschrank, Klappstuhl */
+ {r:"s1",p:bed(9.6,.45,11.62,2.25,"e")},{r:"s1",p:[box(11.2,.05,11.6,.4,0,.5,"wood")]},{r:"s1",p:[box(11.2,2.3,11.6,2.65,0,.5,"wood")]},
+ {r:"s1",p:[box(11.06,2.85,11.66,3.9,0,2.0,"white"),box(11.04,3.36,11.06,3.39,.1,1.9,"dark")]},{r:"s1",p:chair(10.6,3.4,"e","white")},
+ /* Schlafzimmer 2: Einzelbett mit Nachttisch, Tisch mit zwei Stühlen, Kommode */
+ {r:"s2",p:bed(3.32,5.3,4.27,7.35,"n")},{r:"s2",p:[box(4.32,5.3,4.75,5.7,0,.5,"wood")]},
+ {r:"s2",p:table(4.95,6.25,5.75,6.95)},{r:"s2",p:chair(5.15,7.2,"s")},{r:"s2",p:chair(5.6,7.2,"s")},
+ {r:"s2",p:[box(4.5,7.55,5.3,7.95,0,.85,"gabion")]},
+ /* Bad: freistehende Wanne, WC, Waschtisch */
+ {r:"bad",p:[ell(3.72,4.05,.38,.82,0,.55,"white"),ell(3.72,4.05,.3,.72,.55,.56,"tubin")]},
+ {r:"bad",p:[ell(4.45,4.82,.19,.26,.2,.42,"white",16)]},
+ {r:"bad",p:[box(4.9,4.62,5.55,5.06,.35,.82,"white"),ell(5.22,4.82,.22,.14,.82,.83,"tubin",16)]},
+ /* Wellness: Saunakabine mit Liegen über Eck und Ofen, daneben die Duschkabine */
+ {r:"sauna",p:[box(.15,3.35,2.1,5.3,0,.03,"sauna"),box(.15,3.35,.75,5.3,.82,.88,"sauna"),box(.75,3.35,2.1,3.95,.82,.88,"sauna"),box(.75,3.95,1.15,5.3,.4,.46,"sauna"),
+   box(1.6,4.8,2.05,5.25,0,.7,"dark"),box(1.62,4.82,2.03,5.23,.7,.78,"stone"),box(2.06,3.35,2.1,5.3,.03,2.0,"glass",.3),box(.15,5.26,2.06,5.3,.03,2.0,"glass",.3)]},
+ {r:"sauna",p:[qcircle(3.13,3.35,.85,0,.12,"white"),qcircle(3.13,3.35,.85,.12,2.0,"glass",.32)]},
+ /* Flur: Bank, Schrank, Garderobe */
+ {r:"flur",p:[box(6.95,6.22,7.7,6.6,0,.45,"stool")]},{r:"flur",p:[box(8.25,6.0,8.83,6.6,0,1.9,"white")]},{r:"flur",p:[box(8.8,5.35,8.86,6.0,1.6,1.68,"wood")]}];
 const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
 const cv=$("#cv"), ctx=cv.getContext("2d"), stage=$("#stage"); let yaw=-0.6, pitch=0.95, cur="wohn"; const lbls={};
 ROOMS.forEach(r=>{const s=document.createElement("span"); s.className="lbl"; s.dataset.room=r[0]; stage.appendChild(s); lbls[r[0]]=s; s.addEventListener("click",ev=>{ev.stopPropagation(); room(r[0])});});
@@ -469,34 +516,45 @@ $("#rphotos").addEventListener("click",e=>{const b=e.target.closest("[data-ph]")
 function draw(){
   const W=stage.clientWidth,H=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1); cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
   const col=v=>{const e=document.createElement("i"); e.style.color=`var(${v})`; stage.appendChild(e); const c=getComputedStyle(e).color; e.remove(); return c;};
-  const cx=5.9, cy=4.0, sc=Math.min(W,H*1.5)/14.5, ox=W/2, oy=H/2+10, wh=1.0;
-  const pr=(x,y,z)=>{const X=x-cx,Y=y-cy,xr=X*Math.cos(yaw)-Y*Math.sin(yaw),yr=X*Math.sin(yaw)+Y*Math.cos(yaw); return [ox+xr*sc, oy+yr*sc*Math.cos(pitch)-z*sc*Math.sin(pitch), yr];};
-  const faces=[], sy=Math.sin(yaw), cyw=Math.cos(yaw);
+  const cx=5.9, cy=4.0, sc=Math.min(W,H*1.5)/15.5, ox=W/2, oy=H/2+10, wh=1.0, ws=.36, V=.42;
+  const sy=Math.sin(yaw), cyw=Math.cos(yaw);
+  const pr=(x,y,z)=>{const X=x-cx,Y=y-cy,xr=X*cyw-Y*sy,yr=X*sy+Y*cyw; return [ox+xr*sc, oy+yr*sc*Math.cos(pitch)-z*sc*Math.sin(pitch), yr];};
   const inPoly=(x,y,p)=>{let ins=false; for(let i=0,j=p.length-1;i<p.length;j=i++){ if(((p[i][1]>y)!==(p[j][1]>y))&&(x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])) ins=!ins; } return ins;};
-  ROOMS.forEach(([k,c])=>{
-    faces.push({k,floor:1,pts:c.map(p=>pr(p[0],p[1],0)),d:-99});
-    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],wh),pr(a[0],a[1],wh)];
-      /* Außennormale der Wand: zeigt sie zum Betrachter, ist es eine vordere Wand – die wird fast durchsichtig, damit man die Möbel sieht */
-      const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1; let nx=dy/l, ny=-dx/l; if(inPoly((a[0]+b[0])/2+nx*.05,(a[1]+b[1])/2+ny*.05,c)){nx=-nx; ny=-ny;}
-      faces.push({k,pts:p,d:(p[0][2]+p[1][2])/2,front:nx*sy+ny*cyw>0.2});}});
-  /* Möbel skizzenhaft nach den Fotos (Quader in Metern, Höhe auf die Wandhöhe begrenzt) */
-  FURN.forEach(([x0,y0,x1,y1,h,ty])=>{ const z=Math.min(h,wh*.96), m=pr((x0+x1)/2,(y0+y1)/2,0);
-    const c4=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]], sides=[];
-    for(let i=0;i<4;i++){const a=c4[i],b=c4[(i+1)%4]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],z),pr(a[0],a[1],z)]; sides.push({pts:p,d:(p[0][2]+p[1][2])/2,sh:i%2?.72:.86});}
-    sides.sort((a,b)=>a.d-b.d); faces.push({box:1,ty,sides,top:c4.map(p=>pr(p[0],p[1],z)),d:m[2]}); });
-  faces.sort((a,b)=>a.d-b.d);
   const green=col("--moss"), sun=col("--sun"), card=col("--card"), line=col("--green");
-  const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16); return `rgb(${(n>>16&255)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`;};
   const poly=pts=>{ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();};
-  faces.forEach(f=>{
-    if(f.box){ const C=FCOL[f.ty]||FCOL.t; ctx.globalAlpha=f.ty==="g"?.55:1; ctx.lineWidth=.8; ctx.strokeStyle="rgba(40,40,40,.45)";
-      f.sides.forEach(s=>{poly(s.pts); ctx.fillStyle=shade(C[1]||C[0],s.sh); ctx.fill(); ctx.stroke();});
-      poly(f.top); ctx.fillStyle=C[0]; ctx.fill(); ctx.stroke(); ctx.globalAlpha=1; return; }
-    poly(f.pts);
-    if(f.floor){ctx.fillStyle=f.k===cur?sun:green; ctx.globalAlpha=f.k===cur?.55:.22; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1; ctx.stroke();}
-    else {ctx.fillStyle=card; ctx.globalAlpha=f.front?.16:.82; ctx.fill(); ctx.globalAlpha=f.front?.55:1; ctx.strokeStyle=line; ctx.lineWidth=1.2; ctx.stroke(); ctx.globalAlpha=1;}});
+  /* Wände: Außenwände hinten in voller Höhe, alle anderen (Innenwände, vordere Außenwände) niedrig – so bleiben Räume und Möbel sichtbar */
+  const floors=[], ext=[], rooms=[];
+  ROOMS.forEach(([k,c])=>{ const m=ctr(c), R={k,d:pr(m[0],m[1],0)[2],back:[],front:[],items:[]};
+    floors.push({k,pts:c.map(p=>pr(p[0],p[1],0))});
+    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length], dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1; let nx=dy/l, ny=-dx/l;
+      const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2; if(inPoly(mx+nx*.05,my+ny*.05,c)){nx=-nx; ny=-ny;}
+      const inner=ROOMS.some(([k2,c2])=>k2!==k&&inPoly(mx+nx*.2,my+ny*.2,c2)), front=nx*sy+ny*cyw>0.02;
+      const mk=h=>{const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],h),pr(a[0],a[1],h)]; return {pts:p,d:(p[0][2]+p[1][2])/2};};
+      if(!inner&&!front) ext.push(mk(wh)); else (front?R.front:R.back).push(mk(ws));}
+    rooms.push(R);});
+  FURN.forEach(it=>{ const R=rooms.find(r=>r.k===it.r); if(!R) return; let s=0,n=0; it.p.forEach(q=>q.p.forEach(([x,y])=>{s+=pr(x,y,0)[2];n++;})); R.items.push({p:it.p,d:s/n}); });
+  floors.forEach(f=>{poly(f.pts); ctx.fillStyle=f.k===cur?sun:green; ctx.globalAlpha=f.k===cur?.5:.2; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1; ctx.stroke();});
+  const wall=w=>{poly(w.pts); ctx.fillStyle=card; ctx.globalAlpha=.9; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1.1; ctx.stroke();};
+  const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16); return `rgb(${Math.min(255,(n>>16&255)*f)|0},${Math.min(255,(n>>8&255)*f)|0},${Math.min(255,(n&255)*f)|0})`;};
+  /* Teil eines Möbels: sichtbare Seiten (Normale zum Betrachter), dann Deckfläche; Licht kommt von Nordwesten */
+  const part=q=>{ const P=q.p, c=MAT[q.c]||q.c, z0=q.z0*V, z1=q.z1*V, small=Math.abs((P[2]||P[1])[0]-P[0][0])<.08||Math.abs((P[2]||P[1])[1]-P[0][1])<.08;
+    let gx=0,gy=0; P.forEach(p=>{gx+=p[0];gy+=p[1];}); gx/=P.length; gy/=P.length;
+    ctx.globalAlpha=q.a||1; ctx.lineWidth=small?.5:.7; ctx.strokeStyle=q.c==="glass"?"rgba(70,120,140,.7)":"rgba(30,30,30,.42)";
+    for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length]; let nx=b[1]-a[1], ny=-(b[0]-a[0]); const l=Math.hypot(nx,ny)||1; nx/=l; ny/=l;
+      if(nx*((a[0]+b[0])/2-gx)+ny*((a[1]+b[1])/2-gy)<0){nx=-nx; ny=-ny;}
+      if(nx*sy+ny*cyw<=0) continue;
+      poly([pr(a[0],a[1],z0),pr(b[0],b[1],z0),pr(b[0],b[1],z1),pr(a[0],a[1],z1)]); ctx.fillStyle=shade(c,.74+.16*Math.max(0,-.6*nx-.8*ny)); ctx.fill(); ctx.stroke();}
+    poly(P.map(p=>pr(p[0],p[1],z1))); ctx.fillStyle=c; ctx.fill(); ctx.stroke(); ctx.globalAlpha=1; };
+  /* Reihenfolge innerhalb eines Möbels: Liegt ein Teil auf einem anderen, zuerst das untere, sonst das hintere zuerst */
+  const bb=q=>{let a=[1e9,1e9,-1e9,-1e9]; q.p.forEach(([x,y])=>{a=[Math.min(a[0],x),Math.min(a[1],y),Math.max(a[2],x),Math.max(a[3],y)];}); return a;};
+  const dep=q=>{let s=0; q.p.forEach(([x,y])=>s+=pr(x,y,0)[2]); return s/q.p.length;};
+  const cmp=(A,B)=>{ const a=bb(A), b=bb(B), ov=a[0]<b[2]-.005&&b[0]<a[2]-.005&&a[1]<b[3]-.005&&b[1]<a[3]-.005;
+    if(ov){ if(A.z1<=B.z0+.001) return -1; if(B.z1<=A.z0+.001) return 1; } return dep(A)-dep(B); };
+  const item=it=>{ const ps=it.p.slice(); for(let i=1;i<ps.length;i++){ for(let j=i;j>0&&cmp(ps[j-1],ps[j])>0;j--){const t=ps[j]; ps[j]=ps[j-1]; ps[j-1]=t;} } ps.forEach(part); };
+  ext.sort((a,b)=>a.d-b.d).forEach(wall);
+  rooms.sort((a,b)=>a.d-b.d).forEach(R=>{ R.back.sort((a,b)=>a.d-b.d).forEach(wall); R.items.sort((a,b)=>a.d-b.d).forEach(item); R.front.sort((a,b)=>a.d-b.d).forEach(wall); });
   ROOMS.forEach(([k,c])=>{const m=ctr(c), p=pr(m[0],m[1],wh*1.25); lbls[k].style.left=p[0]+"px"; lbls[k].style.top=p[1]+"px";});
-  window.__floors=faces.filter(f=>f.floor);
+  window.__floors=floors;
 }
 let drag=null;
 stage.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false}; stage.setPointerCapture(e.pointerId); stage.style.cursor="grabbing";});
