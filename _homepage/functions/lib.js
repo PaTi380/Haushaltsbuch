@@ -364,6 +364,36 @@ function extRecord(d, { today, test, id, vorher }) {
   };
 }
 
+/* ---------- Gästedaten nach 12 Monaten löschen (täglich, Tills Wunsch 08.12.2026; so steht es in der Datenschutzerklärung) ----------
+   Kontaktdaten (wie der Knopf im Verwaltungsprogramm, PURGE_KEYS) plus Nachricht und Telefonzeile in den Notizen; Anfragen ohne Buchung
+   (offen, unverbindlich, abgelehnt – nie mit Haushaltsbuch-Kern, nie Booking/Airbnb) werden zusätzlich anonymisiert. Name und Beträge
+   echter Buchungen bleiben (Aufbewahrungspflicht). Im Mail-Verlauf wird die Empfängeradresse geleert. */
+const BEREINIGT = ["gStrasse", "gPlz", "gOrt", "gLand", "gGeb", "gEmail", "gTel", "begleit", "hpNachricht"];
+function bereinigung({ ext = {}, cores = [], maillog = {}, today }) {
+  const grenze = add(today, -365), kern = new Map(cores.filter(c => c && c.id).map(c => [c.id, c])), aend = [], mail = [];
+  const leer = v => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+  for (const [id, e] of Object.entries(ext || {})) {
+    if (!e || typeof e !== "object") continue;
+    const c = kern.get(id), last = [e.abreise, c && c.ab, e.created].filter(validIso).sort().pop();
+    if (!last || last >= grenze) continue;
+    const f = {};
+    for (const k of BEREINIGT) if (!leer(e[k])) f[k] = Array.isArray(e[k]) ? [] : "";
+    const ohneBuchung = !c && (e.channel || "direkt") === "direkt" && (e.abgelehnt || e.unverbindlich || (e.status || "anfrage") === "anfrage");
+    if (ohneBuchung) {
+      if (e.gName && e.gName !== "Gelöschte Anfrage") f.gName = "Gelöschte Anfrage";
+      for (const k of ["gFirma", "gFirmaAdr", "notizen", "sonder"]) if (!leer(e[k])) f[k] = "";
+    } else if (typeof e.notizen === "string") {
+      const n = e.notizen.split("\n").filter(z => !/^(Telefon|Nachricht des Gastes):/.test(z)).join("\n");
+      if (n !== e.notizen) f.notizen = n;
+    }
+    if (!Object.keys(f).length) continue;
+    f.datenGeloescht = today; aend.push({ id, f });
+    const ml = maillog && maillog[id];
+    if (Array.isArray(ml) && ml.some(x => x && x.an)) mail.push({ id, liste: ml.map(x => (x && x.an ? { ...x, an: "" } : x)) });
+  }
+  return { aend, mail };
+}
+
 /* ---------- E-Mail-Texte ---------- */
 const LOC = { de: "de-DE", en: "en-GB", fr: "fr-FR", nl: "nl-NL" };
 const fmtD = (s, l) => new Date(pd(s)).toLocaleDateString(LOC[l], { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -485,5 +515,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

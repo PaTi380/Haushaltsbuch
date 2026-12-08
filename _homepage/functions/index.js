@@ -306,11 +306,28 @@ async function meldeErinnerungen() {
   logger.info("Erinnerungen Online-Check-in", { faellig: faellig.length, gesendet });
   return { ok: true, faellig: faellig.length, gesendet };
 }
+/* Gästedaten älter als 12 Monate löschen (täglich 18 Uhr), Regeln in L.bereinigung */
+async function datenBereinigen() {
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, bu, ml] = await Promise.all([db.getAll(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => db.doc("fewo/" + (y - 7 + i)))),
+    db.doc("fewoverwaltung/buchungen").get(), db.doc("fewoverwaltung/maillog").get()]);
+  const { aend, mail } = L.bereinigung({ cores: snaps.flatMap(x => (x.exists && x.data().b) || []), ext: (bu.exists && bu.data().m) || {},
+    maillog: (ml.exists && ml.data().m) || {}, today });
+  const FP = admin.firestore.FieldPath;
+  for (const { id, f } of aend) {
+    const args = []; for (const [k, v] of Object.entries(f)) args.push(new FP("m", id, k), v);
+    await db.doc("fewoverwaltung/buchungen").update(...args);
+  }
+  for (const { id, liste } of mail) await db.doc("fewoverwaltung/maillog").update(new FP("m", id), liste);
+  logger.info("Gästedaten bereinigt", { buchungen: aend.length, mailverlauf: mail.length });
+  return { ok: true, buchungen: aend.length };
+}
 exports.taeglich = onSchedule({
   schedule: "0 18 * * *", timeZone: "Europe/Berlin", region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 300, maxInstances: 1,
 }, async () => {
   try { await meldeErinnerungen(); } catch (e) { logger.error("Erinnerungen fehlgeschlagen", { msg: e.message }); }
+  try { await datenBereinigen(); } catch (e) { logger.error("Bereinigung fehlgeschlagen", { msg: e.message }); }
   await kalenderSync();                                                  /* täglicher Abgleich als Sicherheitsnetz */
 });
 

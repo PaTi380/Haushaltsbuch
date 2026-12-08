@@ -203,4 +203,19 @@ assert(L.mailMelde({ hpLang: "fr" }, { checkin: "L", a: "2026-12-09" }).text.inc
 const KA = L.kalenderEintraege({ today, cores: [{ id: "alt1", p: "Booking.com", a: "2026-01-02", ab: "2026-01-04" }], ext: {} });
 assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Meldeschein"));
 
+/* 12. Gästedaten nach 12 Monaten löschen */
+{ const R = L.bereinigung({ today: "2026-12-07",
+    cores: [{ id: "k1", a: "2025-08-01", ab: "2025-08-05" }, { id: "k2", a: "2026-03-01", ab: "2026-03-04" }, { id: "k3", a: "2025-05-01", ab: "2025-05-03", p: "Booking.com" }],
+    ext: { k1: { gName: "Erika Muster", gEmail: "e@m.de", gTel: "0170", gStrasse: "Weg 1", gLand: "NL", status: "abgeschlossen", notizen: "Über die Homepage gebucht.\nTelefon: 0170\nNachricht des Gastes: hallo", hpNachricht: "hallo" },
+      k2: { gName: "Neu", gEmail: "n@m.de", status: "abgeschlossen" },
+      k3: { gName: "Booking Gast", gEmail: "", gTel: "" , channel: "booking" },
+      a1: { gName: "Frager", gEmail: "f@m.de", status: "storniert", abgelehnt: true, channel: "direkt", anreise: "2025-06-01", abreise: "2025-06-03", notizen: "x", gFirma: "ACME" },
+      a2: { gName: "Gelöschte Anfrage", status: "storniert", abgelehnt: true, anreise: "2025-06-01", abreise: "2025-06-03", datenGeloescht: "2026-06-04" } },
+    maillog: { k1: [{ am: "2025-07-01", an: "e@m.de", betreff: "Bestätigung" }], k2: [{ an: "n@m.de" }] } });
+  const f = id => (R.aend.find(x => x.id === id) || {}).f;
+  assert.deepStrictEqual(Object.keys(f("k1")).sort(), ["datenGeloescht", "gEmail", "gLand", "gStrasse", "gTel", "hpNachricht", "notizen"]);
+  assert.strictEqual(f("k1").notizen, "Über die Homepage gebucht."); assert(!f("k1").gName, "Name echter Buchungen bleibt");
+  assert(!f("k2") && !f("k3") && !f("a2"), "jünger als 12 Monate / nichts zu tun / schon bereinigt");
+  assert.strictEqual(f("a1").gName, "Gelöschte Anfrage"); assert.strictEqual(f("a1").notizen, ""); assert.strictEqual(f("a1").gFirma, "");
+  assert.deepStrictEqual(R.mail, [{ id: "k1", liste: [{ am: "2025-07-01", an: "", betreff: "Bestätigung" }] }]); }
 console.log("Alle Tests bestanden.");

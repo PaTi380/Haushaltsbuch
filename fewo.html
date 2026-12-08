@@ -2293,7 +2293,7 @@ function viewData(v){
    <div class="toolbar">${IN_FRAME?"":`<button class="btn primary" data-act="exportJson">Sicherung herunterladen</button>`}
    <label class="btn" for="impFile">Sicherung einspielen<input id="impFile" type="file" accept=".json,application/json" hidden></label></div></div>
   <div class="panel"><h3>Datenschutz: alte Gästedaten löschen</h3>
-   <p class="hint">Entfernt Anschrift, Geburtsdatum, E-Mail, Telefon und Mitreisende bei Buchungen, deren Abreise länger als 12 Monate zurückliegt. Name und Beträge bleiben erhalten; festgeschriebene Rechnungen bleiben unverändert (Aufbewahrungspflicht). Das entspricht der Zusage im Vertrag, die Daten nach den gesetzlichen Fristen zu löschen.</p>
+   <p class="hint"><b>Läuft automatisch jeden Abend um 18 Uhr.</b> Entfernt Anschrift, Land, Geburtsdatum, E-Mail, Telefon, Mitreisende und die Nachricht des Gastes bei Buchungen, deren Abreise länger als 12 Monate zurückliegt; Anfragen ohne Buchung werden ganz anonymisiert. Name und Beträge echter Buchungen bleiben erhalten; festgeschriebene Rechnungen bleiben unverändert (Aufbewahrungspflicht). So steht es in der Datenschutzerklärung der Homepage. Der Knopf macht dasselbe sofort.</p>
    <button class="btn" data-act="purge">Gästedaten älter als 12 Monate löschen</button> <span class="hint" id="purgeInfo">${(()=>{ const n=S.bookings.filter(b=>purgeable(b)).length; return n?`${n} Buchung${n>1?"en":""} betroffen.`:"Derzeit nichts zu löschen."; })()}</span></div>
   <div class="panel"><h3>Sicherung als Text</h3>
    <textarea class="io" id="ioText">${esc(JSON.stringify(backupData(), null, 1))}</textarea>
