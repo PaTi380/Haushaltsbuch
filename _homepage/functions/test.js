@@ -62,7 +62,7 @@ assert(L.frei(R, "2026-12-15", "2026-12-17")); assert(L.frei(R, "2026-12-08", "2
 const ok = { a: "2027-03-12", b: "2027-03-15", erw: 2, kind: 1, sauna: 2, rate: "flex", name: "Max Muster", email: "Max@Example.org", agb: true, wid: true, adr: "Dorpsstraat 1, 1234 AB Utrecht", ms: 9000, lang: "nl", hund: true, ankunft: "18:00", stamm: true, total: 0 };
 let p = L.pruefeAnfrage(ok, today); assert(p.ok, JSON.stringify(p));
 assert.strictEqual(p.d.email, "max@example.org"); assert.strictEqual(p.d.q.n, 3);
-assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40 + 35));
+assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40), "Hund nicht im Preis (Preis nach Absprache)"); assert.strictEqual(p.d.q.dog, 0);
 assert.strictEqual(p.d.q.frei, "2027-03-05");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, hp: "x" }, today).err, "spam");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, ms: 500 }, today).err, "spam");

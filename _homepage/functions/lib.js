@@ -3,7 +3,7 @@
    Preise MÜSSEN zu P in _homepage/site/app.js passen (Privatpreis wie im Verwaltungsprogramm). */
 
 const P = { std: 105, bel: [20, 10, 0], extra: 10.5, weeklyAb: 7, nonref: 10, weekly: 8, weeklyOhne: 15, genius: 10, share: 50,
-  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 35, storno: 7, minN: 2, maxN: 60, vorlauf: 550,
+  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 0,   /* Hund: Preis nach Absprache (Tills Wunsch 08.12.2026), wird im Verwaltungsprogramm eingetragen */ storno: 7, minN: 2, maxN: 60, vorlauf: 550,
   sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15, gbKinder: false };
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;   /* wie Verwaltungsprogramm */
@@ -383,7 +383,7 @@ function extRecord(d, { today, test, id, vorher }) {
     Math.abs(d.total - q.total) > 0.5 ? `Achtung: Die Seite hat ${d.total} € angezeigt, der Server rechnet ${q.total} €.` : "",
     d.ankunft ? `Ankunft ca. ${d.ankunft} Uhr.` : "",
     d.vb ? "" : d.stamm ? "War schon einmal zu Gast – kontaktlose Anreise möglich." : "Erster Besuch – möglichst persönlich begrüßen.",
-    d.hund ? "Möchte einen Hund mitbringen – Freigabe nötig." : "",
+    d.hund ? "Möchte einen Hund mitbringen – Freigabe nötig, Preis vorher mit dem Gast absprechen und im Verwaltungsprogramm eintragen (Homepage-Preis ohne Hund)." : "",
     d.eauto ? "Möchte das E-Auto laden (Preis nach Absprache)." : "",
     d.tel ? `Telefon: ${d.tel}` : "",
     d.msg ? `Nachricht des Gastes: ${d.msg}` : "",
@@ -478,7 +478,7 @@ function mailGast(d, test) {
     `${T("Gäste", "Guests", "Voyageurs", "Gasten")}${C} ${pers}`,
     `${T("Rate", "Rate", "Tarif", "Tarief")}${C} ${rate}`,
     d.sauna ? `${T("Sauna vorab", "Sauna booked", "Sauna réservé", "Sauna vooraf")}${C} ${d.sauna} ${T(d.sauna === 1 ? "Tag" : "Tage", d.sauna === 1 ? "day" : "days", d.sauna === 1 ? "jour" : "jours", d.sauna === 1 ? "dag" : "dagen")}` : null,
-    d.hund ? T("Hund: angefragt (wir geben ihn mit der Bestätigung frei)", "Dog: requested (we will confirm with our confirmation)", "Chien : demandé (nous confirmerons avec notre confirmation)", "Hond: aangevraagd (we bevestigen dit met onze bevestiging)") : null,
+    d.hund ? T("Hund: angefragt – Freigabe und Preis sprechen wir vor der Bestätigung mit Ihnen ab, er ist im Gesamtpreis noch nicht enthalten", "Dog: requested – we will agree approval and price with you before confirming; it is not yet included in the total", "Chien : demandé – nous conviendrons avec vous de l'accord et du prix avant la confirmation ; il n'est pas encore inclus dans le total", "Hond: aangevraagd – toestemming en prijs spreken we vóór de bevestiging met u af; hij zit nog niet in de totaalprijs") : null,
     `${vb ? T("Preis laut Homepage", "Price shown on our website", "Prix indiqué sur notre site", "Prijs volgens onze website") : T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
     T("So geht es weiter", "What happens next", "La suite", "Hoe het verder gaat") + C,
     ...(vb ? [

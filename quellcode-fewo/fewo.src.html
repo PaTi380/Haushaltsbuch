@@ -765,6 +765,7 @@ function checksBooking(b){
   if(b.gTyp!=="firma" && (!b.gStrasse||!b.gOrt)) E("Die vollständige Anschrift des Hauptgastes fehlt. Ohne Anschrift lassen sich Forderungen kaum durchsetzen.");
   if(b.gTyp==="firma" && !b.gFirmaAdr) E("Die Anschrift der Firma fehlt.");
   if(!b.gEmail) W("Keine E-Mail-Adresse: Annahme, Stornierung und Belege laufen in Textform, die E-Mail ist dafür der Nachweis.");
+  if(b.hund && !isPlat(b) && !num(b.hundGeb)) W("Hund angefragt, aber noch kein Preis eingetragen (Homepage: „Preis nach Absprache“). Mit dem Gast absprechen und unter „Hundegebühr“ eintragen – 0 lassen, wenn er kostenlos ist.");
   { const pp=num(b.erw)+num(b.kinder), mx=num(st.maxPers), ma=Math.max(mx, num(st.maxPersAusnahme)||mx);
     if(mx && pp>ma) E(`Mehr Personen (${pp}) als selbst in Ausnahmefällen möglich (${ma}).`);
     else if(mx && pp>mx) W(`${pp} Personen: Ausnahme über der Regelbelegung (${mx}). Mit den Gästen absprechen und unter „Besondere Vereinbarungen“ festhalten.`); }
@@ -922,12 +923,13 @@ function mbAnhang(b, T){
   const st = S.settings, live = b.hpTest || st.hpMappe;
   const url = `${b.hpTest ? "https://fewo-vulkaneifeloase-test.web.app" : String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#mietbedingungen`;
   const a = live ? `<a href="${esc(url)}">${esc(url.replace(/^https?:\/\//,""))}</a>` : "";
-  const intro = T(`Für Ihre Buchung gelten unsere Mietbedingungen (Stand ${esc(M.stand)}). Wir schicken sie Ihnen hier zum Aufbewahren mit.${a?` Online: ${a}`:""}`,
-    `Your booking is subject to our rental terms (version of ${esc(M.stand)}). They are included below in German, the legally binding version, for your records. ${a?`An English translation is available on our website: ${a}`:"We are happy to send you an English translation on request."}`,
-    `Op uw boeking zijn onze huurvoorwaarden van toepassing (versie van ${esc(M.stand)}). U vindt ze hieronder in het Duits, de juridisch bindende versie, om te bewaren. ${a?`Een Nederlandse vertaling staat op onze website: ${a}`:"Een Nederlandse vertaling sturen wij u graag op verzoek."}`);
-  return `<div class="bs-mb"><h2 class="bs-h">${T("Mietbedingungen","Rental terms","Huurvoorwaarden")}</h2><p>${intro}</p>
+  const intro = T(`Für Ihre Buchung gelten unsere Mietbedingungen (Stand ${esc(M.stand)}) und unsere Hausregeln. Wir schicken Ihnen beides hier zum Aufbewahren mit.${a?` Online: ${a}`:""}`,
+    `Your booking is subject to our rental terms (version of ${esc(M.stand)}) and our house rules. Both are included below in German, the legally binding version, for your records. ${a?`An English translation is available on our website: ${a}`:"We are happy to send you an English translation on request."}`,
+    `Op uw boeking zijn onze huurvoorwaarden (versie van ${esc(M.stand)}) en onze huisregels van toepassing. U vindt beide hieronder in het Duits, de juridisch bindende versie, om te bewaren. ${a?`Een Nederlandse vertaling staat op onze website: ${a}`:"Een Nederlandse vertaling sturen wij u graag op verzoek."}`);
+  return `<div class="bs-mb"><h2 class="bs-h">${T("Mietbedingungen und Hausregeln","Rental terms and house rules","Huurvoorwaarden en huisregels")}</h2><p>${intro}</p>
   <p class="bs-mb-k">Mietbedingungen der Ferienwohnung „Vulkaneifeloase“ · Stand ${esc(M.stand)} · ${esc(M.vm[0])}</p>
-  ${M.secs.map((x,n)=>`<p class="bs-mb-h">§ ${n+1} ${esc(x.h[0])}</p>${x.p.map((y,k)=>`<p class="bs-mb-p">${x.p.length>1?`(${k+1}) `:""}${esc(y[0])}</p>`).join("")}`).join("")}</div>`;
+  ${M.secs.map((x,n)=>`<p class="bs-mb-h">§ ${n+1} ${esc(x.h[0])}</p>${x.p.map((y,k)=>`<p class="bs-mb-p">${x.p.length>1?`(${k+1}) `:""}${esc(y[0])}</p>`).join("")}`).join("")}
+  ${Array.isArray(window.HR) ? `<p class="bs-mb-k" style="margin-top:14px">Hausregeln der Ferienwohnung „Vulkaneifeloase“</p>${window.HR.map(r=>`<p class="bs-mb-p"><b>${esc(r[0][0])}:</b> ${esc(r[1][0])}</p>`).join("")}` : ""}</div>`;
 }
 
 function docGarage(g){

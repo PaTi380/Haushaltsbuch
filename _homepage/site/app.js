@@ -71,7 +71,7 @@ const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).forma
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100; /* wie Verwaltungsprogramm */
 
 /* ---------- Preislogik (wie Privatpreis im Verwaltungsprogramm) ---------- */
-const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:35,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15,gbKinder:false};
+const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:0,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15,gbKinder:false};
 /* Preise wie im Verwaltungsprogramm. Mit Server ersetzt loadBusy() sie durch die Einstellungen dort (GET /api/frei → preise) – eine Quelle für beide. */
 function bkRate(p,n,nr){p=Math.max(1,p); const full=P.bel.length, red=p<=full?(P.bel[p-1]||0):0; const std=P.std*(1-red/100)+(p>full?(p-full)*P.extra:0);
   const wk=n>=P.weeklyAb; const rab=wk?(nr?P.weeklyOhne:P.weekly):(nr?P.nonref:0); return r2(std*(1-rab/100));}
@@ -169,9 +169,10 @@ $("#beruf").addEventListener("change",e=>{$("#firmaw").hidden=!e.target.checked;
 ["hund","eauto"].forEach(id=>$("#"+id).addEventListener("change",renderSum));
 $$("input[name=rate]").forEach(r=>r.addEventListener("change",renderSum));
 const rateNR=()=>$("input[name=rate]:checked").value==="nr";
-/* Buchen (zahlungspflichtig) oder erst unverbindlich anfragen: nur beim Buchen braucht es Mietbedingungen und Storno-Hinweis */
+/* Seit 08.12.2026 nur noch „Zahlungspflichtig buchen“ (Fragen vorab über das Kontaktformular). Ohne Auswahlfeld ist artF() immer false;
+   die Anfrage-Wege (showFrage, Server art:"frage") bleiben als Reserve im Code. */
 const artF=()=>{ const x=$("input[name=art]:checked"); return !!x && x.value==="frage"; };
-function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; const ad=$("#adr"); if(ad){ ad.required=!f; $("#adr_opt").hidden=!f; }   /* Anschrift nur beim Buchen Pflicht */ const nb=$("#nurbuch"); if(nb) nb.hidden=f;   /* Ankunftszeit/„schon einmal hier“ nur beim Buchen */ $("#aft_b").hidden=f; $("#aft_f").hidden=!f;
+function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; const ad=$("#adr"); if(ad){ ad.required=!f; $("#adr_opt").hidden=!f; }   /* Anschrift nur beim Buchen Pflicht */ const nb=$("#nurbuch"); if(nb) nb.hidden=f;   /* Ankunftszeit/„schon einmal hier“ nur beim Buchen */ const ab=$("#aft_b"), af=$("#aft_f"); if(ab) ab.hidden=f; if(af) af.hidden=!f;
   if(!b.disabled) b.innerHTML = f ? t("b_frage") : (L===0 ? DE.k_send : ((window.T_STATIC.k_send||[])[L-1] ?? DE.k_send)); }
 $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").textContent=""; updArt(); }));
 
@@ -198,7 +199,7 @@ function renderSum(){
    ${row(`${t("acc")}${q.week?` <span class="small">(${t("weekly")})</span>`:""}${q.nr?` <span class="small">(${t("nrate")})</span>`:""}`,M(q.acc))}
    ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:gbPers(q.A,q.Pp),n:q.n,g:M(P.gb)}),M(q.gb),"muted")}
    ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
-   ${q.dog?row(t("dog"),M(q.dog)):""}
+   ${q.dog?row(t("dog"),M(q.dog)):$("#hund").checked?row(t("dog"),t("dog_ab"),"muted"):""}
    ${row(t("total"),M(q.total),"tot")}
   </table>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
@@ -277,18 +278,46 @@ function drawPay(){
 const modal=$("#modal");
 function openModal(){ saved={view,y:window.scrollY}; SECTIONS().forEach(s=>s.classList.add("off")); $("#backbar").hidden=true; $("footer").classList.add("off"); modal.hidden=false; top0(); try{$("#mx").focus({preventScroll:true})}catch(x){} }
 let lbI=-1;
-function lbDraw(){ const D=window.T_DYN, n=D.wph.length, c=pick(D.wph[lbI]); $("#mbody").innerHTML=`<figure class="lb"><img src="img/w${String(lbI+1).padStart(2,"0")}.jpg" alt="${esc(c)}"><figcaption><span>${esc(c)} <span class="small">· ${lbI+1} ${pick(D.wph_of)} ${n}</span></span><span class="lbnav"><button type="button" data-lb="-1" aria-label="Zurück">‹</button><button type="button" data-lb="1" aria-label="Weiter">›</button></span></figcaption></figure>`; }
+function lbDraw(){ const D=window.T_DYN, n=D.wph.length, c=pick((D.wph_cap&&D.wph_cap[lbI])||D.wph[lbI]); $("#mbody").innerHTML=`<figure class="lb"><img src="img/w${String(lbI+1).padStart(2,"0")}.jpg" alt="${esc(c)}"><figcaption><span>${esc(c)} <span class="small">· ${lbI+1} ${pick(D.wph_of)} ${n}</span></span><span class="lbnav"><button type="button" data-lb="-1" aria-label="Zurück">‹</button><button type="button" data-lb="1" aria-label="Weiter">›</button></span></figcaption></figure>`; }
 function openLB(i){ lbI=i; modal.querySelector(".card").classList.add("wide"); lbDraw(); openModal(); }
-function closeModal(){ lbI=-1; modal.querySelector(".card").classList.remove("wide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
+/* ---------- Rundgang (Test: nur der Flur) ----------
+   8 Standorte von der Haustür bis zur Tür von Schlafzimmer 2, je ein Foto in beide Richtungen: img/rg/pNi.jpg (Blick nach innen,
+   Richtung Schlafzimmer 2) und img/rg/pNo.jpg (Blick zur Haustür). Vorwärts = einen Standort weiter in Blickrichtung. */
+const RG={open:false,p:1,dir:"i",n:8,busy:false};
+const rgSrc=(p,d)=>`img/rg/p${p}${d}.jpg`;
+const rgNext=(p,d,s)=>{ const q=p+(d==="i"?s:-s); return q>=1&&q<=RG.n?q:0; };
+function rgPreload(){ [[rgNext(RG.p,RG.dir,1),RG.dir],[rgNext(RG.p,RG.dir,-1),RG.dir],[RG.p,RG.dir==="i"?"o":"i"]].forEach(([p,d])=>{ if(p){ const im=new Image(); im.src=rgSrc(p,d); } }); }
+function rgUi(){ const f=rgNext(RG.p,RG.dir,1), b=rgNext(RG.p,RG.dir,-1);
+  $("#rgdir").textContent=t(RG.dir==="i"?"rg_in":"rg_out"); $("#rgpos").textContent=t("rg_pos",{n:RG.p,m:RG.n});
+  $("#rgf").disabled=!f; $("#rgb").disabled=!b; $("#rgarr").hidden=!f;
+  $$("#rgdots button").forEach((x,i)=>x.classList.toggle("on",i+1===RG.p)); rgPreload(); }
+function rgGo(p,d,kind){ if(RG.busy||(p===RG.p&&d===RG.dir)) return; const im=$("#rgi"); if(!im) return; RG.busy=true;
+  im.classList.add(kind==="f"?"rg-of":kind==="b"?"rg-ob":"rg-ot");
+  setTimeout(()=>{ RG.p=p; RG.dir=d; const nx=new Image(); nx.onload=nx.onerror=()=>{ im.classList.add("rg-not"); im.classList.remove("rg-of","rg-ob","rg-ot"); im.classList.add(kind==="f"?"rg-if":kind==="b"?"rg-ib":"rg-it"); im.src=nx.src; void im.offsetWidth;
+      im.classList.remove("rg-not"); im.classList.remove("rg-if","rg-ib","rg-it"); RG.busy=false; rgUi(); }; nx.src=rgSrc(p,d); },200); }
+function rgMove(s){ const q=rgNext(RG.p,RG.dir,s); if(q) rgGo(q,RG.dir,s>0?"f":"b"); }
+function rgTurn(){ rgGo(RG.p,RG.dir==="i"?"o":"i","t"); }
+function openRG(){ RG.open=true; RG.p=1; RG.dir="i"; RG.busy=false; modal.querySelector(".card").classList.add("wide");
+  $("#mbody").innerHTML=`<figure class="rg"><div class="rgimg"><img id="rgi" src="${rgSrc(1,"i")}" alt="${esc(t("rg_alt"))}"><button type="button" class="rgarr" id="rgarr" data-rg="f" aria-label="${esc(t("rg_fwd"))}">${sv('<path d="M12 19V5M5 12l7-7 7 7"/>',30)}</button><span class="rgtest">${t("rg_test")}</span></div>
+   <figcaption><div><b id="rgdir"></b> <span class="small" id="rgpos"></span><div class="rgdots" id="rgdots">${Array.from({length:RG.n},(_,i)=>`<button type="button" data-rg="${i+1}" aria-label="${i+1}"></button>`).join("")}</div></div>
+   <div class="rgbtns"><button type="button" class="btn ghost" id="rgb" data-rg="b">${t("rg_back")}</button><button type="button" class="btn ghost" data-rg="t">${t("rg_turn")}</button><button type="button" class="btn" id="rgf" data-rg="f">${t("rg_fwd")}</button></div></figcaption>
+   <p class="small" style="margin:8px 0 0">${t("rg_hint")} <span class="rgkeys">${t("rg_keys")}</span></p></figure>`;
+  /* Wischen: nach oben/links = vorwärts, nach unten/rechts = zurück */
+  const box=$(".rgimg"); let sx=0,sy=0; box.addEventListener("pointerdown",e=>{sx=e.clientX; sy=e.clientY;}); box.addEventListener("pointerup",e=>{ const dx=e.clientX-sx, dy=e.clientY-sy; if(Math.max(Math.abs(dx),Math.abs(dy))<40) return; if(Math.abs(dy)>Math.abs(dx)) rgMove(dy<0?1:-1); else rgTurn(); });
+  openModal(); rgUi(); }
+document.addEventListener("click",e=>{ if(e.target.closest("[data-rgo]")){ e.preventDefault(); openRG(); } });
+function closeModal(){ lbI=-1; RG.open=false; modal.querySelector(".card").classList.remove("wide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
 $("#mx").addEventListener("click",closeModal);
 modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
+  const rg=e.target.closest("[data-rg]"); if(rg&&RG.open){ const a=rg.dataset.rg; if(a==="f") rgMove(1); else if(a==="b") rgMove(-1); else if(a==="t") rgTurn(); else if(/^\d$/.test(a)) rgGo(+a,RG.dir,"t"); return; }
   const lb=e.target.closest("[data-lb]"); if(lb&&lbI>=0){ const n=window.T_DYN.wph.length; lbI=(lbI+ +lb.dataset.lb+n)%n; lbDraw(); return; }
   const a=e.target.closest("[data-act]"); if(a){ const k=a.dataset.act;
     if(k==="tobook"){ closeModal(); const x=$('input[name=art][value=buchen]'); if(x) x.checked=true; updArt(); setTimeout(()=>{ try{$("#agbw").scrollIntoView({block:"center"})}catch(_){} },60); return; }
     if(k==="host"){flow.stage=3; drawFlow();} if(k==="pay") drawPay(); if(k==="paid"){flow.stage=4; drawFlow();} }
   const dp=e.target.closest("[data-dep]"); if(dp){ flow.dep=+dp.dataset.dep; $$("[data-dep]").forEach(b=>b.classList.toggle("on",b===dp)); }
   const pm=e.target.closest("[data-pm]"); if(pm){ $$("[data-pm]").forEach(b=>b.classList.toggle("on",b===pm)); }});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden) closeModal(); if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden) closeModal();
+  if(RG.open&&!modal.hidden){ const k=e.key; if(k==="ArrowUp"||k==="w"){e.preventDefault(); rgMove(1);} else if(k==="ArrowDown"||k==="s"){e.preventDefault(); rgMove(-1);} else if(k==="ArrowLeft"||k==="ArrowRight"||k==="t"){e.preventDefault(); rgTurn();} return; } if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
 $("#wph").addEventListener("click",e=>{const b=e.target.closest("[data-ph]"); if(b) openLB(+b.dataset.ph);});
 /* Rechtstexte aus mietbedingungen.js (window.MB, eine Quelle mit der Buchungsbestätigung im Verwaltungsprogramm) und datenschutz.js (window.DS).
    Verbindlich ist jeweils Deutsch; bei EN/FR/NL Hinweis und Knopf zur deutschen Fassung. */
@@ -396,7 +425,7 @@ function renderStatic(){
   $("#tips").innerHTML=["n","t"].map(g=>`<h3 class="tgrp">${pick(D.tip_grp[g])}</h3><div class="tlist">${D.tips.filter(x=>x[3]===g).sort((a,b)=>a[1]-b[1]).map(x=>`<div class="ti"><span class="km">${tm(x[1])}</span><div><b>${pick(x[0])}</b><span class="small">${pick(x[2])}</span></div></div>`).join("")}</div>`).join("");
   $("#faqlist").innerHTML=D.faq.map(x=>`<details><summary>${pick(x[0])}</summary><p>${pick(x[1])}</p></details>`).join("");
   const h=D.stab_h[L]; $("#stab").innerHTML=`<tr><td><b>${h[0]}</b></td><td><b>${h[1]}</b></td></tr>`+[1,2,3,4,5,6,7].map(d=>`<tr><td>${d}</td><td>${M(saunaPrice(d))}</td></tr>`).join("");
-  $("#wph").innerHTML=D.wph.map((c,i)=>`<button type="button" data-ph="${i}" aria-label="${esc(pick(c))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(pick(c))}" loading="lazy"><span class="cap">${esc(pick(c))}</span></button>`).join("")+D.wph_soon.map(x=>`<div class="soon">${pick(x)}</div>`).join("");
+  $("#wph").innerHTML=D.wph.map((c,i)=>`<button type="button" data-ph="${i}" aria-label="${esc(pick(c))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(pick(c))}" loading="lazy">${D.wph_cap&&D.wph_cap[i]?`<span class="cap">${esc(pick(D.wph_cap[i]))}</span>`:""}</button>`).join("")+D.wph_soon.map(x=>`<div class="soon">${pick(x)}</div>`).join("");
   if(!$("#gal").children.length) $("#gal").innerHTML=GAL.map(([f,p])=>`<figure class="${p?"p":""}"><img src="img/${f}.jpg" alt="" loading="lazy"></figure>`).join("");
   $$("#gal img").forEach(i=>i.alt=pick(D.alt));
   renderMappe(); room(cur);
@@ -413,26 +442,59 @@ const ROOMS=[["wohn",[[3.25,0],[8.85,0],[8.85,3.93],[7.62,3.93],[7.15,2.55],[6.8
  ["bad",[[3.25,3.1],[5.02,3.1],[5.84,5.1],[3.25,5.1]]],
  ["s2",[[3.25,5.2],[5.86,5.2],[6.9,8.0],[3.25,8.0]]],
  ["flur",[[5.45,3.97],[11.7,3.97],[11.7,5.18],[8.88,5.18],[8.88,6.65],[6.39,6.65]]]];
+/* [x0,y0,x1,y1,Höhe,Art] – Art: w weiß, d dunkel, t Holz, c Stuhl, s Sofa, b Bett (Decke oben), x Sanitär, sa Saunaholz, g Glas */
+const FURN=[
+ [0.2,0.1,2.3,0.7,0.9,"w"],[2.3,0.1,2.95,0.7,1.0,"d"],[1.4,1.8,2.4,2.55,0.75,"t"],[1.7,2.65,2.1,3.05,0.45,"c"],                 /* Küche: Küchenzeile, Hochschrank, Tisch, Stuhl */
+ [6.2,0.15,8.6,0.45,0.8,"s"],[6.2,0.45,8.6,1.05,0.42,"s"],[6.95,1.45,7.5,1.95,0.45,"t"],                                       /* Wohnzimmer: Sofa, Beistelltisch */
+ [3.35,0.9,3.8,2.3,0.5,"t"],[3.42,1.05,3.52,2.15,0.95,"d"],[4.4,0.15,5.4,0.75,0.75,"t"],[4.55,0.85,4.95,1.25,0.45,"c"],[5.0,0.85,5.4,1.25,0.45,"c"], /* TV, Tisch mit 2 Stühlen */
+ [9.8,0.9,11.45,2.9,0.45,"b"],[11.45,0.9,11.6,2.9,0.8,"t"],[11.15,0.4,11.6,0.85,0.5,"t"],[11.15,2.95,11.6,3.4,0.5,"t"],[8.95,0.1,9.55,1.3,1.0,"w"], /* Schlafzimmer 1: Doppelbett, Nachttische, Schrank */
+ [3.35,5.9,4.3,7.75,0.45,"b"],[3.35,7.75,4.3,7.9,0.75,"t"],[3.35,5.35,3.8,5.8,0.5,"t"],[4.9,6.9,5.7,7.7,0.75,"t"],[5.0,6.45,5.4,6.85,0.45,"c"],[5.75,7.1,6.15,7.5,0.45,"c"], /* Schlafzimmer 2 */
+ [3.4,3.3,4.2,5.0,0.55,"x"],[4.6,4.55,5.4,5.05,0.85,"x"],[4.4,3.2,4.8,3.75,0.4,"x"],                                            /* Bad: Wanne, Waschtisch, WC */
+ [0.2,3.4,2.0,5.0,1.0,"sa"],[2.2,3.4,3.1,4.3,1.0,"g"],                                                                         /* Sauna und Dusche */
+ [6.9,6.15,7.7,6.55,0.45,"t"],[8.78,5.35,8.88,6.4,0.9,"d"],[10.2,4.05,11.2,4.17,0.9,"d"]];                                     /* Flur: Bank, Garderobe, Spiegel */
+const FCOL={w:["#efebe3","#d9d3c6"],d:["#4b4f54"],t:["#c79d65"],c:["#3a3d42"],s:["#66707a"],b:["#a3b4a7","#c79d65"],x:["#f8f8f6","#dcdcd8"],sa:["#d38a4e"],g:["#a9cbd6"]};
 const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
 const cv=$("#cv"), ctx=cv.getContext("2d"), stage=$("#stage"); let yaw=-0.6, pitch=0.95, cur="wohn"; const lbls={};
 ROOMS.forEach(r=>{const s=document.createElement("span"); s.className="lbl"; s.dataset.room=r[0]; stage.appendChild(s); lbls[r[0]]=s; s.addEventListener("click",ev=>{ev.stopPropagation(); room(r[0])});});
-function room(k){cur=k; const R=window.T_DYN.rooms[k]; $("#rname").textContent=pick(R[0]); $("#rtext").textContent=pick(R[1]); for(const x in lbls){lbls[x].textContent=pick(window.T_DYN.rooms[x][0]); lbls[x].classList.toggle("on",x===k);}
+/* Fotos je Raum (Index in T_DYN.wph = img/wNN.jpg); Klick öffnet die große Ansicht */
+const RPH={wohn:[0,1],kueche:[2],s1:[3,4],s2:[5,6],bad:[7,8],sauna:[9,10,11],flur:[12]};
+function roomPhotos(k){ const D=window.T_DYN, el=$("#rphotos"); if(!el) return;
+  const cap=i=>pick((D.wph_cap&&D.wph_cap[i])||D.wph[i]);
+  el.innerHTML=(RPH[k]||[]).map((i,n)=>`<button type="button" data-ph="${i}" class="${n===0&&(RPH[k]||[]).length%2?"big":""}" aria-label="${esc(cap(i))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(cap(i))}" loading="lazy"></button>`).join("")
+    +(k==="flur"?`<button type="button" class="btn ghost rgbtn" data-rgo>${t("rg_go")}</button>`:""); }
+function room(k){cur=k; const R=window.T_DYN.rooms[k]; $("#rname").textContent=pick(R[0]); $("#rtext").textContent=pick(R[1]); roomPhotos(k); for(const x in lbls){lbls[x].textContent=pick(window.T_DYN.rooms[x][0]); lbls[x].classList.toggle("on",x===k);}
   $("#rchips").innerHTML=ROOMS.map(r=>`<button type="button" data-room="${r[0]}" class="${r[0]===k?"on":""}">${esc(pick(window.T_DYN.rooms[r[0]][0]))}</button>`).join(""); draw();}
 $("#rchips").addEventListener("click",e=>{const b=e.target.closest("[data-room]"); if(b) room(b.dataset.room);});
+$("#rphotos").addEventListener("click",e=>{const b=e.target.closest("[data-ph]"); if(b) openLB(+b.dataset.ph);});
 function draw(){
   const W=stage.clientWidth,H=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1); cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
   const col=v=>{const e=document.createElement("i"); e.style.color=`var(${v})`; stage.appendChild(e); const c=getComputedStyle(e).color; e.remove(); return c;};
   const cx=5.9, cy=4.0, sc=Math.min(W,H*1.5)/14.5, ox=W/2, oy=H/2+10, wh=1.0;
   const pr=(x,y,z)=>{const X=x-cx,Y=y-cy,xr=X*Math.cos(yaw)-Y*Math.sin(yaw),yr=X*Math.sin(yaw)+Y*Math.cos(yaw); return [ox+xr*sc, oy+yr*sc*Math.cos(pitch)-z*sc*Math.sin(pitch), yr];};
-  const faces=[];
+  const faces=[], sy=Math.sin(yaw), cyw=Math.cos(yaw);
+  const inPoly=(x,y,p)=>{let ins=false; for(let i=0,j=p.length-1;i<p.length;j=i++){ if(((p[i][1]>y)!==(p[j][1]>y))&&(x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])) ins=!ins; } return ins;};
   ROOMS.forEach(([k,c])=>{
     faces.push({k,floor:1,pts:c.map(p=>pr(p[0],p[1],0)),d:-99});
-    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],wh),pr(a[0],a[1],wh)]; faces.push({k,pts:p,d:(p[0][2]+p[1][2])/2});}});
+    for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],wh),pr(a[0],a[1],wh)];
+      /* Außennormale der Wand: zeigt sie zum Betrachter, ist es eine vordere Wand – die wird fast durchsichtig, damit man die Möbel sieht */
+      const dx=b[0]-a[0], dy=b[1]-a[1], l=Math.hypot(dx,dy)||1; let nx=dy/l, ny=-dx/l; if(inPoly((a[0]+b[0])/2+nx*.05,(a[1]+b[1])/2+ny*.05,c)){nx=-nx; ny=-ny;}
+      faces.push({k,pts:p,d:(p[0][2]+p[1][2])/2,front:nx*sy+ny*cyw>0.2});}});
+  /* Möbel skizzenhaft nach den Fotos (Quader in Metern, Höhe auf die Wandhöhe begrenzt) */
+  FURN.forEach(([x0,y0,x1,y1,h,ty])=>{ const z=Math.min(h,wh*.96), m=pr((x0+x1)/2,(y0+y1)/2,0);
+    const c4=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]], sides=[];
+    for(let i=0;i<4;i++){const a=c4[i],b=c4[(i+1)%4]; const p=[pr(a[0],a[1],0),pr(b[0],b[1],0),pr(b[0],b[1],z),pr(a[0],a[1],z)]; sides.push({pts:p,d:(p[0][2]+p[1][2])/2,sh:i%2?.72:.86});}
+    sides.sort((a,b)=>a.d-b.d); faces.push({box:1,ty,sides,top:c4.map(p=>pr(p[0],p[1],z)),d:m[2]}); });
   faces.sort((a,b)=>a.d-b.d);
   const green=col("--moss"), sun=col("--sun"), card=col("--card"), line=col("--green");
-  faces.forEach(f=>{ctx.beginPath(); f.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();
+  const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16); return `rgb(${(n>>16&255)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`;};
+  const poly=pts=>{ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();};
+  faces.forEach(f=>{
+    if(f.box){ const C=FCOL[f.ty]||FCOL.t; ctx.globalAlpha=f.ty==="g"?.55:1; ctx.lineWidth=.8; ctx.strokeStyle="rgba(40,40,40,.45)";
+      f.sides.forEach(s=>{poly(s.pts); ctx.fillStyle=shade(C[1]||C[0],s.sh); ctx.fill(); ctx.stroke();});
+      poly(f.top); ctx.fillStyle=C[0]; ctx.fill(); ctx.stroke(); ctx.globalAlpha=1; return; }
+    poly(f.pts);
     if(f.floor){ctx.fillStyle=f.k===cur?sun:green; ctx.globalAlpha=f.k===cur?.55:.22; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1; ctx.stroke();}
-    else {ctx.fillStyle=card; ctx.globalAlpha=.82; ctx.fill(); ctx.globalAlpha=1; ctx.strokeStyle=line; ctx.lineWidth=1.2; ctx.stroke();}});
+    else {ctx.fillStyle=card; ctx.globalAlpha=f.front?.16:.82; ctx.fill(); ctx.globalAlpha=f.front?.55:1; ctx.strokeStyle=line; ctx.lineWidth=1.2; ctx.stroke(); ctx.globalAlpha=1;}});
   ROOMS.forEach(([k,c])=>{const m=ctr(c), p=pr(m[0],m[1],wh*1.25); lbls[k].style.left=p[0]+"px"; lbls[k].style.top=p[1]+"px";});
   window.__floors=faces.filter(f=>f.floor);
 }
