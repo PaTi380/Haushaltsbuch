@@ -14,7 +14,7 @@ function applyLang(){
   $("#lang").value=LANGS[L]; if(typeof navFit==="function") navFit(); renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
 try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
-$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) mbDraw();});
+$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG);});
 
 /* ---------- Ansichten: jede Seite zeigt nur ihren Bereich, damit nichts vom Scrollen abhängt ---------- */
 const VIEWS={wohnung:["wohnung","grundriss"],sauna:["sauna"],buchen:["buchen"],umgebung:["umgebung"],hausregeln:["hausregeln"],anreise:["anreise"],gaestebuch:["gaestebuch","gaestemappe"],gaestemappe:["gaestemappe"],faq:["faq"],kontakt:["kontakt"]};
@@ -290,20 +290,23 @@ modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
   const pm=e.target.closest("[data-pm]"); if(pm){ $$("[data-pm]").forEach(b=>b.classList.toggle("on",b===pm)); }});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden) closeModal(); if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
 $("#wph").addEventListener("click",e=>{const b=e.target.closest("[data-ph]"); if(b) openLB(+b.dataset.ph);});
-/* Mietbedingungen aus mietbedingungen.js (eine Quelle mit der Buchungsbestätigung im Verwaltungsprogramm). Verbindlich ist Deutsch. */
-function mbDraw(de){ const M=window.MB, i=de?0:L, sec=$("#mbody");
-  if(!M){ sec.innerHTML=`<h3>${t("mb")}</h3><p>${t("mb_fehlt")}</p>`; return; }
-  sec.innerHTML=`<div class="mbtx"><h3>${esc(M.t[i])}</h3><p class="small">${esc(M.standL[i])}: ${esc(M.stand)} · ${esc(M.vm[i])}</p>
+/* Rechtstexte aus mietbedingungen.js (window.MB, eine Quelle mit der Buchungsbestätigung im Verwaltungsprogramm) und datenschutz.js (window.DS).
+   Verbindlich ist jeweils Deutsch; bei EN/FR/NL Hinweis und Knopf zur deutschen Fassung. */
+let LEG="mb";
+function legalDraw(k,de){ LEG=k; const M=k==="ds"?window.DS:window.MB, i=de?0:L, sec=$("#mbody");
+  if(!M){ sec.innerHTML=`<h3>${t(k)}</h3><p>${t("mb_fehlt")}</p>`; return; }
+  sec.innerHTML=`<div class="mbtx"><h3>${esc(M.t[i])}</h3><p class="small">${esc(M.standL[i])}: ${esc(M.stand)}${M.vm?` · ${esc(M.vm[i])}`:""}</p>
   ${L?`<p class="mbnote noprint">${i?esc(M.note[i])+" ":""}<button type="button" class="lk" data-mbde="${i?1:0}">${t(i?"mb_de":"mb_tr")}</button></p>`:""}
-  ${M.secs.map((x,n)=>`<h4>§ ${n+1} ${esc(x.h[i])}</h4>${x.p.length>1?`<ol>${x.p.map(y=>`<li>${esc(y[i])}</li>`).join("")}</ol>`:`<p>${esc(x.p[0][i])}</p>`}`).join("")}
+  ${M.secs.map((x,n)=>`<h4>${k==="ds"?`${n+1}.`:`§ ${n+1}`} ${esc(x.h[i])}</h4>${x.p.length>1?`<ol>${x.p.map(y=>`<li>${esc(y[i])}</li>`).join("")}</ol>`:`<p>${esc(x.p[0][i])}</p>`}`).join("")}
   <p class="noprint" style="margin-top:22px"><button type="button" class="btn ghost" data-mbprint>${t("mb_print")}</button></p></div>`; }
-document.addEventListener("click",e=>{ const d=e.target.closest("[data-mbde]"); if(d){ e.preventDefault(); mbDraw(d.dataset.mbde==="1"); try{$("#mx").focus({preventScroll:true})}catch(x){} return; }
+const mbDraw=de=>legalDraw("mb",de);
+document.addEventListener("click",e=>{ const d=e.target.closest("[data-mbde]"); if(d){ e.preventDefault(); legalDraw(LEG,d.dataset.mbde==="1"); try{$("#mx").focus({preventScroll:true})}catch(x){} return; }
   if(e.target.closest("[data-mbprint]")){ e.preventDefault(); try{window.print()}catch(x){} } });
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); if(!o) return; e.preventDefault(); const k=o.dataset.open;
   if(k==="mb") mbDraw();
   if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf</p><p>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_p")}</p>`;
   if(k==="rules") $("#mbody").innerHTML=`<h3>${pick(["Hausregeln","House rules","Règlement intérieur","Huisregels"])}</h3>${window.T_DYN.rules.map(r=>`<p><b>${pick(r[0])}</b><br><span class="small">${pick(r[1])}</span></p>`).join("")}`;
-  if(k==="ds") $("#mbody").innerHTML=`<h3>${t("ds")}</h3><p class="small">${t("ds_p")}</p>`;
+  if(k==="ds") legalDraw("ds");
   openModal();});
 
 /* ---------- Gästebuch, Gästemappe, Kontakt ---------- */
@@ -445,7 +448,7 @@ function buchHash(){ const m=/^#buchen=(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})(?
     if(r){ const x=$(`input[name=rate][value=${r}]`); if(x) x.checked=true; } }
   const x=$('input[name=art][value=buchen]'); if(x) x.checked=true; updArt();
   show("buchen"); renderCal(); renderSum(); return true; }
-/* Link aus der Buchungsbestätigung und den Mails: …/#mietbedingungen öffnet die Mietbedingungen */
-function mbHash(){ if(location.hash!=="#mietbedingungen") return false; mbDraw(); openModal(); return true; }
+/* Links aus Bestätigung und Mails: …/#mietbedingungen bzw. …/#datenschutz öffnen den jeweiligen Text */
+function mbHash(){ const k={"#mietbedingungen":"mb","#datenschutz":"ds"}[location.hash]; if(!k) return false; legalDraw(k); openModal(); return true; }
 if(!mappeHash() && !buchHash() && !mbHash() && location.hash.length>1) show(location.hash.slice(1));
 }
