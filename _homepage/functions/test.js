@@ -169,6 +169,15 @@ assert(KE[1].text.includes("https://app#buchung=c1") && KE[1].text.includes("Mel
 { const KN = L.kalenderEintraege({ today, cores: [{ id: "g1", p: "Privat", a: "2027-07-01", ab: "2027-07-03", erw: 2 }], ext: { g1: { gName: "Erika Muster", gTel: "+49 170 1234567", gEmail: "e@m.de" } } });
   assert(KN.length === 2 && KN.every(e => !/Erika|Muster|170 1234567|e@m\.de/.test(e.titel + e.text)), "keine Namen/Telefon im Handy-Kalender"); }
 assert.strictEqual(L.extRecord(p.d, { today, test: false, id: "b9" }).ankunft, "18:00");
+/* Zahlung prüfen: nur Direktbuchungen mit Status „Bestätigt“, Tag nach der Frist 9 Uhr, überfällig → heute */
+{ const ZK = L.kalenderEintraege({ today, zahlTage: 7, cores: [{ id: "z1", p: "Privat", a: "2027-07-10", ab: "2027-07-12", erw: 2 }, { id: "z2", p: "Privat", a: "2027-07-20", ab: "2027-07-22", erw: 2 },
+    { id: "z3", p: "Privat", a: "2027-07-25", ab: "2027-07-27", erw: 2 }, { id: "z4", p: "Airbnb", a: "2027-07-28", ab: "2027-07-30", erw: 2 }, { id: "z5", p: "Privat", a: "2026-12-12", ab: "2026-12-14", erw: 2 }],
+    ext: { z1: { status: "bestaetigt", quelle: "homepage", gName: "Erika Muster" }, z2: { status: "bezahlt" }, z3: { status: "bestaetigt", zahlFrist: "2027-07-01" }, z4: { status: "bestaetigt" }, z5: { status: "bestaetigt" } } });
+  const z = k => ZK.find(e => e.k === k);
+  assert.strictEqual(z("z:z1").start, "2027-07-04T09:00:00"); assert(z("z:z1").titel.startsWith("💶 Zahlung prüfen: 2/AO") && z("z:z1").text.includes("03.07.2027") && !/Erika/.test(z("z:z1").titel + z("z:z1").text));
+  assert(!z("z:z2") && !z("z:z4"), "bezahlt/Plattform: kein Termin"); assert.strictEqual(z("z:z3").start, "2027-07-02T09:00:00");
+  assert.strictEqual(z("z:z5").start, today + "T09:00:00", "überfällig → heute");
+  assert.strictEqual(L.kalenderEintraege({ today, cores: [{ id: "z1", p: "Privat", a: "2027-07-10", ab: "2027-07-12", erw: 2 }], ext: { z1: { status: "bestaetigt" } } }).find(e => e.k === "z:z1").start, "2027-07-04T09:00:00", "Standard 7 Tage"); }
 
 assert(KE.find(e => e.k === "m:c3").zeit && /Erinnerungsmail|Keine E-Mail/.test(KE.find(e => e.k === "m:c3").text));
 /* Erinnerungstermin auch für Plattform-Buchungen (Hinweis „über Airbnb erinnern“), nicht nach dem Abhaken, nicht für Anfragen */

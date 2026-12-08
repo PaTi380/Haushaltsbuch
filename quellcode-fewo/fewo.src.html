@@ -1952,7 +1952,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("Anzahlung fällig: Tage nach Buchung","anzahlTage",s.anzahlTage,{type:"number"})}
    ${F("Kostenfrei stornierbar bis Tage vor Anreise","stornoTage",s.stornoTage,{type:"number"})}
    ${F("Danach / Nichtanreise %","stornoProzent",s.stornoProzent,{type:"number",hint:"Orientierung DTV: bis 90 % kurz vor Anreise"})}
-  </div><div style="margin:10px 0">${C("Zwischenstufe verwenden (Staffel)","stornoStaffel",s.stornoStaffel)}</div>
+  </div><p class="hint" style="margin:6px 0 0">Der Handy-Kalender erinnert euch am Tag nach der Zahlungsfrist um 9 Uhr („💶 Zahlung prüfen …“), bis die Buchung auf „Bezahlt“ steht.</p><div style="margin:10px 0">${C("Zwischenstufe verwenden (Staffel)","stornoStaffel",s.stornoStaffel)}</div>
   ${s.stornoStaffel?`<div class="grid">${F("Zwischenstufe gilt bis Tage vor Anreise","stornoStaffelTage",s.stornoStaffelTage,{type:"number",hint:`Muss kleiner sein als die kostenfreie Frist (${esc(s.stornoTage)} Tage). Beispiel: kostenfrei bis 30 Tage, 50 % bis 8 Tage, danach 90 %.${staffelOk()?"":" <b>Derzeit ungültig, Stufe wird nicht verwendet.</b>"}`})}${F("Zwischenstufe %","stornoStaffelProzent",s.stornoStaffelProzent,{type:"number"})}</div>`:""}`));
   sec.push(Sec("ePreise","Gästebeitrag, Sauna, Hund", `Gästebeitrag ${eur(s.gbSatz)} je Erw./Nacht · Sauna ab ${eur(String(s.saunaPreise||"").split(",")[0])} · Hund ${eur(s.hundGebuehr)}`, `<div class="grid">
    ${F("Gästebeitrag pro Person/Nacht (€)","gbSatz",s.gbSatz,{dec:true})}

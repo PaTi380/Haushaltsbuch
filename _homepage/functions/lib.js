@@ -215,8 +215,10 @@ const platOf = (p, ch, quelle) => /booking/i.test(p || ch || "") ? "Booking" : /
 const KAL_NOTIZ = { blockiert: "Geschlossen", eigennutzung: "Eigennutzung" };
 
 /* Soll-Zustand des Handy-Kalenders aus Haushaltsbuch-Kernen (fewo/JJJJ), Verwaltungsdaten und Kalender-Notizen */
-function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "" }) {
+function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "", zahlTage }) {
   const von = add(today, -400), R = [], ids = new Set();
+  const zt = zahlTage === "" || zahlTage == null || !Number.isFinite(+zahlTage) ? 7 : Math.max(0, Math.round(+zahlTage));
+  const dmy = d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   const eintrag = (id, e, core) => {
     const a = core ? core.a : e.anreise, ab = core ? core.ab : e.abreise;
     if (!validIso(a) || !validIso(ab) || ab <= a || ab < von) return;
@@ -236,6 +238,15 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
         text: ["Im AVS-Portal nachsehen, ob sich der Gast schon eingetragen hat, und dann im Verwaltungsprogramm abhaken – dann verschwindet dieser Termin.",
           direkt ? (e.gEmail ? "Ist um 18 Uhr noch nicht abgehakt, bekommt der Gast automatisch eine Erinnerungsmail." : "Keine E-Mail-Adresse hinterlegt – Gast bitte selbst erinnern.")
             : `Gast bitte über ${plat} erinnern.`,
+          appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n") });
+    }
+    /* Zahlung prüfen (Tills Wunsch 08.12.2026): Direktbuchungen mit Status „Bestätigt“, am Tag nach der Zahlungsfrist um 9 Uhr
+       (überfällig: heute), bis die Buchung auf „Bezahlt“ steht. Frist wie calc() im Verwaltungsprogramm: eigene Frist oder Anreise − zahlTage */
+    if (!anfrage && (plat === "Homepage" || plat === "privat") && e.status === "bestaetigt" && ab >= today) {
+      const frist = validIso(e.zahlFrist) ? e.zahlFrist : add(a, -zt), tag = add(frist, 1) >= today ? add(frist, 1) : today;
+      R.push({ k: "z:" + id, titel: `💶 Zahlung prüfen: ${titel}`, start: tag + "T09:00:00", ende: tag + "T09:15:00", zeit: true,
+        text: [`Zahlungsfrist: ${dmy(frist)}. Im Konto nachsehen, ob das Geld da ist, und die Buchung im Verwaltungsprogramm auf „Bezahlt“ setzen – dann verschwindet dieser Termin.`,
+          "Fehlt das Geld: Zahlungserinnerung aus dem Verwaltungsprogramm schicken (Buchung → E-Mails, 7 Tage Nachfrist).",
           appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n") });
     }
   };

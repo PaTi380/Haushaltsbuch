@@ -235,7 +235,7 @@ async function kalenderSyncJetzt() {
     db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get()]);
   const kd = kal.exists ? kal.data() : {};
   const soll = L.kalenderEintraege({ cores: snaps.flatMap(s => (s.exists && s.data().b) || []), ext: (bu.exists && bu.data().m) || {},
-    notes: kd.m ? Object.values(kd.m) : (kd.n || []), today, appUrl: APP_URL });
+    notes: kd.m ? Object.values(kd.m) : (kd.n || []), today, appUrl: APP_URL, zahlTage: st.exists ? st.data().zahlTage : undefined });
   const tok = await gcalToken(), base = `${GCAL}/calendars/${encodeURIComponent(cal)}/events`;
   const ist = []; let page = "";
   do {
