@@ -258,7 +258,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
             <label class="f"><span data-t="k_tel">Telefon</span><input id="tel" type="tel" autocomplete="tel"></label>
             <label class="f"><span data-t="k_land">Land</span><select id="land"><option>Deutschland</option><option>Nederland</option><option>België</option><option>France</option><option>Luxembourg</option><option data-t="k_other">Anderes Land</option></select></label>
           </div>
-          <label class="f"><span data-t="k_adr">Anschrift</span><input id="adr" autocomplete="street-address"></label>
+          <label class="f"><span><span data-t="k_adr">Anschrift</span><span id="adr_opt" hidden data-t="k_adr_opt"> (optional)</span></span><input id="adr" autocomplete="street-address" required data-tp="k_adr_ph" placeholder="Straße und Hausnummer, PLZ, Ort"></label>
           <label class="f"><span data-t="k_msg">Nachricht an uns (optional)</span><textarea id="msg" rows="3"></textarea></label>
         </div>
         <div class="step"><h3 data-t="k_s5">5 · Buchen oder erst anfragen</h3>
@@ -408,6 +408,8 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 <style>
 footer{background:#13241B;color:#C9D6CC;padding:40px max(5vw,16px) 30px}footer .wrap{display:flex;flex-wrap:wrap;gap:16px 30px;justify-content:space-between;align-items:center}
 footer a,footer button.lk{color:#fff;background:none;border:0;font:inherit;text-decoration:underline;cursor:pointer;padding:8px 0}
+.mbtx h4{margin:22px 0 6px;font-size:16px}.mbtx ol{padding-left:22px;margin:0}.mbtx li{margin-bottom:8px}.mbtx p{margin:0 0 8px}.mbnote{background:var(--soft);border-radius:12px;padding:10px 14px}
+@media print{header.nav,#backbar,footer,.modal .x,.noprint{display:none!important}.modal{padding:0}.mbtx{font-size:10.5pt}.mbtx h4{break-after:avoid}}
 .modal{padding:20px max(5vw,16px) 48px;min-height:min(60vh,480px)}.modal[hidden]{display:none}
 .modal .card{max-width:720px;margin:0 auto;position:relative;padding-top:24px}#backbar{padding:14px max(5vw,16px) 0}#backbar .btn{min-height:42px}
 .off{display:none!important}.hpf{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}.btn[disabled]{opacity:.6;cursor:wait}.modal .x{position:absolute;z-index:2;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
@@ -422,6 +424,7 @@ footer a,footer button.lk{color:#fff;background:none;border:0;font:inherit;text-
 
 
 <script src="i18n.js"></script>
+<script src="mietbedingungen.js"></script>
 <script src="mappe.js" onerror="void 0"></script>
 <script src="app.js"></script>
 </body>

@@ -264,6 +264,11 @@ textarea.io{width:100%;min-height:160px;font-family:ui-monospace,Menlo,Consolas,
 .doc .bs-note a{color:#1E3B2F}
 .doc .bs-end{margin-top:10pt;font-size:11pt}
 .doc .bs-foot{margin-top:8pt}
+.doc .bs-mb{page-break-before:always;break-before:page;margin-top:16pt;font-size:8.6pt;line-height:1.35;color:#222}
+.doc .bs-mb>p:first-of-type{font-size:10pt;color:#111}
+.doc .bs-mb-k{font-weight:700;margin:8pt 0 4pt}
+.doc .bs-mb-h{font-weight:700;margin:7pt 0 2pt;page-break-after:avoid;break-after:avoid}
+.doc .bs-mb-p{margin:0 0 3pt}
 .doc ul.bs-ul{margin:0 0 6pt;padding-left:13pt}
 .doc .logo svg{display:block;width:54mm;height:auto;margin:0 0 4pt -1.5mm}
 .doc .wm{position:absolute;left:50%;top:50%;width:120mm;transform:translate(-50%,-50%);opacity:.06;pointer-events:none;z-index:1}
@@ -324,7 +329,7 @@ const fmtNum = (x, lang) => r2(num(x)).toLocaleString(lang==="en"?"en-GB":lang==
 
 /* ================= Daten ================= */
 function defaultSettings(){ return {
-  vName:"Patrick Morbach", vStrasse:"Dauner Straße 23", vPlz:"54552", vOrt:"Üdersdorf", vLand:"Deutschland", vEmail:"", vTel:"",
+  vName:"Patrick Morbach und Till Größges", vStrasse:"Dauner Straße 23", vPlz:"54552", vOrt:"Üdersdorf", vLand:"Deutschland", vEmail:"", vTel:"",
   steuernr:"",
   objName:"Vulkaneifeloase optional mit Sauna",
   maxPers:"3", maxPersAusnahme:"4", kalSync:true,
@@ -525,6 +530,26 @@ function rebuildBookings(){
 const lastW = {}, lastExt = {}, lastNote = {};
 async function w(path, data){ const j=JSON.stringify(clean(data)); if(lastW[path]===j) return; lastW[path]=j; try{ await store.set(path, data); }catch(e){ delete lastW[path]; showErr(e); throw e; } }
 let saveT, syncing=false, again=false;
+/* Schutz gegen Geräte mit altem Programmstand (08.12.2026): Ein vergessener, alter Tab hatte zweimal die ganze
+   Einstellungs-Datei mit seinem veralteten Stand überschrieben (Kalender-ID weg, Storno-/Zahlungsfrist zurückgesetzt).
+   Dieses Programm markiert die Datei mit „schema“ und hält eine vollständige Kopie in einstellungenKopie, die alte Versionen
+   nicht kennen. Fehlt die Markierung, hat ein altes Gerät alles überschrieben → aus der Kopie wiederherstellen und warnen. */
+const EINST_SCHEMA = 2, EINST_KOPIE = () => COLV+"/einstellungenKopie";
+let einstKopieJ = null, einstRepBusy = false;
+function einstPruefen(d){
+  if((+d.schema||0) >= EINST_SCHEMA){ const j=JSON.stringify(clean(d)); if(j!==einstKopieJ){ einstKopieJ=j; store.set(EINST_KOPIE(), Object.assign({}, d, {kopieAm:new Date().toISOString()})).catch(()=>{ einstKopieJ=null; }); } return; }
+  if(einstRepBusy) return; einstRepBusy=true;
+  store.get(EINST_KOPIE()).then(k=>{
+    const fix={schema:EINST_SCHEMA};
+    const weg=[];   /* Felder, die nur das alte Gerät geschrieben hat (in der Kopie nicht vorhanden) → löschen, dann gilt wieder die Vorgabe */
+    if(k){ Object.keys(k).forEach(x=>{ if(x!=="schema" && x!=="kopieAm" && JSON.stringify(clean(d[x]))!==JSON.stringify(clean(k[x]))) fix[x]=k[x]; });
+      Object.keys(d).forEach(x=>{ if(x!=="schema" && !(x in k)) weg.push(x); }); }
+    const n=Object.keys(fix).length-1+weg.length;
+    return store.merge(COLV+"/einstellungen", fix).then(()=>Promise.all(weg.map(x=>store.setField(COLV+"/einstellungen", [x], undefined)))).then(()=>{ if(n){
+      S.err=`Ein Gerät mit altem Stand des Verwaltungsprogramms hat die Einstellungen überschrieben – ${n} ${n===1?"Wert wurde":"Werte wurden"} automatisch wiederhergestellt. Bitte auf allen Handys, Tablets und PCs alte Tabs des Verwaltungsprogramms schließen oder neu laden.`;
+      const el=$("#errNote"); if(el){ el.textContent=S.err; el.hidden=false; } console.warn("Einstellungen wiederhergestellt:", Object.keys(fix), "entfernt:", weg); } });
+  }).catch(showErr).finally(()=>{ einstRepBusy=false; });
+}
 function save(){ saveUi(); clearTimeout(saveT); saveT=setTimeout(syncAll, 700); }
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden"){ clearTimeout(saveT); syncAll(); } });
 async function syncAll(){
@@ -652,7 +677,7 @@ function boot(){
   store.listenCol("fewo", m=>{ S.fw=m||{}; if(S.loaded.ready) rebuildBookings(); done("fewo"); }, onErr);
   store.listenDoc("config/einstellungen", d=>{ S.einst=d||{}; applyRates(); done("einst"); }, onErr);
   store.listenDoc("config/urlaub", d=>{ S.urlaub=d||{start:0,e:[]}; done("urlaub"); }, onErr);
-  store.listenDoc(COLV+"/einstellungen", d=>{ if(d){ const mein={}; setDirty.forEach(k=>{ mein[k]=S.settings[k]; }); S.settings=Object.assign(defaultSettings(), d, mein); } applyRates(); done("vset"); }, onErr);
+  store.listenDoc(COLV+"/einstellungen", d=>{ if(d){ einstPruefen(d); const mein={}; setDirty.forEach(k=>{ mein[k]=S.settings[k]; }); S.settings=Object.assign(defaultSettings(), d, mein); } applyRates(); done("vset"); }, onErr);
   store.listenDoc(COLV+"/buchungen", d=>{ S.ext=(d&&d.m)||{}; Object.entries(S.ext).forEach(([k,v])=>lastExt[k]=JSON.stringify(v)); if(S.loaded.ready) rebuildBookings(); done("vbu"); }, onErr);
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
   store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
@@ -869,14 +894,32 @@ function docBestaetigung(b){
     li.push(T("Bitte per E-Mail stornieren. Ersparte Kosten und eine Weitervermietung rechnen wir an; Sie können einen geringeren Schaden nachweisen. Kein Widerrufsrecht (§ 312g Abs. 2 Nr. 9 BGB).","Please cancel by email. Saved costs and re-letting will be credited; you may prove a lower loss. No right of withdrawal (§ 312g (2) no. 9 BGB).","Annuleren graag per e-mail. Bespaarde kosten en wederverhuur worden verrekend; u mag minder schade aantonen. Geen herroepingsrecht (§ 312g lid 2 nr. 9 BGB)."));
     return li.map(x=>`<li>${x}</li>`).join(""); })()}</ul>
   <h2 class="bs-h">${T("Vor Ihrer Anreise","Before you arrive","Voor uw aankomst")}</h2>
-  <div class="bs-note"><b>${T("Online-Check-in","Online check-in","Online inchecken")}:</b> ${T("Bitte füllen Sie spätestens einen Tag vor der Anreise den digitalen Meldeschein aus.","Please complete the digital registration form no later than one day before arrival.","Vul uiterlijk één dag voor aankomst het digitale inschrijfformulier in.")}
+  <div class="bs-note"><b>${T("Online-Check-in (gesetzlich vorgeschrieben)","Online check-in (required by law)","Online inchecken (wettelijk verplicht)")}:</b> ${T("Bitte füllen Sie spätestens einen Tag vor der Anreise den digitalen Meldeschein aus. Danach erhalten Sie per E-Mail Ihre digitale Gästekarte – sie kann u. a. für Bus und Bahn in der Region genutzt werden und bringt Vergünstigungen bei vielen Ausflugszielen.","Please complete the digital registration form no later than one day before arrival. You will then receive your digital guest card by e-mail – among other things it can be used for buses and trains in the region and gives discounts at many attractions.","Vul uiterlijk één dag voor aankomst het digitale inschrijfformulier in. Daarna ontvangt u per e-mail uw digitale gastenkaart – die kunt u onder meer gebruiken voor bus en trein in de regio en geeft korting bij veel uitstapjes.")}
+   ${c.gbBase?T(" Der Gästebeitrag der Gemeinde ist im Gesamtbetrag bereits enthalten, vor Ort fällt nichts mehr an."," The local guest contribution is already included in the total; nothing more is due on site."," De gastenbijdrage van de gemeente zit al in het totaalbedrag; ter plaatse betaalt u niets meer."):""}
+   ${T(" Klappt der Check-in nicht, melden Sie sich bitte rechtzeitig – wir helfen gern. Die Angaben sind gesetzlich vorgeschrieben; ohne vollständige Angaben dürfen wir Ihnen leider keinen Zugang zur Unterkunft gewähren."," If the check-in does not work, please let us know in good time – we are happy to help. The details are required by law; without complete details we unfortunately cannot give you access to the accommodation."," Lukt het inchecken niet, laat het ons dan tijdig weten – we helpen graag. De gegevens zijn wettelijk verplicht; zonder volledige gegevens kunnen we u helaas geen toegang tot de accommodatie geven.")}
    ${st.checkinLink?`<br><a href="${esc(st.checkinLink)}">${esc(st.checkinLink.replace(/^https?:\/\//,"").split(/[/?]/)[0])}</a>`:""}</div>
   ${b.mappeCode && mappeOk(b) && (st.hpMappe || b.hpTest)?`<div class="bs-note"><b>${T("Digitale Gästemappe","Digital guest folder","Digitale gastenmap")}:</b> ${T("Schlüsselübergabe, WLAN, Sauna-Anleitung und unsere Tipps finden Sie online","Key handover, Wi-Fi, sauna instructions and our tips are online","Sleuteloverdracht, wifi, saunahandleiding en onze tips vindt u online")}: <a href="${esc(mappeLink(b))}">${esc(mappeLink(b).replace(/^https?:\/\//,"").split("#")[0])}</a> · ${T("Zugangscode","Access code","Toegangscode")} <b>${mappeFmt(b.mappeCode)}</b></div>`:""}
   ${b.saunaOpt?`<p>${T("Sauna: Bitte bringen Sie eigene Saunatücher mit. Aufgussessenzen und Duschtücher sind in der Wohnung vorhanden.","Sauna: please bring your own sauna towels. Infusion essences and shower towels are provided in the apartment.","Sauna: neem alstublieft uw eigen saunahanddoeken mee. Opgietessences en douchehanddoeken zijn in de woning aanwezig.")}</p>`:""}
   ${b.sonder?`<p>${esc(b.sonder).replace(/\n/g,"<br>")}</p>`:""}
   <p class="bs-end">${T("Wir freuen uns auf Sie!","We look forward to seeing you!","Wij verheugen ons op uw komst!")}<br><b>${esc(st.vName)}</b></p>
-  <div class="foot bs-foot">${esc(st.objName)} · ${esc(st.vName)} · ${esc(st.vStrasse)}, ${esc(st.vPlz)} ${esc(st.vOrt)}${st.vEmail?` · ${esc(st.vEmail)}`:""}${st.vTel?` · ${esc(st.vTel)}`:""}</div>`;
+  <div class="foot bs-foot">${esc(st.objName)} · ${esc(st.vName)} · ${esc(st.vStrasse)}, ${esc(st.vPlz)} ${esc(st.vOrt)}${st.vEmail?` · ${esc(st.vEmail)}`:""}${st.vTel?` · ${esc(st.vTel)}`:""}</div>
+  ${c.platform ? "" : mbAnhang(b, T)}`;
   return h;
+}
+/* Mietbedingungen als Anhang der Buchungsbestätigung (dauerhafter Datenträger: der Gast hat sie so in der Mail).
+   Text aus _homepage/site/mietbedingungen.js (build.py hängt die Datei an) – verbindlich ist Deutsch, deshalb immer der deutsche Text;
+   EN/NL-Gäste bekommen einen Satz in ihrer Sprache und den Link zur Übersetzung, sobald die Homepage live ist (hpMappe) bzw. bei Test-Buchungen. */
+function mbAnhang(b, T){
+  const M = window.MB; if(!M || !M.secs) return "";
+  const st = S.settings, live = b.hpTest || st.hpMappe;
+  const url = `${b.hpTest ? "https://fewo-vulkaneifeloase-test.web.app" : String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#mietbedingungen`;
+  const a = live ? `<a href="${esc(url)}">${esc(url.replace(/^https?:\/\//,""))}</a>` : "";
+  const intro = T(`Für Ihre Buchung gelten unsere Mietbedingungen (Stand ${esc(M.stand)}). Wir schicken sie Ihnen hier zum Aufbewahren mit.${a?` Online: ${a}`:""}`,
+    `Your booking is subject to our rental terms (version of ${esc(M.stand)}). They are included below in German, the legally binding version, for your records. ${a?`An English translation is available on our website: ${a}`:"We are happy to send you an English translation on request."}`,
+    `Op uw boeking zijn onze huurvoorwaarden van toepassing (versie van ${esc(M.stand)}). U vindt ze hieronder in het Duits, de juridisch bindende versie, om te bewaren. ${a?`Een Nederlandse vertaling staat op onze website: ${a}`:"Een Nederlandse vertaling sturen wij u graag op verzoek."}`);
+  return `<div class="bs-mb"><h2 class="bs-h">${T("Mietbedingungen","Rental terms","Huurvoorwaarden")}</h2><p>${intro}</p>
+  <p class="bs-mb-k">Mietbedingungen der Ferienwohnung „Vulkaneifeloase“ · Stand ${esc(M.stand)} · ${esc(M.vm[0])}</p>
+  ${M.secs.map((x,n)=>`<p class="bs-mb-h">§ ${n+1} ${esc(x.h[0])}</p>${x.p.map((y,k)=>`<p class="bs-mb-p">${x.p.length>1?`(${k+1}) `:""}${esc(y[0])}</p>`).join("")}`).join("")}</div>`;
 }
 
 function docGarage(g){
@@ -922,8 +965,8 @@ function mails(b, opt={}){
   const name = b.gName ? b.gName.split(" ")[0] : "";
   const anr = T(`Guten Tag ${b.gName||""},`, `Dear ${b.gName||"guest"},`, `Beste ${b.gName||"gast"},`);
   const sign = `${T("Viele Grüße","Kind regards", "Met vriendelijke groet")}\n${st.vName}\n${st.objName}${st.vTel?"\n"+st.vTel:""}`;
-  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. ${opt.inline?"Alle Details finden Sie in der Buchungsbestätigung unten in dieser E-Mail.":"Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF)."}\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.zahlbar-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.zahlbar)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
-    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. ${opt.inline?"You will find all details in the booking confirmation below.":"You will find all details in the attached booking confirmation (PDF)."}\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.zahlbar-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.zahlbar)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in no later than one day before arrival:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. ${opt.inline?"Alle details vindt u in de boekingsbevestiging onderaan deze e-mail.":"Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf)."}\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.zahlbar-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.zahlbar)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in uiterlijk één dag vóór aankomst af te ronden:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
+  const accept = `${T("Betreff","Subject", "Onderwerp")}: ${T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`vielen Dank für Ihre Anfrage. Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} für ${num(b.erw)+num(b.kinder)} Personen ist hiermit verbindlich bestätigt. ${opt.inline?"Alle Details finden Sie in der Buchungsbestätigung unten in dieser E-Mail.":"Alle Details finden Sie in der beigefügten Buchungsbestätigung (PDF)."}\n\nBitte überweisen Sie ${c.anzahl>0?`die Anzahlung von ${M(c.anzahl)} bis ${D(c.anzFrist)} und den Restbetrag von ${M(r2(c.zahlbar-c.anzahl))} bis ${D(c.zahlFrist)}`:`den Gesamtbetrag von ${M(c.zahlbar)} bis ${D(c.zahlFrist)}`} auf folgendes Konto:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nVerwendungszweck: Buchung ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nBitte denken Sie an den Online-Check-in spätestens einen Tag vor der Anreise (gesetzlich vorgeschrieben). Danach bekommen Sie Ihre digitale Gästekarte, u. a. für Bus und Bahn in der Region:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKostenfrei stornieren können Sie bis zum ${D(c.freiBis)}.`}\n\nWir freuen uns auf Sie!`,
+    `Thank you for your enquiry. Your booking from ${D(b.anreise)} to ${D(b.abreise)} for ${num(b.erw)+num(b.kinder)} guests is now confirmed and binding. ${opt.inline?"You will find all details in the booking confirmation below.":"You will find all details in the attached booking confirmation (PDF)."}\n\nPlease transfer ${c.anzahl>0?`the deposit of ${M(c.anzahl)} by ${D(c.anzFrist)} and the balance of ${M(r2(c.zahlbar-c.anzahl))} by ${D(c.zahlFrist)}`:`the total amount of ${M(c.zahlbar)} by ${D(c.zahlFrist)}`} to:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nReference: Booking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nPlease remember to complete the online check-in (required by law) no later than one day before arrival. You will then receive your digital guest card, e.g. for buses and trains in the region:\n${st.checkinLink}${c.nichtStorno?"":`\n\nFree cancellation is possible until ${D(c.freiBis)}.`}\n\nWe look forward to welcoming you!`, `Hartelijk dank voor uw aanvraag. Uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} voor ${num(b.erw)+num(b.kinder)} personen is hierbij bindend bevestigd. ${opt.inline?"Alle details vindt u in de boekingsbevestiging onderaan deze e-mail.":"Alle details vindt u in de bijgevoegde boekingsbevestiging (pdf)."}\n\nWilt u ${c.anzahl>0?`de aanbetaling van ${M(c.anzahl)} uiterlijk ${D(c.anzFrist)} en het restbedrag van ${M(r2(c.zahlbar-c.anzahl))} uiterlijk ${D(c.zahlFrist)}`:`het totaalbedrag van ${M(c.zahlbar)} uiterlijk ${D(c.zahlFrist)}`} overmaken naar:\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}\nOmschrijving: Boeking ${fD(b.anreise,L)}–${fD(b.abreise,L)} ${b.gTyp==="firma"?b.gFirma:b.gName}\n\nDenkt u eraan de online check-in (wettelijk verplicht) uiterlijk één dag vóór aankomst af te ronden. Daarna ontvangt u uw digitale gastenkaart, o.a. voor bus en trein in de regio:\n${st.checkinLink}${c.nichtStorno?"":`\n\nKosteloos annuleren is mogelijk tot ${D(c.freiBis)}.`}\n\nWij verheugen ons op uw komst!`)}\n\n${sign}`;
   const remind = `${T("Betreff","Subject", "Onderwerp")}: ${T("Zahlungserinnerung","Payment reminder", "Betalingsherinnering")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(`für Ihre Buchung vom ${D(b.anreise)} bis ${D(b.abreise)} ist bei uns bis heute keine Zahlung über ${M(c.zahlbar)} eingegangen (fällig am ${D(c.zahlFrist)}). Bitte überweisen Sie den Betrag bis spätestens ${D(addDays(todayISO(),7))}. Geht die Zahlung bis dahin nicht ein, behalten wir uns vor, die Buchung zu stornieren; es gelten dann die Stornobedingungen aus Ihrer Buchungsbestätigung.`,
     `We have not yet received payment of ${M(c.zahlbar)} for your booking from ${D(b.anreise)} to ${D(b.abreise)} (due on ${D(c.zahlFrist)}). Please transfer the amount by ${D(addDays(todayISO(),7))} at the latest. If payment is not received by then, we reserve the right to cancel the booking; the cancellation terms in your booking confirmation will then apply.`, `Voor uw boeking van ${D(b.anreise)} tot ${D(b.abreise)} hebben wij tot op heden geen betaling van ${M(c.zahlbar)} ontvangen (verschuldigd op ${D(c.zahlFrist)}). Wilt u het bedrag uiterlijk ${D(addDays(todayISO(),7))} overmaken? Ontvangen wij de betaling niet binnen deze termijn, dan behouden wij ons het recht voor de boeking te annuleren; dan gelden de annuleringsvoorwaarden uit uw boekingsbevestiging.`)}\n${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic}\n\n${sign}`;
   const hp = String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/^https?:\/\//,"").replace(/\/+$/,"");
@@ -1178,6 +1221,7 @@ function confirmPanel(b){
     ${kv("Stornierung", c.nichtStorno?"nicht kostenlos stornierbar":`kostenlos bis ${fD(c.freiBis)}`)}
    </div>
    ${overlaps(b).length?`<div class="check err" style="margin-bottom:10px"><b>Achtung</b><span>Der Zeitraum überschneidet sich mit einer anderen Buchung oder Sperre.</span></div>`:""}
+   ${!S.settings.iban?`<div class="check err" style="margin-bottom:10px"><b>IBAN fehlt</b><span>In der Bestätigung stünde keine Bankverbindung – der Gast wüsste nicht, wohin er überweisen soll. Bitte zuerst unter Einstellungen → „Steuer, Bank und Rechnungen“ eintragen.</span></div>`:""}
    ${checksHtml(checksBooking(b).filter(([k])=>k!=="ok"))}
    <h4 style="margin:14px 0 6px">2. Nachricht an den Gast</h4>
    <label class="chk" style="margin:4px 0 8px;font-weight:600"><input type="checkbox" data-cf="send"${K.send?" checked":""}${b.gEmail?"":" disabled"}> Bestätigung beim Bestätigen automatisch per E-Mail schicken (über info@)</label>
@@ -1193,6 +1237,7 @@ async function confirmGo(b){
   const K=CONFIRM; if(!K || K.id!==b.id || K.busy) return;
   K.busy=true; K.msg=""; deferRender();
   const nein = K.art==="nein";
+  if(!nein && K.send && !S.settings.iban){ K.busy=false; K.msg="Nicht gesendet: Erst die IBAN eintragen (Einstellungen → Steuer, Bank und Rechnungen)."; deferRender(); return; }   /* keine Bestätigung mit leerer Bankverbindung */
   if(K.send){ const d=mailDraft(b.id,b); const r=await postMail(b.id, d);
     if(!r.ok){ K.busy=false; K.msg=(nein?"Nicht abgelehnt: ":"Nicht bestätigt: ") + mailErr(r); deferRender(); return; }   /* ohne Mail keine Änderung – sonst wüsste der Gast nichts */
     mailGesendet(b.id, d, r); }

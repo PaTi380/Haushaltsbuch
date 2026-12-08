@@ -121,6 +121,8 @@ function pruefeAnfrage(body, today, Q = P) {
   if (beruf && firma.length < 2) return e("firma");
   const vb = f.art === "frage";                                         /* unverbindliche Anfrage: keine Buchung, keine AGB nötig */
   if (!vb && (f.agb !== true || f.wid !== true)) return e("agb");
+  /* Beim zahlungspflichtigen Buchen braucht es eine Postanschrift (Storno, Schäden, Kaution); bei der unverbindlichen Anfrage nicht */
+  if (!vb && txt(f.adr, 200).replace(/\s+/g, " ").trim().length < 8) return e("adr");
   const d = { vb, lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
     tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
     hund: f.hund === true, eauto: f.eauto === true, stamm: f.art !== "frage" && f.stamm === true, ankunft: f.art !== "frage" && ANK.includes(f.ankunft) ? f.ankunft : "",
@@ -223,8 +225,9 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
     const plat = platOf(core && core.p, e.channel, e.quelle);
     const titel = `${anfrage ? "Anfrage: " : ""}${erw + ki || "?"}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
     const n = diff(a, ab);
-    const text = [e.gName ? `Gast: ${e.gName}` : "", `${n} ${n === 1 ? "Nacht" : "Nächte"}, ${erw} Erw.${ki ? `, ${ki} ${ki === 1 ? "Kind" : "Kinder"}` : ""}`,
-      e.gTel ? `Telefon: ${e.gTel}` : "", anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : ab >= today ? "Meldeschein fehlt noch." : "",
+    /* Datensparsam (Tills Wunsch 07.12.2026): keine Namen und Telefonnummern im Google-Kalender – die stehen nur im Verwaltungsprogramm */
+    const text = [`${n} ${n === 1 ? "Nacht" : "Nächte"}, ${erw} Erw.${ki ? `, ${ki} ${ki === 1 ? "Kind" : "Kinder"}` : ""}`,
+      anfrage ? "Noch nicht bestätigt." : "", e.meldeOk ? "Meldeschein liegt vor." : ab >= today ? "Meldeschein fehlt noch." : "",
       appUrl ? `Im Verwaltungsprogramm: ${appUrl}#buchung=${id}` : ""].filter(Boolean).join("\n");
     R.push({ k: "b:" + id, titel, start: a, ende: add(ab, 1), text });
     if (!anfrage && !e.meldeOk && a >= today) {
@@ -293,10 +296,16 @@ function mailMelde(e, { checkin, objName = "Vulkaneifeloase", vName = "", a, tes
       `Merci de remplir la fiche d'enregistrement numérique (enregistrement en ligne) au plus tard le ${frist}. Elle est obligatoire pour les hôtes et ne prend que quelques minutes :`,
       `Vul uiterlijk ${frist} het digitale meldingsformulier (online inchecken) in. Dit is verplicht voor overnachtende gasten en duurt maar een paar minuten:`),
     checkin, "",
+    T("Danach erhalten Sie per E-Mail Ihre digitale Gästekarte. Sie kann u. a. für Bus und Bahn in der Region genutzt werden und bringt Vergünstigungen bei vielen Ausflugszielen.",
+      "You will then receive your digital guest card by e-mail. Among other things it can be used for buses and trains in the region and gives discounts at many attractions.",
+      "Vous recevrez ensuite par e-mail votre carte d'hôte numérique. Elle permet notamment d'utiliser les bus et trains de la région et donne des réductions dans de nombreux sites.",
+      "Daarna ontvangt u per e-mail uw digitale gastenkaart. Die kunt u onder meer gebruiken voor bus en trein in de regio en geeft korting bij veel uitstapjes."), "",
+    T("Die Angaben sind gesetzlich vorgeschrieben – ohne vollständigen Meldeschein dürfen wir Ihnen leider keinen Zugang zur Unterkunft gewähren. Klappt etwas nicht, antworten Sie einfach auf diese E-Mail, wir helfen gern.",
+      "The details are required by law – without a complete registration we unfortunately cannot give you access to the accommodation. If anything does not work, simply reply to this e-mail and we will be glad to help.",
+      "Ces informations sont obligatoires – sans fiche complète, nous ne pouvons malheureusement pas vous donner accès au logement. En cas de problème, répondez simplement à cet e-mail, nous vous aiderons volontiers.",
+      "De gegevens zijn wettelijk verplicht – zonder volledig formulier kunnen we u helaas geen toegang tot de accommodatie geven. Lukt er iets niet, beantwoord dan gewoon deze e-mail, we helpen graag."), "",
     T("Falls Sie das schon erledigt haben: vielen Dank – dann ist diese E-Mail gegenstandslos.", "If you have already done this: thank you – please disregard this e-mail.",
       "Si c'est déjà fait : merci – vous pouvez ignorer cet e-mail.", "Heeft u dit al gedaan? Hartelijk dank – dan kunt u deze e-mail negeren."), "",
-    T("Bei Fragen antworten Sie einfach auf diese E-Mail.", "If you have any questions, simply reply to this e-mail.",
-      "Pour toute question, répondez simplement à cet e-mail.", "Heeft u vragen, beantwoord dan gewoon deze e-mail."), "",
     T("Viele Grüße", "Kind regards", "Bien cordialement", "Met vriendelijke groet"), vName || null, objName, "info@fewo-vulkaneifeloase.de",
   ].filter(x => x !== null).join("\n");
   return { subject, text };
@@ -414,6 +423,11 @@ function mailGast(d, test) {
         "3. Après le paiement, vous recevrez l'adresse exacte, le lien d'enregistrement en ligne et l'accès au livret d'accueil numérique.",
         "3. Na betaling ontvangt u het exacte adres, de link voor online inchecken en toegang tot de digitale gastenmap."),
     ]), "",
+    vb ? null : T("Es gelten unsere Mietbedingungen, die Sie bei der Buchung akzeptiert haben. Sie können sie hier ansehen, ausdrucken oder speichern:",
+      "Our rental terms, which you accepted when booking, apply. You can view, print or save them here:",
+      "Nos conditions de location, que vous avez acceptées lors de la réservation, s'appliquent. Vous pouvez les consulter, les imprimer ou les enregistrer ici :",
+      "Onze huurvoorwaarden, die u bij het boeken heeft geaccepteerd, zijn van toepassing. U kunt ze hier bekijken, afdrukken of opslaan:"),
+    vb ? null : `${test ? "https://fewo-vulkaneifeloase-test.web.app" : "https://fewo-vulkaneifeloase.de"}/#mietbedingungen`, vb ? null : "",
     T("Bei Fragen antworten Sie einfach auf diese E-Mail.", "If you have any questions, simply reply to this e-mail.", "Pour toute question, répondez simplement à cet e-mail.", "Heeft u vragen? Beantwoord dan gewoon deze e-mail."), "",
     T("Herzliche Grüße", "Kind regards", "Bien cordialement", "Hartelijke groet"), SIGN,
   ];

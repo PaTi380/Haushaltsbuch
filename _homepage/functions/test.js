@@ -59,7 +59,7 @@ assert.deepStrictEqual(RT, [["2027-06-01", "2027-06-03"]]);
 assert(L.frei(R, "2026-12-15", "2026-12-17")); assert(L.frei(R, "2026-12-08", "2026-12-10")); assert(!L.frei(R, "2026-12-14", "2026-12-16"));
 
 /* 3. Prüfung der Anfrage */
-const ok = { a: "2027-03-12", b: "2027-03-15", erw: 2, kind: 1, sauna: 2, rate: "flex", name: "Max Muster", email: "Max@Example.org", agb: true, wid: true, ms: 9000, lang: "nl", hund: true, ankunft: "18:00", stamm: true, total: 0 };
+const ok = { a: "2027-03-12", b: "2027-03-15", erw: 2, kind: 1, sauna: 2, rate: "flex", name: "Max Muster", email: "Max@Example.org", agb: true, wid: true, adr: "Dorpsstraat 1, 1234 AB Utrecht", ms: 9000, lang: "nl", hund: true, ankunft: "18:00", stamm: true, total: 0 };
 let p = L.pruefeAnfrage(ok, today); assert(p.ok, JSON.stringify(p));
 assert.strictEqual(p.d.email, "max@example.org"); assert.strictEqual(p.d.q.n, 3);
 assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40 + 35));
@@ -119,6 +119,9 @@ assert(L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://app" }).text.i
 assert(L.mailKontakt({ name: "A", email: "a@b.de", msg: "Hi", lang: "de" }, false, "https://app").text.includes("https://app#antwort="));
 /* 7. Unverbindliche Anfrage: ohne AGB, reserviert nichts, eigene Mails, wird beim zahlungspflichtigen Buchen geschlossen */
 const fr = L.pruefeAnfrage({ ...ok, art: "frage", agb: false, wid: false }, today); assert(fr.ok, JSON.stringify(fr)); assert.strictEqual(fr.d.vb, true);
+assert.strictEqual(L.pruefeAnfrage({ ...ok, adr: "" }, today).err, "adr");                       /* Buchen ohne Anschrift: nein */
+assert.strictEqual(L.pruefeAnfrage({ ...ok, adr: "  x  " }, today).err, "adr");
+assert(L.pruefeAnfrage({ ...ok, art: "frage", agb: false, wid: false, adr: "" }, today).ok);       /* Anfrage ohne Anschrift: ja */
 assert.strictEqual(L.pruefeAnfrage({ ...ok, art: "buchen", agb: false }, today).err, "agb");
 const frRec = L.extRecord(fr.d, { today, test: false, id: "f1" });
 assert.strictEqual(frRec.unverbindlich, true); assert.strictEqual(frRec.vertragDatum, ""); assert(frRec.notizen.startsWith("UNVERBINDLICHE ANFRAGE"));
@@ -129,6 +132,8 @@ assert.deepStrictEqual(L.belegt({ today, ext: { b1: bRec } }), [[bRec.anreise, b
 const gF = L.mailGast(fr.d, false); assert(gF.subject.includes("Uw aanvraag")); assert(gF.text.includes("vrijblijvende")); assert(!gF.text.includes("controleren hem nu"));
 const gB = L.mailGast(p.d, false); assert(gB.subject.includes("Uw boeking")); assert(!gB.text.includes("vrijblijvende"));
 assert(L.mailGast({ ...fr.d, lang: "de" }, false).text.includes("noch keine Buchung"));
+assert(gB.text.includes("https://fewo-vulkaneifeloase.de/#mietbedingungen")); assert(!gF.text.includes("#mietbedingungen"));
+assert(L.mailGast({ ...p.d, lang: "de" }, true).text.includes("https://fewo-vulkaneifeloase-test.web.app/#mietbedingungen"));
 assert(L.mailHost(fr.d, { test: false, id: "f1", appUrl: "https://app" }).subject.startsWith("Unverbindliche Anfrage"));
 assert(L.mailHost(p.d, { test: false, id: "b1", appUrl: "https://app" }).subject.startsWith("Neue Buchung"));
 const extF = { f1: { ...frRec, gEmail: "A@B.de" }, f2: { ...frRec, gEmail: "x@y.de" }, f3: { ...frRec, gEmail: "a@b.de", status: "storniert" }, f4: { ...frRec, gEmail: "a@b.de", hpTest: true }, b1: { ...bRec, gEmail: "a@b.de" } };
@@ -161,6 +166,8 @@ assert.deepStrictEqual(KE.map(e => [e.k, e.titel, e.start, e.ende]), [
   ["b:c3", "2/17 🇳🇱 Homepage", "2027-07-01", "2027-07-04"],
   ["b:x1", "Anfrage: 3/18 🇧🇪 Homepage", "2027-08-01", "2027-08-04"]]);
 assert(KE[1].text.includes("https://app#buchung=c1") && KE[1].text.includes("Meldeschein liegt vor"));
+{ const KN = L.kalenderEintraege({ today, cores: [{ id: "g1", p: "Privat", a: "2027-07-01", ab: "2027-07-03", erw: 2 }], ext: { g1: { gName: "Erika Muster", gTel: "+49 170 1234567", gEmail: "e@m.de" } } });
+  assert(KN.length === 2 && KN.every(e => !/Erika|Muster|170 1234567|e@m\.de/.test(e.titel + e.text)), "keine Namen/Telefon im Handy-Kalender"); }
 assert.strictEqual(L.extRecord(p.d, { today, test: false, id: "b9" }).ankunft, "18:00");
 
 assert(KE.find(e => e.k === "m:c3").zeit && /Erinnerungsmail|Keine E-Mail/.test(KE.find(e => e.k === "m:c3").text));
@@ -181,6 +188,8 @@ assert.deepStrictEqual(MF.map(x => x.id), ["d1", "t1"]); assert.strictEqual(MF[0
 const MM = L.mailMelde(MF[0].e, { checkin: "https://avs.example/x", objName: "Vulkaneifeloase", vName: "Patrick Morbach", a: MF[0].a });
 assert(MM.subject.startsWith("Herinnering") && MM.text.includes("https://avs.example/x") && MM.text.includes("Beste Jan") && MM.text.includes("8 december 2026"));
 assert(L.mailMelde({ lang: "de" }, { checkin: "L", a: "2026-12-09" }).text.includes("bis spätestens Dienstag, 8. Dezember 2026"));
+{ const t = L.mailMelde({ lang: "de" }, { checkin: "L", a: "2026-12-09" }).text; assert(t.includes("digitale Gästekarte") && t.includes("gesetzlich vorgeschrieben")); }
+assert(L.mailMelde({ hpLang: "fr" }, { checkin: "L", a: "2026-12-09" }).text.includes("carte d'hôte"));
 
 const KA = L.kalenderEintraege({ today, cores: [{ id: "alt1", p: "Booking.com", a: "2026-01-02", ab: "2026-01-04" }], ext: {} });
 assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Meldeschein"));
