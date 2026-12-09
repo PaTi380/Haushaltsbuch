@@ -1138,7 +1138,8 @@ function platFremd(){
   const ev=platOhneEcho().filter(e=>e.b>T && !known.some(b=>ueber(e.a,e.b,b.anreise,b.abreise)) && !zu.some(n=>ueber(e.a,e.b,n.d,addDays(zuEnde(n),1)))).sort((x,y)=>x.a.localeCompare(y.a));
   const out=[]; ev.forEach(e=>{ const l=out[out.length-1], res=/reserved/i.test(e.s);
     if(l && e.a<=l.b){ if(e.b>l.b) l.b=e.b; l.q.add(e.q); l.res=l.res||res; } else out.push({a:e.a, b:e.b, q:new Set([e.q]), res}); });
-  return out.map(x=>({a:x.a, b:x.b, label: x.res ? "Airbnb" : x.q.size===1 && x.q.has("booking") ? "Booking" : "Booking/Airbnb"}));
+  /* Airbnb kennzeichnet eigene Buchungen mit „Reserved“; sonst stammt ein Block, der im Booking-Kalender steht, von Booking (Airbnb zeigt ihn über eure Verbindung nur als „nicht verfügbar“) */
+  return out.map(x=>({a:x.a, b:x.b, label: x.res ? "Airbnb" : x.q.has("booking") ? "Booking" : "Airbnb"}));
 }
 /* eingetragene Plattformbuchung, die im Kalender ihrer Plattform nicht mehr steht → „storniert?“ */
 function platStorno(b){
