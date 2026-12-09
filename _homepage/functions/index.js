@@ -8,6 +8,7 @@
      GET  /api/gaestebuch  freigegebene Gästebuch-Einträge;  POST /api/gaestebuch  neuer Eintrag mit Code aus der Dankes-Mail (erst nach Freigabe sichtbar)
      POST /api/mail      E-Mail aus dem Verwaltungsprogramm über info@ (Login der Verwaltung)
      täglich 18 Uhr     Erinnerungsmail Online-Check-in an Direktgäste (2 Tage vor Anreise, nicht abgehakt), Gästedaten älter als 12 Monate löschen, Kalender-Abgleich
+     GET  /api/kalender/<geheim>.ics  belegte Tage für Booking.com und Airbnb (iCal); stündlich + POST /api/plattformen: deren Kalender abrufen
      POST /api/kalender  Handy-Kalender (Google-Kalender, ID in den Verwaltungs-Einstellungen gcalId) auf den Stand des Verwaltungsprogramms bringen (Login der Verwaltung)
    Läuft als eigenes Konto fewo-functions (Datenbank, Postfach-Passwort, freigegebener Google-Kalender). */
 const { onRequest } = require("firebase-functions/v2/https");
@@ -95,13 +96,15 @@ async function belegung(test, frisch) {
   const key = test ? "t" : "l";
   if (!frisch && belCache && belCache[key] && Date.now() - belCache[key].t < 60e3) return belCache[key].v;
   const today = L.heute(), y = +today.slice(0, 4);
-  const [snaps, kal, bu] = await Promise.all([
+  const [snaps, kal, bu, pk] = await Promise.all([
     db.getAll(...[y - 1, y, y + 1, y + 2].map(x => db.doc("fewo/" + x))),
-    db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get()]);
+    db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get(), db.doc("fewoverwaltung/plattformKalender").get()]);
   const cores = snaps.flatMap(s => (s.exists && s.data().b) || []);
   const kd = kal.exists ? kal.data() : {};
   const notes = kd.m ? Object.values(kd.m) : (kd.n || []);
-  const v = L.belegt({ cores, notes, ext: (bu.exists && bu.data().m) || {}, today, test });
+  const pd = pk.exists ? pk.data() : {};
+  const plat = L.ohneEcho(L.plattformEreignisse(pd), L.eigeneListe(pd.eigene));
+  const v = L.belegt({ cores, notes, ext: (bu.exists && bu.data().m) || {}, today, test, plat });
   belCache = Object.assign(belCache || {}, { [key]: { t: Date.now(), v } });
   return v;
 }
@@ -349,6 +352,79 @@ async function datenBereinigen() {
   logger.info("Gästedaten bereinigt", { buchungen: aend.length, mailverlauf: mail.length });
   return { ok: true, buchungen: aend.length };
 }
+/* ---------- Kalender-Abgleich mit Booking.com und Airbnb (iCal) ----------
+   GET  /api/kalender/<geheim>.ics   belegte Tage für Booking und Airbnb (Adresse in den Verwaltungs-Einstellungen icalToken)
+   stündlich + POST /api/plattformen  Export-Kalender von Booking/Airbnb abrufen → fewoverwaltung/plattformKalender
+   (graue Blöcke und Storno-Hinweise im Verwaltungsprogramm, Sperre auf der Homepage) */
+const PLAT_DOC = "fewoverwaltung/plattformKalender";
+async function verwaltungsDaten() {
+  const today = L.heute(), y = +today.slice(0, 4);
+  const [snaps, kal, bu] = await Promise.all([
+    db.getAll(...[y - 1, y, y + 1, y + 2].map(x => db.doc("fewo/" + x))),
+    db.doc("fewoverwaltung/kalender").get(), db.doc("fewoverwaltung/buchungen").get()]);
+  const kd = kal.exists ? kal.data() : {};
+  return { today, cores: snaps.flatMap(s => (s.exists && s.data().b) || []), notes: kd.m ? Object.values(kd.m) : (kd.n || []), ext: (bu.exists && bu.data().m) || {} };
+}
+let icsTokCache = null;
+async function icsToken() {
+  if (icsTokCache && Date.now() - icsTokCache.t < 60e3) return icsTokCache.v;
+  const s = await db.doc("fewoverwaltung/einstellungen").get();
+  icsTokCache = { t: Date.now(), v: String((s.exists && s.data().icalToken) || "") }; return icsTokCache.v;
+}
+async function icsExport(req, res, pfad) {
+  if (zuViel(ipOf(req), "ics", 120, 60)) return res.set("Cache-Control", "no-store").status(429).send("zu viele Abrufe");
+  const tok = pfad.replace(/^\/kalender\//, "").replace(/\.ics$/, ""), soll = await icsToken();
+  const a = Buffer.from(tok), b = Buffer.from(soll);
+  if (soll.length < 20 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.set("Cache-Control", "no-store").status(404).send("nicht gefunden");
+  const d = await verwaltungsDaten();
+  res.set({ "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline; filename=\"vulkaneifeloase.ics\"" });
+  res.status(200).send(L.icsText(L.exportBelegt(d)));
+}
+async function plattformImport() {
+  const [st, alt, d] = await Promise.all([db.doc("fewoverwaltung/einstellungen").get(), db.doc(PLAT_DOC).get(), verwaltungsDaten()]);
+  const s = st.exists ? st.data() : {}, vorher = alt.exists ? alt.data() : {}, now = new Date(), out = { stand: now.toISOString() };
+  const von = L.add(d.today, -1), bis = L.add(d.today, 730);
+  for (const [q, key] of [["booking", "icalImpBooking"], ["airbnb", "icalImpAirbnb"]]) {
+    const url = String(s[key] || "").trim(), prev = vorher[q] || {};
+    if (!url) { out[q] = { aus: true }; continue; }
+    if (!L.importUrlOk(url)) { out[q] = { ok: false, err: "adresse", am: now.toISOString(), ev: prev.ev || [], evAm: prev.evAm || null }; continue; }
+    try {
+      const r = await fetch(url, { headers: { "User-Agent": "Vulkaneifeloase-Kalender/1.0", Accept: "text/calendar, */*" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { code: "http" + r.status });
+      const text = (await r.text()).slice(0, 2e6);
+      if (!/BEGIN:VCALENDAR/.test(text)) throw Object.assign(new Error("kein iCal"), { code: "format" });
+      const ev = L.parseIcs(text).filter(e => e.b > von && e.a < bis).sort((x, y) => x.a.localeCompare(y.a));
+      out[q] = { ok: true, am: now.toISOString(), evAm: now.toISOString(), n: ev.length, ev };
+    } catch (e) {
+      logger.warn("Plattform-Kalender nicht abrufbar", { q, msg: e.message });
+      out[q] = { ok: false, err: e.code || (e.name === "TimeoutError" ? "zeit" : "netz"), am: now.toISOString(), ev: prev.ev || [], evAm: prev.evAm || null };
+    }
+  }
+  out.eigene = L.eigeneMerken(vorher.eigene, L.exportBelegt(d), now);
+  await db.doc(PLAT_DOC).set(out);
+  belCache = null;
+  return out;
+}
+async function plattformVerwaltung(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  const abrufen = !!(req.body && req.body.abrufen);
+  if (zuViel(u.uid, abrufen ? "platAbruf" : "plat", abrufen ? 20 : 120, 60)) return send(res, 429, { ok: false, err: "limit" });
+  let doc = null;
+  if (!abrufen) { const x = await db.doc(PLAT_DOC).get(); doc = x.exists ? x.data() : null; }
+  if (abrufen || !doc || !doc.stand || Date.now() - Date.parse(doc.stand) > 30 * 60e3) doc = await plattformImport();
+  send(res, 200, { ok: true, ...doc });
+}
+exports.plattformAbruf = onSchedule({
+  schedule: "every 60 minutes", timeZone: "Europe/Berlin", region: "europe-west3",
+  serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 120, maxInstances: 1,
+}, async () => {
+  const st = await db.doc("fewoverwaltung/einstellungen").get(), s = st.exists ? st.data() : {};
+  if (!String(s.icalImpBooking || "").trim() && !String(s.icalImpAirbnb || "").trim() && !s.icalToken) return;
+  await plattformImport();
+});
+
 exports.taeglich = onSchedule({
   schedule: "0 18 * * *", timeZone: "Europe/Berlin", region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 300, maxInstances: 1,
@@ -374,6 +450,7 @@ exports.api = onRequest({
   try {
     if (req.method === "GET" && pfad === "/frei") return await frei(req, res, test);
     if (req.method === "GET" && pfad === "/gaestebuch") return await gaestebuchListe(req, res, test);
+    if (req.method === "GET" && /^\/kalender\/[A-Za-z0-9_-]{20,64}\.ics$/.test(pfad)) return await icsExport(req, res, pfad);
     if (req.method === "POST") {
       if (!/application\/json/.test(req.headers["content-type"] || "")) return send(res, 415, { ok: false, err: "format" });
       if (pfad === "/anfrage") return await anfrage(req, res, test);
@@ -382,6 +459,7 @@ exports.api = onRequest({
       if (pfad === "/mappe") return await mappe(req, res, test);
       if (pfad === "/mail") return await mailVerwaltung(req, res);
       if (pfad === "/kalender") return await kalenderVerwaltung(req, res);
+      if (pfad === "/plattformen") return await plattformVerwaltung(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {

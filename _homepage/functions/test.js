@@ -239,4 +239,33 @@ assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Me
   assert.deepStrictEqual(pub, [{ name: "C", text: "z", monat: "2026-10", antwort: "Danke!" }, { name: "A", text: "x", monat: "2026-08", antwort: "" }]);
   assert.strictEqual(L.gbOeffentlich({ d: { name: "D", text: "t", status: "ok", test: true } }, true).length, 1);
   assert(L.mailGbHost({ name: "A", text: "Hallo", lang: "nl" }, { appUrl: "https://app", label: "x" }).text.includes("https://app#gaestebuch")); }
+/* Kalender-Abgleich Booking/Airbnb (iCal) */
+{ const today = "2027-03-01";
+  const cores = [{ id: "c1", a: "2027-03-10", ab: "2027-03-13", p: "Booking.com" }, { id: "c2", a: "2027-03-20", ab: "2027-03-22", p: "privat" },
+    { id: "c3", a: "2027-04-01", ab: "2027-04-05", p: "Homepage", storniert: true }, { id: "c4", a: "2027-04-10", ab: "2027-04-12", p: "Airbnb" }];
+  const ext = { c2: { channel: "direkt" }, h1: { channel: "direkt", status: "anfrage", anreise: "2027-05-01", abreise: "2027-05-04", created: "2027-02-28" },
+    h2: { channel: "direkt", status: "bestaetigt", anreise: "2027-05-10", abreise: "2027-05-12" }, h3: { channel: "direkt", status: "bestaetigt", hpTest: true, anreise: "2027-06-01", abreise: "2027-06-03" },
+    h4: { channel: "booking", status: "bestaetigt", anreise: "2027-06-10", abreise: "2027-06-12" } };
+  const notes = [{ id: "n1", art: "blockiert", d: "2027-03-22", bis: "2027-03-24", t: "Urlaub" }, { id: "n2", art: "notiz", d: "2027-07-01", t: "Nürburgring" }];
+  const ex = L.exportBelegt({ cores, notes, ext, today });
+  assert.deepStrictEqual(ex, [["2027-03-20", "2027-03-25"], ["2027-05-10", "2027-05-12"]], "nur Privat/Homepage bestätigt + Sperren, zusammengelegt; keine Plattform, keine Anfrage, kein Test, keine Notiz");
+  const ics = L.icsText(ex, new Date("2027-03-01T08:00:00Z"));
+  assert(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("END:VCALENDAR\r\n") && ics.includes("DTSTART;VALUE=DATE:20270320\r\nDTEND;VALUE=DATE:20270325"));
+  assert(!/Urlaub|privat|Booking/i.test(ics), "keine Namen oder Texte im Export");
+  const rueck = L.parseIcs(ics); assert.deepStrictEqual(rueck.map(e => [e.a, e.b]), ex);
+  const bk = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270410\r\nDTEND;VALUE=DATE:20270412\r\nSUMMARY:CLOSED - Not\r\n  available\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270501T140000Z\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR";
+  assert.deepStrictEqual(L.parseIcs(bk), [{ a: "2027-04-10", b: "2027-04-12", s: "CLOSED - Not available" }, { a: "2027-05-01", b: "2027-05-02", s: "x" }]);
+  assert(L.importUrlOk("https://ical.booking.com/v1/export?t=abc") && L.importUrlOk("https://www.airbnb.de/calendar/ical/123.ics?s=x") && L.importUrlOk("https://www.airbnb.co.uk/calendar/ical/1.ics"));
+  assert(!L.importUrlOk("http://ical.booking.com/x") && !L.importUrlOk("https://evil.com/booking.com") && !L.importUrlOk("https://booking.com.evil.de/x") && !L.importUrlOk("https://169.254.169.254/"));
+  /* Echo: eigener Zeitraum der letzten 12 h zählt nicht als fremde Buchung */
+  const now = new Date("2027-03-01T12:00:00Z");
+  const hist = L.eigeneMerken({ "2027-08-01_2027-08-05": "2027-03-01T01:00:00.000Z", "2027-09-01_2027-09-03": "2027-02-28T20:00:00.000Z" }, ex, now);
+  assert.deepStrictEqual(Object.keys(hist).sort(), ["2027-03-20_2027-03-25", "2027-05-10_2027-05-12", "2027-08-01_2027-08-05"], "älter als 12 h fällt raus");
+  const ev = [{ a: "2027-03-22", b: "2027-03-25" }, { a: "2027-08-02", b: "2027-08-04" }, { a: "2027-04-10", b: "2027-04-12" }, { a: "2027-05-11", b: "2027-05-14" }];
+  assert.deepStrictEqual(L.ohneEcho(ev, L.eigeneListe(hist)), [{ a: "2027-04-10", b: "2027-04-12" }, { a: "2027-05-11", b: "2027-05-14" }]);
+  const doc = { booking: { evAm: "2027-03-01T11:00:00Z", ev: [{ a: "2027-04-10", b: "2027-04-12" }] }, airbnb: { evAm: "2027-02-25T11:00:00Z", ev: [{ a: "2027-06-01", b: "2027-06-02" }] } };
+  assert.deepStrictEqual(L.plattformEreignisse(doc, now), [{ a: "2027-04-10", b: "2027-04-12", q: "booking" }], "Airbnb-Stand älter als 48 h zählt nicht");
+  /* Homepage: Plattform-Ereignis sperrt */
+  const bel = L.belegt({ cores: [], notes: [], ext: {}, today, plat: [{ a: "2027-04-10", b: "2027-04-12" }] });
+  assert(!L.frei(bel, "2027-04-11", "2027-04-13") && L.frei(bel, "2027-04-12", "2027-04-14")); }
 console.log("Alle Tests bestanden.");

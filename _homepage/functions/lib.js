@@ -55,7 +55,7 @@ const preiseOeffentlich = Q => Object.fromEntries(PREIS_FELDER.map(k => [k, Q[k]
 const ZU_ART = ["blockiert", "eigennutzung"];
 const AKTIV_ZU = ["storniert", "storniert_bezahlt"];
 /* Liefert sortierte, zusammengelegte Zeiträume [anreise, abreise) – Abreisetag ist wieder frei. */
-function belegt({ cores = [], notes = [], ext = {}, today, test = false }) {
+function belegt({ cores = [], notes = [], ext = {}, today, test = false, plat = [] }) {
   const R = [];
   const ids = new Set();
   for (const c of cores) {
@@ -79,6 +79,8 @@ function belegt({ cores = [], notes = [], ext = {}, today, test = false }) {
     if ((e.status || "anfrage") === "anfrage" && e.unverbindlich) continue;
     R.push([e.anreise, e.abreise]);
   }
+  /* Buchungen bei Booking/Airbnb, die noch nicht im Verwaltungsprogramm stehen (Sicherheitsnetz, ohne Echos der eigenen Einträge) */
+  for (const e of plat || []) if (e && validIso(e.a) && validIso(e.b) && e.b > e.a) R.push([e.a, e.b]);
   const bis = add(today, P.vorlauf + 60);
   const L = R.filter(([a, b]) => b > today && a < bis).sort((x, y) => x[0].localeCompare(y[0]));
   const out = [];
@@ -86,6 +88,92 @@ function belegt({ cores = [], notes = [], ext = {}, today, test = false }) {
   return out;
 }
 const frei = (ranges, a, b) => !ranges.some(([x, y]) => x < b && a < y);
+
+/* ---------- Kalender-Abgleich mit Booking.com und Airbnb (iCal, ab 09.12.2026) ----------
+   Export: eine geheime .ics-Adresse, die Booking und Airbnb alle paar Stunden abrufen. Sie enthält nur, was die beiden nicht selbst kennen:
+   bestätigte Direkt- und Privatbuchungen sowie „Geschlossen“/„Eigennutzung“ aus dem Kalender. Booking-/Airbnb-Buchungen fehlen bewusst
+   (die gleichen die Plattformen untereinander ab – sonst bliebe ein Tag nach deren Storno bei uns gesperrt), offene Anfragen auch
+   (damit das Verwaltungsprogramm vor dem Bestätigen sieht, ob dort inzwischen jemand gebucht hat). */
+const PLATT = /booking|airbnb/i;
+function exportBelegt({ cores = [], notes = [], ext = {}, today }) {
+  const R = [], ids = new Set(), von = add(today, -1), bis = add(today, 730);
+  for (const c of cores) {
+    if (!c || !c.id) continue; ids.add(c.id);
+    const e = (ext && ext[c.id]) || {};
+    if (c.storniert || c.stoBez || e.hpTest || !validIso(c.a) || !validIso(c.ab) || c.ab <= c.a) continue;
+    if (PLATT.test(c.p || "") || (e.channel && e.channel !== "direkt")) continue;
+    R.push([c.a, c.ab]);
+  }
+  for (const n of notes) {
+    if (!n || !ZU_ART.includes(n.art) || !validIso(n.d)) continue;
+    const last = validIso(n.bis) && n.bis >= n.d ? n.bis : n.d;
+    R.push([n.d, add(last, 1)]);
+  }
+  for (const [id, e] of Object.entries(ext || {})) {
+    if (ids.has(id) || !e || e.hpTest || e.abgelehnt || e.unverbindlich) continue;
+    if (e.channel && e.channel !== "direkt") continue;
+    if (!["bestaetigt", "bezahlt"].includes(e.status)) continue;
+    if (!validIso(e.anreise) || !validIso(e.abreise) || e.abreise <= e.anreise) continue;
+    R.push([e.anreise, e.abreise]);
+  }
+  const L = R.filter(([a, b]) => b > von && a < bis).sort((x, y) => x[0].localeCompare(y[0]));
+  const out = [];
+  for (const [a, b] of L) { const last = out[out.length - 1]; if (last && a <= last[1]) { if (b > last[1]) last[1] = b; } else out.push([a, b]); }
+  return out;
+}
+/* iCal-Text: ganztägige Termine, Ende = Abreisetag (in iCal exklusiv), keine Namen */
+function icsText(ranges, now = new Date()) {
+  const d = s => s.replace(/-/g, ""), st = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vulkaneifeloase//Belegung//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Vulkaneifeloase (belegt)"];
+  for (const [a, b] of ranges) out.push("BEGIN:VEVENT", `UID:${d(a)}-${d(b)}@fewo-vulkaneifeloase.de`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${d(a)}`, `DTEND;VALUE=DATE:${d(b)}`, "SUMMARY:Belegt", "TRANSP:OPAQUE", "END:VEVENT");
+  out.push("END:VCALENDAR");
+  return out.join("\r\n") + "\r\n";
+}
+/* Kalender von Booking/Airbnb lesen: [{a, b, s}] mit a = erste Nacht, b = Abreisetag */
+function parseIcs(text) {
+  const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/), out = [];
+  const datum = v => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(v || ""); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; };
+  let cur = null;
+  for (const l of lines) {
+    if (l.trim() === "BEGIN:VEVENT") { cur = {}; continue; }
+    if (l.trim() === "END:VEVENT") {
+      if (cur && validIso(cur.a)) { const b = validIso(cur.b) && cur.b > cur.a ? cur.b : add(cur.a, 1); out.push({ a: cur.a, b, s: txt(cur.s || "", 60) }); }
+      cur = null; if (out.length > 3000) break; continue;
+    }
+    if (!cur) continue;
+    const i = l.indexOf(":"); if (i < 0) continue;
+    const key = l.slice(0, i).split(";")[0].trim().toUpperCase(), val = l.slice(i + 1).trim();
+    if (key === "DTSTART") cur.a = datum(val); else if (key === "DTEND") cur.b = datum(val);
+    else if (key === "SUMMARY") cur.s = val.replace(/\\([,;\\])/g, "$1").replace(/\\n/gi, " ");
+  }
+  return out;
+}
+/* Nur Export-Links von Booking.com und Airbnb abrufen */
+function importUrlOk(u) {
+  try { const x = new URL(String(u || "").trim()); return x.protocol === "https:" && !x.username && !x.password && /(^|\.)(booking\.com|airbnb\.[a-z]{2,3}(\.[a-z]{2})?)$/i.test(x.hostname); }
+  catch (_) { return false; }
+}
+/* Unsere eigenen Einträge kommen über Booking/Airbnb als „Echo“ zurück. Damit sie nach dem Löschen nicht als fremde Buchung erscheinen,
+   merkt sich der Server, was er in den letzten 12 Stunden exportiert hat; ein Ereignis, das ganz darin liegt, ist ein Echo. */
+const ECHO_STD = 12;
+function eigeneMerken(hist, ranges, now = new Date()) {
+  const grenze = now.getTime() - ECHO_STD * 3600e3, out = {};
+  for (const [k, t] of Object.entries(hist || {})) if (Date.parse(t) >= grenze && /^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(k)) out[k] = t;
+  for (const [a, b] of ranges) out[a + "_" + b] = now.toISOString();
+  return out;
+}
+const eigeneListe = hist => Object.keys(hist || {}).map(k => k.split("_")).filter(([a, b]) => validIso(a) && validIso(b));
+const ohneEcho = (ev, eigene) => (ev || []).filter(e => !eigene.some(([a, b]) => a <= e.a && e.b <= b));
+/* Ereignisse aus dem gespeicherten Abruf (fewoverwaltung/plattformKalender), höchstens 48 Stunden alt */
+function plattformEreignisse(doc, now = new Date()) {
+  const R = [];
+  for (const q of ["booking", "airbnb"]) {
+    const x = doc && doc[q];
+    if (!x || !Array.isArray(x.ev) || !x.evAm || now.getTime() - Date.parse(x.evAm) > 48 * 3600e3) continue;
+    for (const e of x.ev) if (e && validIso(e.a) && validIso(e.b) && e.b > e.a) R.push({ a: e.a, b: e.b, q });
+  }
+  return R;
+}
 
 /* ---------- Eingaben prüfen ---------- */
 const LANGS = ["de", "en", "fr", "nl"];
@@ -554,5 +642,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { exportBelegt, icsText, parseIcs, importUrlOk, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

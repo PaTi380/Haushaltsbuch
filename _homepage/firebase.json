@@ -64,6 +64,15 @@
             }
           ]
         }
+      ],
+      "rewrites": [
+        {
+          "source": "/api/kalender/**",
+          "function": {
+            "functionId": "api",
+            "region": "europe-west3"
+          }
+        }
       ]
     },
     {

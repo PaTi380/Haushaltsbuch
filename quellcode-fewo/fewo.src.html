@@ -200,6 +200,7 @@ table.yr tr.sumrow td{font-weight:700;border-top:2px solid var(--line)}
 @media (max-width:560px){.cd .hol-t{display:none}}
 .cd .bk{display:block;color:#fff;font-size:11px;line-height:1.5;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 -5px}
 .cd .bk.start{margin-left:0;border-top-left-radius:8px;border-bottom-left-radius:8px}
+.ch-fremd,.cd .bk.ch-fremd{background:repeating-linear-gradient(45deg,#8d979c,#8d979c 4px,#b9c1c5 4px,#b9c1c5 8px)!important;color:#14202a!important}
 .ch-zu,.cd .bk.ch-zu{background:repeating-linear-gradient(45deg,#5f6b66,#5f6b66 4px,#8a958f 4px,#8a958f 8px)!important}
 .cd .bk.end{margin-right:0;border-top-right-radius:8px;border-bottom-right-radius:8px}
 .noteitem .nsp{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:6px}
@@ -360,6 +361,8 @@ function defaultSettings(){ return {
   hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false, hpAnteil:50,
   /* Handy-Kalender: Google-Kalender, den der Server füllt */
   gcalId:"",
+  /* Kalender-Abgleich mit Booking.com und Airbnb (iCal): geheime Export-Adresse, „dort eingetragen“-Häkchen, Export-Links der Plattformen */
+  icalToken:"", icalBk:false, icalAb:false, icalImpBooking:"", icalImpAirbnb:"",
   /* Erinnerungsmail an Direktgäste 2 Tage vor Anreise, wenn der Meldeschein noch nicht abgehakt ist (Server, täglich 18 Uhr) */
   meldeErinnerung:true,
 }; }
@@ -679,7 +682,7 @@ function demoSeed(){
 function boot(){
   if(!store.fb && store.empty && store.empty()) demoSeed();
   const need = ["fewo","einst","urlaub","vset","vbu","vre","vga","vka"];
-  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); handleHash(); } else if(S.loaded.ready){ scheduleRender(); } };
+  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); handleHash(); platStart(); } else if(S.loaded.ready){ scheduleRender(); } };
   const onErr = e => { showErr(e); };
   store.listenCol("fewo", m=>{ S.fw=m||{}; if(S.loaded.ready) rebuildBookings(); done("fewo"); }, onErr);
   store.listenDoc("config/einstellungen", d=>{ S.einst=d||{}; applyRates(); done("einst"); }, onErr);
@@ -770,6 +773,7 @@ function checksBooking(b){
     if(mx && pp>ma) E(`Mehr Personen (${pp}) als selbst in Ausnahmefällen möglich (${ma}).`);
     else if(mx && pp>mx) W(`${pp} Personen: Ausnahme über der Regelbelegung (${mx}). Mit den Gästen absprechen und unter „Besondere Vereinbarungen“ festhalten.`); }
   const ov = overlaps(b); if(ov.length) E("Überschneidung mit: " + ov.map(o=>`${bookingLabel(o)} (${fD(o.anreise)}–${fD(o.abreise)})`).join(", "));
+  { const pk=platKonflikt(b); if(pk.length) W(platKText(pk)); }
   const nc = noteClash(b); if(nc.length) W("Im Kalender eingetragen: " + nc.map(n=>`${(NOTE_ART[n.art]||[""])[0]} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""}`).join(", "));
   if(b.anreise && c.zahlFrist < todayISO()) W(`Die Zahlungsfrist (${fD(c.zahlFrist)}) liegt in der Vergangenheit. Setze eine eigene Frist oder vereinbare Barzahlung.`);
   if(b.anreise && !c.nichtStorno && c.freiBis < todayISO()) W(`Die kostenfreie Stornofrist (${fD(c.freiBis)}) ist schon vorbei. Für kurzfristige Buchungen ist das zulässig, sollte dem Gast aber bewusst sein.`);
@@ -1095,6 +1099,58 @@ function kalText(){ if(KAL.lauf) return "Gleiche ab …"; if(!KAL.am) return "";
   const z = KAL.am ? ` (${new Date(KAL.am).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr)` : "";
   if(KAL.ok) return `Zuletzt abgeglichen${z}: ${KAL.gesamt} Einträge, ${KAL.neu} neu, ${KAL.geaendert} geändert, ${KAL.geloescht} gelöscht.`;
   return ({keinkalender:"Keine Kalender-ID gespeichert.", api:"Die Google-Kalender-Schnittstelle ist im Projekt noch nicht eingeschaltet.", kalender:"Kalender nicht gefunden – ist er für das Verwaltungsprogramm freigegeben und die ID richtig?", rechte:"Der Kalender ist nicht mit „Änderungen an Terminen vornehmen“ freigegeben.", scope:"Der Server darf noch nicht auf Google-Kalender zugreifen (Technik) – bitte Claude Bescheid sagen.", login:"Nicht angemeldet.", netz:"Keine Verbindung zum Server.", limit:"Zu viele Abgleiche – bitte kurz warten."}[KAL.err] || "Abgleich fehlgeschlagen.") + z; }
+/* ================= Kalender-Abgleich mit Booking.com und Airbnb (iCal, ab 09.12.2026) =================
+   Export: …/api/kalender/<icalToken>.ics – Booking und Airbnb holen sich dort alle paar Stunden die belegten Tage (bestätigte Direkt-/Privatbuchungen,
+   Geschlossen/Eigennutzung; keine Plattformbuchungen, keine offenen Anfragen). Import: der Server holt stündlich die Export-Kalender von Booking/Airbnb
+   (icalImpBooking/icalImpAirbnb) → PLAT über POST /api/plattformen. Daraus: graue Blöcke „noch eintragen“, Hinweis „storniert?“ und Warnung vor dem
+   Bestätigen einer Homepage-Anfrage. Eigene Einträge kommen über die Plattformen als „Echo“ zurück – PLAT.eigene (letzte 12 h) filtert sie heraus. */
+const PLAT_API = MAIL_API.replace(/mail$/, "plattformen"), PLAT_QNAME = {booking:"Booking", airbnb:"Airbnb"};
+let PLAT = {}, platGestartet = false;
+const icalUrl = () => S.settings.icalToken ? `${String(S.settings.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/api/kalender/${S.settings.icalToken}.ics` : "";
+const platAn = () => !!(String(S.settings.icalImpBooking||"").trim() || String(S.settings.icalImpAirbnb||"").trim());
+function platStart(){ if(platGestartet) return; platGestartet=true; setTimeout(()=>platLaden(false), 1500); setInterval(()=>platLaden(false), 30*60e3); }
+async function platLaden(abrufen){
+  if(!abrufen && !platAn()) return;
+  if(abrufen){ clearTimeout(saveT); await syncAll(); }
+  let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
+  if(!tok){ if(abrufen) toast("Nicht angemeldet – Abruf nicht möglich"); return; }
+  if(abrufen){ PLAT=Object.assign({}, PLAT, {lauf:true}); deferRender(); }
+  try{ const r=await fetch(PLAT_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:JSON.stringify({abrufen:!!abrufen})});
+    const j=await r.json().catch(()=>({ok:false})); PLAT = j && j.ok ? j : Object.assign({}, PLAT, {lauf:false, fehler:(j&&j.err)||"server"}); }
+  catch(_){ PLAT=Object.assign({}, PLAT, {lauf:false, fehler:"netz"}); }
+  if(abrufen) toast(platText()); deferRender();
+}
+const uhr = iso => iso ? new Date(iso).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) + " Uhr" : "";
+function platQText(q){ const x=PLAT[q]; if(!x) return ""; if(x.aus) return "kein Link";
+  if(x.ok) return `${x.n} ${x.n===1?"Zeitraum":"Zeiträume"} · ${uhr(x.am)}`;
+  return `<span class="review">Fehler: ${({adresse:"Link ist kein Export-Link von Booking.com/Airbnb", format:"Antwort ist kein Kalender", zeit:"keine Antwort", netz:"nicht erreichbar"})[x.err] || esc(String(x.err||"").replace(/^http/,"Status "))}${x.evAm?` – letzter guter Stand ${uhr(x.evAm)}`:""}</span>`; }
+function platText(){ if(PLAT.lauf) return "Rufe ab …"; if(PLAT.fehler) return "Abruf nicht möglich ("+PLAT.fehler+")";
+  if(!PLAT.stand) return ""; return ["booking","airbnb"].filter(q=>PLAT[q]&&!PLAT[q].aus).map(q=>`${PLAT_QNAME[q]}: ${PLAT[q].ok?`${PLAT[q].n} Zeiträume`:"Fehler"}`).join(" · ") || "Keine Links eingetragen"; }
+const platFrisch = (q, std=6) => { const x=PLAT[q]; return !!(x && x.ok && x.am && Date.now()-Date.parse(x.am) < std*3600e3); };
+function platEv(){ const R=[]; ["booking","airbnb"].forEach(q=>{ const x=PLAT[q]; if(!x || !Array.isArray(x.ev) || !x.evAm || Date.now()-Date.parse(x.evAm) > 48*3600e3) return;
+  x.ev.forEach(e=>{ if(e && e.a && e.b && e.b>e.a) R.push({a:e.a, b:e.b, q, s:e.s||""}); }); }); return R; }
+function platOhneEcho(){ const eig=Object.keys(PLAT.eigene||{}).map(k=>k.split("_")).filter(x=>x.length===2); return platEv().filter(e=>!eig.some(([a,b])=>a<=e.a && e.b<=b)); }
+const ueber = (a1,b1,a2,b2) => a1<b2 && a2<b1;
+/* bei Booking/Airbnb belegt, hier aber weder als Buchung (außer offener Homepage-Anfrage) noch als Sperre eingetragen → grauer Block „noch eintragen“ */
+function platFremd(){
+  const T=todayISO(), known=S.bookings.filter(b=>!b._draft && b.anreise && b.abreise && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.abgelehnt && (isPlat(b) || !OFFEN.includes(b.status)));
+  const zu=S.notes.filter(isZu);
+  const ev=platOhneEcho().filter(e=>e.b>T && !known.some(b=>ueber(e.a,e.b,b.anreise,b.abreise)) && !zu.some(n=>ueber(e.a,e.b,n.d,addDays(zuEnde(n),1)))).sort((x,y)=>x.a.localeCompare(y.a));
+  const out=[]; ev.forEach(e=>{ const l=out[out.length-1], res=/reserved/i.test(e.s);
+    if(l && e.a<=l.b){ if(e.b>l.b) l.b=e.b; l.q.add(e.q); l.res=l.res||res; } else out.push({a:e.a, b:e.b, q:new Set([e.q]), res}); });
+  return out.map(x=>({a:x.a, b:x.b, label: x.res ? "Airbnb" : x.q.size===1 && x.q.has("booking") ? "Booking" : "Booking/Airbnb"}));
+}
+/* eingetragene Plattformbuchung, die im Kalender ihrer Plattform nicht mehr steht → „storniert?“ */
+function platStorno(b){
+  if(!isPlat(b) || b._draft || !b.core || b.status==="storniert" || b.status==="storniert_bezahlt" || !b.anreise || !b.abreise) return null;
+  const T=todayISO(); if(b.anreise<=T || b.anreise>addDays(T,330) || !platFrisch(b.channel)) return null;
+  if(platEv().some(e=>e.q===b.channel && ueber(e.a,e.b,b.anreise,b.abreise))) return null;
+  return {q:PLAT_QNAME[b.channel], am:PLAT[b.channel].am};
+}
+/* offene Homepage-/Privat-Anfrage, deren Zeitraum bei Booking/Airbnb inzwischen belegt ist */
+function platKonflikt(b){ if(isPlat(b) || b._draft || !OFFEN.includes(b.status) || !b.anreise || !b.abreise) return [];
+  return platOhneEcho().filter(e=>ueber(e.a,e.b,b.anreise,b.abreise)); }
+const platKText = k => `Bei ${[...new Set(k.map(e=>PLAT_QNAME[e.q]))].join(" und ")} ist dieser Zeitraum inzwischen belegt (${k.map(e=>`${fD(e.a).slice(0,6)}–${fD(e.b)}`).join(", ")}, Stand ${uhr(PLAT.stand)}). Vermutlich hat dort jemand gebucht – bitte prüfen und dann nicht bestätigen, sondern dem Gast absagen.`;
 const MAILDRAFT = {};      /* Entwürfe nur im Speicher – keine Gästedaten im Browser-Speicher */
 let FREE_MAIL = false;     /* freie Nachricht (z. B. Antwort aufs Kontaktformular) oben in der Übersicht */
 const mailT = l => (d,e,n) => l==="en"?e:l==="nl"?(n??e):d;
@@ -1605,8 +1661,8 @@ function editorBooking(b){
   const sub = tabs.some(t=>t[0]===sub0) ? sub0 : "uebersicht";
   let body = "";
   const warnOv = (()=>{ if(b.status==="storniert") return ""; const c0=calc(b); if(b.anreise && b.abreise && c0.n<=0) return `<div class="check err" style="margin-bottom:12px"><b>Fehler</b><span>Die Abreise liegt nicht nach der Anreise. Diese Buchung wird so nicht ins Haushaltsbuch übernommen.</span></div>`;
-    const ov=overlaps(b), nc=noteClash(b); if(!ov.length && !nc.length) return "";
-    return `<div class="check err" style="margin-bottom:12px"><b>Achtung</b><span>${ov.length?`Überschneidung mit ${ov.map(o=>`${esc(bookingLabel(o))} (${fD(o.anreise)}–${fD(o.abreise)}, ${esc(CH_LABEL(o))})`).join(", ")}. Bitte sofort klären, sonst droht eine Doppelbelegung.`:""}${nc.length?` Im Kalender eingetragen: ${nc.map(n=>`${(NOTE_ART[n.art]||[""])[0]} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""}`).join(", ")}.`:""}</span></div>`; })();
+    const ov=overlaps(b), nc=noteClash(b), pk=platKonflikt(b); if(!ov.length && !nc.length && !pk.length) return "";
+    return `<div class="check err" style="margin-bottom:12px"><b>Achtung</b><span>${ov.length?`Überschneidung mit ${ov.map(o=>`${esc(bookingLabel(o))} (${fD(o.anreise)}–${fD(o.abreise)}, ${esc(CH_LABEL(o))})`).join(", ")}. Bitte sofort klären, sonst droht eine Doppelbelegung.`:""}${nc.length?` Im Kalender eingetragen: ${nc.map(n=>`${(NOTE_ART[n.art]||[""])[0]} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""}`).join(", ")}.`:""}${pk.length?" "+esc(platKText(pk)):""}</span></div>`; })();
   const mbTop = !b.meldeOk && b.anreise && b.anreise>=todayISO() && b.anreise<=addDays(todayISO(),3);
   const gesendet = ((S.maillog||{})[b.id]||[]).length>0;
   const stepBox = isPlat(b) || b._draft ? "" : OFFEN.includes(b.status)
@@ -1620,6 +1676,7 @@ function editorBooking(b){
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
   if(sub==="uebersicht") body = warnOv + gastBox(b) + stepBox + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
+     ${(()=>{ const ps=platStorno(b); return ps?`<div class="check warn" style="margin-top:14px"><b>Storniert?</b><span>Im Kalender von ${ps.q} ist dieser Zeitraum nicht mehr belegt (Stand ${uhr(ps.am)}). Wurde die Buchung dort storniert? Dann oben den Status auf „Storniert“ setzen (bei einer Stornogebühr „Storniert – bezahlt“).</span></div>`:""; })()}
      ${mbTop?"":`<div style="margin-top:14px">${meldeBox(b)}</div>`}
      ${b.hpTest?`<div class="check err" style="margin-top:14px"><b>Test</b><span>Diese Anfrage kam von der Test-Website. Sie wird nie ins Haushaltsbuch übernommen – zum Ausprobieren gern bestätigen, danach löschen.</span></div>`:""}
      ${mappeBox(b)}
@@ -1733,7 +1790,8 @@ function sumBooking(b){ const c=calc(b);
 /* ---------- Übersicht ---------- */
 /* Kalender der Plattformen: Direktbuchungen dort sperren, Stornos wieder freigeben */
 function sperrBedarf(b){ if(b._draft || !b.anreise) return null; const st=S.settings, sp=b.sperre||{};
-  const plats = !isPlat(b) ? ["booking","airbnb"] : (st.kalSync ? [] : [b.channel==="booking"?"airbnb":"booking"]);
+  const auto = {booking:!!st.icalBk, airbnb:!!st.icalAb};   /* holt sich die Plattform unsere Kalenderadresse, sperrt sie Direktbuchungen selbst */
+  const plats = !isPlat(b) ? ["booking","airbnb"].filter(k=>!auto[k]) : (st.kalSync ? [] : [b.channel==="booking"?"airbnb":"booking"]);
   if(!plats.length) return null;
   const aktiv = b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && (b.abreise||"")>=todayISO();
   if(aktiv){ const offen=plats.filter(k=>!sp[k]); return {art:"sperren", plats, offen}; }
@@ -1764,6 +1822,10 @@ function viewUebersicht(v){
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
   const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.unverbindlich?" Unverbindliche Anfrage über die Homepage: beantworten (Zeitraum frei → Link zum Buchen, sonst Absage)":b.quelle==="homepage"?" Neue Buchung über die Homepage: prüfen und mit „✓ Buchung bestätigen“ bestätigen":" Anfrage: prüfen und mit „✓ Buchung bestätigen“ bestätigen"} · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
+  platFremd().forEach(f=>todo.push(`<button class="todo" data-act="goN" data-d="${f.a}"><b>Neu bei ${esc(f.label)}?</b> ${fD(f.a)}–${fD(f.b)} ist dort belegt, aber hier noch nicht eingetragen – Buchung per Screenshot eintragen (oder es ist nur eine Sperre direkt bei ${esc(f.label)})</button>`));
+  S.bookings.forEach(b=>{ const ps=platStorno(b); if(ps) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Storniert?</b> ${esc(bookingLabel(b))} ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: bei ${ps.q} nicht mehr belegt – prüfen und hier auf „Storniert“ setzen</button>`); });
+  S.bookings.filter(b=>platKonflikt(b).length).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Achtung</b> ${esc(bookingLabel(b))} ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: bei ${[...new Set(platKonflikt(b).map(e=>PLAT_QNAME[e.q]))].join(" und ")} inzwischen belegt – nicht bestätigen, absagen</button>`));
+  ["booking","airbnb"].forEach(q=>{ const x=PLAT[q]; if(x && !x.aus && x.ok===false) todo.push(`<button class="todo" data-act="goSet" data-sec="eAbgleich"><b>Kalender-Abgleich</b> Kalender von ${PLAT_QNAME[q]} konnte nicht abgerufen werden – Link in den Einstellungen prüfen</button>`); });
   S.notes.forEach(n=>{ const z=zuSperre(n); if(z && z.offen.length) todo.push(`<button class="todo" data-act="goN" data-d="${n.d}"><b>Kalender sperren</b> ${esc(zuLabel(n))} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""} bei ${z.offen.map(k=>PLAT_NAME[k]).join(" und ")} (Anreise wieder ab ${fD(addDays(zuEnde(n),1))})</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
   S.bookings.filter(b=>!b._draft && b.status!=="storniert").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
@@ -1825,29 +1887,32 @@ const NOTE_ART = {notiz:["Notiz","n"], blockiert:["Geschlossen (z. B. Urlaub)","
 const ZU_ART = ["blockiert","eigennutzung"]; const isZu = n => ZU_ART.includes(n.art);
 const zuLabel = n => n.t || (n.art==="eigennutzung"?"Eigennutzung":"Geschlossen");
 const zuEnde = n => n.bis || n.d; /* letzte geschlossene Nacht */
-function zuSperre(n){ if(!isZu(n) || zuEnde(n) < todayISO()) return null; const sp=n.sperre||{}; const plats=["booking","airbnb"]; return {plats, offen:plats.filter(k=>!sp[k])}; }
+function zuSperre(n){ if(!isZu(n) || zuEnde(n) < todayISO()) return null; const sp=n.sperre||{}; const plats=["booking","airbnb"].filter(k=>!(k==="booking"?S.settings.icalBk:S.settings.icalAb)); if(!plats.length) return null; return {plats, offen:plats.filter(k=>!sp[k])}; }
 function notesOn(d){ return S.notes.filter(n=>n.d<=d && (n.bis||n.d)>=d); }
 function viewKalender(v){
   const T=todayISO(); const ym=S.ui.calYm||T.slice(0,7); const sel=S.ui.calDay||T;
   const y=+ym.slice(0,4), m=+ym.slice(5,7); const first=new Date(y,m-1,1); const startOff=(first.getDay()+6)%7; const days=new Date(y,m,0).getDate();
   const cells=[]; for(let i=0;i<startOff;i++) cells.push(null); for(let d=1; d<=days; d++) cells.push(`${ym}-${String(d).padStart(2,"0")}`); while(cells.length%7) cells.push(null);
   const B = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.anreise && b.abreise);
+  const FR = platFremd();
   const cell = d => { if(!d) return `<div class="cd empty"></div>`;
     const occ=B.filter(b=>b.anreise<=d && b.abreise>d), dep=B.filter(b=>b.abreise===d), ns=notesOn(d); const hol=holidays(+d.slice(0,4))[d];
     return `<button class="cd${d===T?" today":""}${d===sel?" sel":""}${occ.length?" occ":""}${hol?" hol":""}" data-act="calDay" data-d="${d}" title="${esc(hol||"")}"><span class="dn">${+d.slice(8)}${hol?` <span class="hol-t">${esc(hol)}</span>`:""}</span>
       ${occ.map(b=>`<span class="bk ch-${b.channel}${b.anreise===d?" start":""}${!isPlat(b)&&OFFEN.includes(b.status)?(b.unverbindlich?" tent vb":" tent"):""}">${b.anreise===d?esc(bookingLabel(b)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${ns.filter(isZu).map(n=>`<span class="bk ch-zu${n.d===d?" start":""}${zuEnde(n)===d?" end":""}">${n.d===d||d.endsWith("-01")?esc(zuLabel(n)).slice(0,18):"&nbsp;"}</span>`).join("")}
+      ${FR.filter(f=>f.a<=d && f.b>d).map(f=>`<span class="bk ch-fremd${f.a===d?" start":""}${addDays(f.b,-1)===d?" end":""}" title="Bei ${esc(f.label)} belegt, hier noch nicht eingetragen">${f.a===d||d.endsWith("-01")?esc(f.label+"? eintragen").slice(0,18):"&nbsp;"}</span>`).join("")}
       ${dep.length&&!occ.length?`<span class="dep">Abreise</span>`:""}
       ${ns.filter(n=>!isZu(n)).map(n=>`<span class="nt nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}">${esc(n.t||"").slice(0,16)}</span>`).join("")}</button>`; };
   const selB = B.filter(b=>b.anreise<=sel && b.abreise>=sel), selN = notesOn(sel);
   const edit = S.notes.find(n=>n.id===S.ui.noteEdit) || null; const nf = edit || {d:sel, bis:"", art:"notiz", t:""};
   v.innerHTML = `<div class="calwrap"><div class="panel">
     <div class="toolbar"><button class="btn" data-act="calNav" data-v="-1" aria-label="Vormonat">←</button><h2 style="min-width:150px;text-align:center">${MON_DE[m-1]} ${y}</h2><button class="btn" data-act="calNav" data-v="1" aria-label="Nächster Monat">→</button><button class="btn" data-act="calNav" data-v="0">Heute</button><span class="sp"></span>
-      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Homepage</span><span><i class="ch-tent"></i>Buchungsanfrage</span><span><i class="ch-vb"></i>Unverbindliche Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span></span></div>
+      <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Homepage</span><span><i class="ch-tent"></i>Buchungsanfrage</span><span><i class="ch-vb"></i>Unverbindliche Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span>${platAn()?`<span><i class="ch-fremd"></i>Bei Booking/Airbnb, noch nicht eingetragen</span>`:""}</span></div>
     <div class="cal"><div class="wd">Mo</div><div class="wd">Di</div><div class="wd">Mi</div><div class="wd">Do</div><div class="wd">Fr</div><div class="wd">Sa</div><div class="wd">So</div>${cells.map(cell).join("")}</div>
     <details class="mini"><summary>Was bedeuten Farben und Balken?</summary><p class="hint" style="margin:4px 0 0">Gelbe Balken: Anfragen von der Homepage, die noch zu beantworten sind (gestreift = unverbindlich, blockiert nichts). Gelb hinterlegte Tage: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. „Geschlossen“ und „Eigennutzung“ gelten für die Nächte vom ersten bis zum letzten Tag (Anreise ab dem Tag danach möglich); sie werden bei Buchungen als Überschneidung gemeldet und erinnern ans Sperren bei Booking.com und Airbnb.</p></details></div>
    <div class="panel"><h3>${fD(sel,"de",true)}${sel===T?' <span class="pill acc">Heute</span>':''}${holidays(+sel.slice(0,4))[sel]?` <span class="pill warn">${esc(holidays(+sel.slice(0,4))[sel])}</span>`:""}</h3>
     ${selB.length?`<div class="list" style="margin-bottom:12px">${selB.map(b=>`<button class="item" data-act="goB" data-id="${b.id}"><span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}</span>${stPill(b)}<span class="s">${b.anreise===sel?(sel===T?"Anreise heute":"Anreise an diesem Tag"):b.abreise===sel?(sel===T?"Abreise heute":"Abreise an diesem Tag"):"Gäste im Haus"} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}</span></button>`).join("")}</div>`:`<p class="hint">Keine Gäste.</p>`}
+    ${FR.filter(f=>f.a<=sel && f.b>sel).map(f=>`<div class="check warn" style="margin:0 0 12px"><b>${esc(f.label)}</b><span>${fD(f.a).slice(0,6)}–${fD(f.b)} ist bei ${esc(f.label)} belegt, steht hier aber noch nicht. Neue Buchung? Dann per Screenshot eintragen – danach verschwindet dieser Block. Ist es nur eine Sperre direkt bei ${esc(f.label)}, tragt sie hier als „Geschlossen“ ein.</span></div>`).join("")}
     ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div>${(()=>{ const z=zuSperre(n); return z?`<div class="nsp">${z.plats.map(k=>`<label class="chk"><input type="checkbox" data-nsp="${k}" data-id="${n.id}" ${(n.sperre||{})[k]?"checked":""}> bei ${PLAT_NAME[k]} gesperrt</label>`).join("")}</div>`:""; })()}</div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
     <form id="noteForm" onsubmit="return false" class="noteform"><h3>${edit?"Eintrag bearbeiten":"Neuer Eintrag"}</h3><div class="grid">
       <label class="f" for="n_d">Von<input id="n_d" type="date" value="${esc(nf.d)}"></label>
@@ -2026,6 +2091,27 @@ function viewSettings(v){ const s=S.settings;
    ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
    ${F("Preis: gesparte Gebühren an den Gast (%)","hpAnteil",s.hpAnteil,{dec:true,hint:"0 % = Gast zahlt so viel wie bei Booking, 100 % = ihr bekommt so viel wie bei Booking."})}
   </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen (Booking-Tarife inkl. <b>Genius-Rabatt</b>, Booking-Gebühren, Gästebeitrag, Saunapreise, Anteil oben) – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div>`));
+  { const url=icalUrl(), bk=!!s.icalBk, ab=!!s.icalAb;
+    const sum = !url ? `<span class="review">noch nicht eingerichtet</span>` : `Adresse ${bk&&ab?"bei Booking und Airbnb eingetragen":bk?"bei Booking eingetragen":ab?"bei Airbnb eingetragen":"<span class=\"review\">noch nirgends eingetragen</span>"}${platAn()?` · Abruf: ${esc(platText())}`:""}`;
+    sec.push(Sec("eAbgleich","Kalender-Abgleich mit Booking und Airbnb", sum, `
+    <p class="hint" style="margin:0 0 10px">Euer Kalender hier ist das Hauptwerkzeug: Was ihr einträgt, sperrt die Homepage sofort und Booking und Airbnb nach ein paar Stunden. Löscht ihr etwas, wird es überall wieder frei.</p>
+    <h4 style="margin:0 0 6px">1. Eure Kalenderadresse für Booking und Airbnb</h4>
+    ${url?`<div class="toolbar" style="margin:0 0 6px;gap:8px;flex-wrap:wrap"><input readonly value="${esc(url)}" style="flex:1;min-width:240px;font-size:13px" onclick="this.select()" aria-label="Kalenderadresse"><button class="btn primary" data-act="icalCopy">Kopieren</button><button class="btn danger" data-act="icalNeu">Neue Adresse</button></div>`
+      :`<div style="margin:0 0 6px"><button class="btn primary" data-act="icalNeu">Adresse erzeugen</button></div>`}
+    <p class="hint" style="margin:0 0 8px">Enthält nur belegte Tage, ohne Namen: bestätigte Homepage- und Privatbuchungen sowie „Geschlossen“ und „Eigennutzung“. Booking- und Airbnb-Buchungen stehen nicht drin – die gleichen die beiden schon untereinander ab. Offene Anfragen auch nicht: Sie sperren erst, wenn ihr bestätigt. Die Adresse ist geheim – nur bei Booking und Airbnb eintragen.</p>
+    <div style="display:flex;gap:8px 22px;flex-wrap:wrap;margin:0 0 4px">${C("Bei Booking.com als Kalender importiert","icalBk",bk)} ${C("Bei Airbnb als Kalender importiert","icalAb",ab)}</div>
+    <p class="hint" style="margin:0 0 14px">Sobald angehakt, erinnert das Programm nicht mehr daran, Direktbuchungen und Sperren dort von Hand zu sperren.</p>
+    <h4 style="margin:0 0 6px">2. Sicherheitsnetz: Kalender von Booking und Airbnb abrufen</h4>
+    <div class="grid">
+     ${F("Export-Link von Booking.com","icalImpBooking",s.icalImpBooking,{wide:true,ph:"https://ical.booking.com/v1/export?t=…",hint:PLAT.booking&&!PLAT.booking.aus?platQText("booking"):""})}
+     ${F("Export-Link von Airbnb","icalImpAirbnb",s.icalImpAirbnb,{wide:true,ph:"https://www.airbnb.de/calendar/ical/….ics?s=…",hint:PLAT.airbnb&&!PLAT.airbnb.aus?platQText("airbnb"):""})}
+    </div>
+    <p class="hint" style="margin:6px 0 8px">Der Server holt beide Kalender jede Stunde. Dann seht ihr neue Booking- und Airbnb-Buchungen hier schon als grauen Block „eintragen“, bevor ihr den Screenshot eingetragen habt, die Homepage sperrt sie sofort, und das Programm meldet „Storniert?“, wenn eine eingetragene Buchung dort nicht mehr steht. Vor dem Bestätigen einer Homepage-Anfrage warnt es, wenn der Zeitraum dort inzwischen belegt ist.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" data-act="platAbruf"${PLAT.lauf?" disabled":""}>Jetzt abrufen</button><span class="hint">${esc(platText())}</span></div>
+    <details class="mini"${url?"":" open"}><summary>Anleitung zum Einrichten (einmalig am PC)</summary><p class="hint" style="margin:4px 0 8px">
+     <b>Booking.com:</b> Extranet → „Preise &amp; Verfügbarkeit“ → „Kalender synchronisieren“ (oder oben im Extranet danach suchen). Dort „Kalender importieren“/„Kalender verbinden“: eure Adresse aus Schritt 1 einfügen, Name „Vulkaneifeloase“, speichern. Auf derselben Seite unter „Kalender exportieren“ den Link kopieren und oben bei „Export-Link von Booking.com“ einfügen.<br>
+     <b>Airbnb:</b> Kalender → Inserat wählen → „Verfügbarkeit“ → „Kalender verbinden“. „Kalender importieren“: Adresse aus Schritt 1 einfügen, Name „Vulkaneifeloase“. „Kalender exportieren“: den .ics-Link kopieren und oben bei „Export-Link von Airbnb“ einfügen.<br>
+     Danach die beiden Häkchen in Schritt 1 setzen und „Jetzt abrufen“ tippen. Die bestehende Verbindung zwischen Booking und Airbnb bleibt, wie sie ist.</p></details>`)); }
   sec.push(Sec("eKalender","Handy-Kalender (Google)", s.gcalId?`verbunden${kalText()?" · "+esc(kalText()):""}`:`<span class="review">noch nicht eingerichtet</span>`, `<div class="grid">
    ${F("Kalender-ID","gcalId",s.gcalId,{wide:true,ph:"…@group.calendar.google.com",hint:"Das Verwaltungsprogramm trägt Buchungen, Sperren und Eigennutzung selbst in diesen Google-Kalender ein (z. B. „3/17 🇸🇮 Airbnb ✅“) und hält ihn aktuell."})}
   </div>
@@ -2190,6 +2276,14 @@ document.addEventListener("click", async ev=>{
     case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "kalSync": kalSync(true); break;
+    case "platAbruf": platLaden(true); break;
+    case "icalCopy": copy(icalUrl()); break;
+    case "icalNeu": { if(S.settings.icalToken && !arm(t, "Alte Adresse wird ungültig – nochmal tippen")) break;
+      const a=new Uint8Array(24); crypto.getRandomValues(a); const tok=btoa(String.fromCharCode(...a)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+      const neu=!!S.settings.icalToken; S.settings.icalToken=tok; setDirty.add("icalToken");
+      if(neu){ S.settings.icalBk=false; S.settings.icalAb=false; setDirty.add("icalBk"); setDirty.add("icalAb"); }
+      save(); deferRender(); toast(neu?"Neue Adresse – bitte bei Booking und Airbnb ersetzen":"Adresse erzeugt"); break; }
+    case "goSet": S.ui.tab="einstellungen"; S.ui.sec=Object.assign({}, S.ui.sec, {[t.dataset.sec]:true}); ru(); setTimeout(()=>{ const el=document.querySelector(`[data-sec="${t.dataset.sec}"]`); if(el) el.scrollIntoView({block:"start"}); }, 50); break;
     case "gbOk": store.merge(COLV+"/gaestebuch", {m:{[t.dataset.id]:{status:"ok", freigegebenAm:todayISO()}}}).then(()=>toast("Veröffentlicht – erscheint in etwa einer Minute auf der Homepage")).catch(showErr); break;
     case "gbZurueck": store.merge(COLV+"/gaestebuch", {m:{[t.dataset.id]:{status:"neu"}}}).then(()=>toast("Zurückgezogen – nicht mehr sichtbar")).catch(showErr); break;
     case "gbDel": if(arm(t,"Wirklich löschen?")) store.setField(COLV+"/gaestebuch", ["m", t.dataset.id], undefined).then(()=>toast("Eintrag gelöscht")).catch(showErr); break;
