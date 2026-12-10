@@ -1128,7 +1128,9 @@ function platText(){ if(PLAT.lauf) return "Rufe ab …"; if(PLAT.fehler) return 
   if(!PLAT.stand) return ""; return ["booking","airbnb"].filter(q=>PLAT[q]&&!PLAT[q].aus).map(q=>`${PLAT_QNAME[q]}: ${PLAT[q].ok?`${PLAT[q].n} Zeiträume`:"Fehler"}`).join(" · ") || "Keine Links eingetragen"; }
 const platFrisch = (q, std=6) => { const x=PLAT[q]; return !!(x && x.ok && x.am && Date.now()-Date.parse(x.am) < std*3600e3); };
 function platEv(){ const R=[]; ["booking","airbnb"].forEach(q=>{ const x=PLAT[q]; if(!x || !Array.isArray(x.ev) || !x.evAm || Date.now()-Date.parse(x.evAm) > 48*3600e3) return;
-  x.ev.forEach(e=>{ if(e && e.a && e.b && e.b>e.a) R.push({a:e.a, b:e.b, q, s:e.s||""}); }); }); return R; }
+  x.ev.forEach(e=>{ if(e && e.a && e.b && e.b>e.a && platBuchung(q,e)) R.push({a:e.a, b:e.b, q, s:e.s||""}); }); }); return R; }
+/* Airbnb meldet auch Sperren (Vorlaufzeit, Buchungsfenster, eigene Sperren) als „Airbnb (Not available)“ – nur „Reserved“ ist eine Buchung. Bei Booking zählt alles. */
+const platBuchung = (q,e) => q!=="airbnb" || !/not available|unavailable|nicht verf|blocked/i.test(String(e.s||""));
 function platOhneEcho(){ const eig=Object.keys(PLAT.eigene||{}).map(k=>k.split("_")).filter(x=>x.length===2); return platEv().filter(e=>!eig.some(([a,b])=>a<=e.a && e.b<=b)); }
 const ueber = (a1,b1,a2,b2) => a1<b2 && a2<b1;
 /* bei Booking/Airbnb belegt, hier aber weder als Buchung (außer offener Homepage-Anfrage) noch als Sperre eingetragen → grauer Block „noch eintragen“ */
@@ -1138,7 +1140,7 @@ function platFremd(){
   const ev=platOhneEcho().filter(e=>e.b>T && !known.some(b=>ueber(e.a,e.b,b.anreise,b.abreise)) && !zu.some(n=>ueber(e.a,e.b,n.d,addDays(zuEnde(n),1)))).sort((x,y)=>x.a.localeCompare(y.a));
   const out=[]; ev.forEach(e=>{ const l=out[out.length-1], res=/reserved/i.test(e.s);
     if(l && e.a<=l.b){ if(e.b>l.b) l.b=e.b; l.q.add(e.q); l.res=l.res||res; } else out.push({a:e.a, b:e.b, q:new Set([e.q]), res}); });
-  /* Airbnb kennzeichnet eigene Buchungen mit „Reserved“; sonst stammt ein Block, der im Booking-Kalender steht, von Booking (Airbnb zeigt ihn über eure Verbindung nur als „nicht verfügbar“) */
+  /* Airbnb kennzeichnet eigene Buchungen mit „Reserved“; alles aus dem Booking-Kalender stammt von Booking */
   return out.map(x=>({a:x.a, b:x.b, label: x.res ? "Airbnb" : x.q.has("booking") ? "Booking" : "Airbnb"}));
 }
 /* eingetragene Plattformbuchung, die im Kalender ihrer Plattform nicht mehr steht → „storniert?“ */

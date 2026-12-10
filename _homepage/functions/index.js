@@ -393,7 +393,7 @@ async function plattformImport() {
       if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { code: "http" + r.status });
       const text = (await r.text()).slice(0, 2e6);
       if (!/BEGIN:VCALENDAR/.test(text)) throw Object.assign(new Error("kein iCal"), { code: "format" });
-      const ev = L.parseIcs(text).filter(e => e.b > von && e.a < bis).sort((x, y) => x.a.localeCompare(y.a));
+      const ev = L.parseIcs(text).filter(e => e.b > von && e.a < bis && L.istBuchung(q, e)).sort((x, y) => x.a.localeCompare(y.a));
       out[q] = { ok: true, am: now.toISOString(), evAm: now.toISOString(), n: ev.length, ev };
     } catch (e) {
       logger.warn("Plattform-Kalender nicht abrufbar", { q, msg: e.message });

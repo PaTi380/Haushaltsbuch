@@ -164,13 +164,17 @@ function eigeneMerken(hist, ranges, now = new Date()) {
 }
 const eigeneListe = hist => Object.keys(hist || {}).map(k => k.split("_")).filter(([a, b]) => validIso(a) && validIso(b));
 const ohneEcho = (ev, eigene) => (ev || []).filter(e => !eigene.some(([a, b]) => a <= e.a && e.b <= b));
+/* Airbnb meldet außer Buchungen („Reserved“) auch gesperrte Tage als „Airbnb (Not available)“: Vorlaufzeit, Buchungsfenster,
+   Sperren und das Echo unseres Kalenders. Davon zählt nichts. Booking schreibt dagegen jede Buchung als „CLOSED - Not available“ –
+   dort zählt alles (deshalb muss der Booking-Export auf „Nur gebuchte Daten“ stehen). */
+const istBuchung = (q, e) => q !== "airbnb" || !/not available|unavailable|nicht verf|blocked/i.test(String((e && e.s) || ""));
 /* Ereignisse aus dem gespeicherten Abruf (fewoverwaltung/plattformKalender), höchstens 48 Stunden alt */
 function plattformEreignisse(doc, now = new Date()) {
   const R = [];
   for (const q of ["booking", "airbnb"]) {
     const x = doc && doc[q];
     if (!x || !Array.isArray(x.ev) || !x.evAm || now.getTime() - Date.parse(x.evAm) > 48 * 3600e3) continue;
-    for (const e of x.ev) if (e && validIso(e.a) && validIso(e.b) && e.b > e.a) R.push({ a: e.a, b: e.b, q });
+    for (const e of x.ev) if (e && validIso(e.a) && validIso(e.b) && e.b > e.a && istBuchung(q, e)) R.push({ a: e.a, b: e.b, q });
   }
   return R;
 }
@@ -642,5 +646,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { exportBelegt, icsText, parseIcs, importUrlOk, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { exportBelegt, icsText, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
