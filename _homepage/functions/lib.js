@@ -131,7 +131,7 @@ function icsText(ranges, now = new Date(), extra = []) {
   return out.join("\r\n") + "\r\n";
 }
 /* Testereignisse (einstellungen.icalTest) nur weit in der Zukunft, um das Verhalten der Plattformen zu prüfen */
-const icsTestEv = (arr, today) => (Array.isArray(arr) ? arr : []).filter(e => e && validIso(e.a) && validIso(e.b) && e.b > e.a && e.a >= add(today, 365) && /^[a-z0-9-]{1,24}$/.test(String(e.u || ""))).slice(0, 5).map(e => ({ a: e.a, b: e.b, uid: "test-" + e.u }));
+const icsTestEv = (arr, today) => (Array.isArray(arr) ? arr : []).filter(e => e && validIso(e.a) && validIso(e.b) && e.b > e.a && e.a >= add(today, 240) && /^[a-z0-9-]{1,24}$/.test(String(e.u || ""))).slice(0, 5).map(e => ({ a: e.a, b: e.b, uid: "test-" + e.u }));
 /* Kalender von Booking/Airbnb lesen: [{a, b, s}] mit a = erste Nacht, b = Abreisetag */
 function parseIcs(text) {
   const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/), out = [];
