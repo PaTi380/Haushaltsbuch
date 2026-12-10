@@ -289,36 +289,47 @@ function openModal(){ saved={view,y:window.scrollY}; SECTIONS().forEach(s=>s.cla
 let lbI=-1;
 function lbDraw(){ const D=window.T_DYN, n=D.wph.length, c=pick((D.wph_cap&&D.wph_cap[lbI])||D.wph[lbI]); $("#mbody").innerHTML=`<figure class="lb"><img src="img/w${String(lbI+1).padStart(2,"0")}.jpg" alt="${esc(c)}"><figcaption><span>${esc(c)} <span class="small">· ${lbI+1} ${pick(D.wph_of)} ${n}</span></span><span class="lbnav"><button type="button" data-lb="-1" aria-label="Zurück">‹</button><button type="button" data-lb="1" aria-label="Weiter">›</button></span></figcaption></figure>`; }
 function openLB(i){ lbI=i; modal.querySelector(".card").classList.add("wide"); lbDraw(); openModal(); }
-/* ---------- Rundgang (Test: nur der Flur) ----------
-   8 Standorte von der Haustür bis zur Tür von Schlafzimmer 2, je ein Foto in beide Richtungen: img/rg/pNi.jpg (Blick nach innen,
-   Richtung Schlafzimmer 2) und img/rg/pNo.jpg (Blick zur Haustür). Vorwärts = einen Standort weiter in Blickrichtung. */
-const RG={open:false,p:1,dir:"i",n:8,busy:false};
-const rgSrc=(p,d)=>`img/rg/p${p}${d}.jpg`;
-const rgNext=(p,d,s)=>{ const q=p+(d==="i"?s:-s); return q>=1&&q<=RG.n?q:0; };
-function rgPreload(){ [[rgNext(RG.p,RG.dir,1),RG.dir],[rgNext(RG.p,RG.dir,-1),RG.dir],[RG.p,RG.dir==="i"?"o":"i"]].forEach(([p,d])=>{ if(p){ const im=new Image(); im.src=rgSrc(p,d); } }); }
-function rgUi(){ const f=rgNext(RG.p,RG.dir,1), b=rgNext(RG.p,RG.dir,-1);
-  $("#rgdir").textContent=t(RG.dir==="i"?"rg_in":"rg_out"); $("#rgpos").textContent=t("rg_pos",{n:RG.p,m:RG.n});
-  $("#rgf").disabled=!f; $("#rgb").disabled=!b; $("#rgarr").hidden=!f;
-  $$("#rgdots button").forEach((x,i)=>x.classList.toggle("on",i+1===RG.p)); rgPreload(); }
-function rgGo(p,d,kind){ if(RG.busy||(p===RG.p&&d===RG.dir)) return; const im=$("#rgi"); if(!im) return; RG.busy=true;
+/* ---------- Rundgang: 86 Fotos (10.12.2026) von der Haustür einmal durch die ganze Wohnung bis zurück zur Haustür ----------
+   img/rg/rNN.jpg in Laufreihenfolge; RGR = Raum je Foto als Läufe [Raum, Anzahl] (Schlüssel wie im 3D-Plan).
+   Neue Fotos: Dateien neu nummerieren und RGR anpassen – sonst nichts. */
+const RGR=[["flur",8],["s2",4],["sauna",9],["s2",8],["flur",9],["wohn",13],["bad",5],["wohn",4],["kueche",9],["wohn",6],["s1",5],["wohn",2],["flur",4]];
+const RGK=RGR.flatMap(([k,n])=>Array(n).fill(k)), RGN=RGK.length;
+const RG={open:false,i:0,busy:false};
+const rgSrc=i=>`img/rg/r${String(i+1).padStart(2,"0")}.jpg`;
+const rgStart=k=>Math.max(0,RGK.indexOf(k));
+const rgName=k=>pick(window.T_DYN.rooms[k][0]);
+function rgPreload(){ [1,2,-1].forEach(s=>{ const q=RG.i+s; if(q>=0&&q<RGN){ const im=new Image(); im.src=rgSrc(q); } }); }
+function rgUi(){ const k=RGK[RG.i], im=$("#rgi"); if(!im) return;
+  $("#rgroom").textContent=rgName(k); $("#rgpos").textContent=t("rg_pos",{n:RG.i+1,m:RGN}); im.alt=t("rg_alt",{r:rgName(k),n:RG.i+1,m:RGN});
+  $("#rgf").disabled=RG.i>=RGN-1; $("#rgb").disabled=RG.i<=0; $("#rgnext").hidden=RG.i>=RGN-1; $("#rgprev").hidden=RG.i<=0;
+  $("#rgbar").style.width=((RG.i+1)/RGN*100)+"%";
+  $$("#rgchips button").forEach(b=>{ const on=b.dataset.rg==="r:"+k; b.classList.toggle("on",on); b.setAttribute("aria-current",on?"true":"false"); }); rgPreload(); }
+function rgGo(i,kind){ if(RG.busy||i===RG.i||i<0||i>=RGN) return; const im=$("#rgi"); if(!im) return; RG.busy=true;
   im.classList.add(kind==="f"?"rg-of":kind==="b"?"rg-ob":"rg-ot");
-  setTimeout(()=>{ RG.p=p; RG.dir=d; const nx=new Image(); nx.onload=nx.onerror=()=>{ im.classList.add("rg-not"); im.classList.remove("rg-of","rg-ob","rg-ot"); im.classList.add(kind==="f"?"rg-if":kind==="b"?"rg-ib":"rg-it"); im.src=nx.src; void im.offsetWidth;
-      im.classList.remove("rg-not"); im.classList.remove("rg-if","rg-ib","rg-it"); RG.busy=false; rgUi(); }; nx.src=rgSrc(p,d); },200); }
-function rgMove(s){ const q=rgNext(RG.p,RG.dir,s); if(q) rgGo(q,RG.dir,s>0?"f":"b"); }
-function rgTurn(){ rgGo(RG.p,RG.dir==="i"?"o":"i","t"); }
-function openRG(){ RG.open=true; RG.p=1; RG.dir="i"; RG.busy=false; modal.querySelector(".card").classList.add("wide");
-  $("#mbody").innerHTML=`<figure class="rg"><div class="rgimg"><img id="rgi" src="${rgSrc(1,"i")}" alt="${esc(t("rg_alt"))}"><button type="button" class="rgarr" id="rgarr" data-rg="f" aria-label="${esc(t("rg_fwd"))}">${sv('<path d="M12 19V5M5 12l7-7 7 7"/>',30)}</button><span class="rgtest">${t("rg_test")}</span></div>
-   <figcaption><div><b id="rgdir"></b> <span class="small" id="rgpos"></span><div class="rgdots" id="rgdots">${Array.from({length:RG.n},(_,i)=>`<button type="button" data-rg="${i+1}" aria-label="${i+1}"></button>`).join("")}</div></div>
-   <div class="rgbtns"><button type="button" class="btn ghost" id="rgb" data-rg="b">${t("rg_back")}</button><button type="button" class="btn ghost" data-rg="t">${t("rg_turn")}</button><button type="button" class="btn" id="rgf" data-rg="f">${t("rg_fwd")}</button></div></figcaption>
+  setTimeout(()=>{ RG.i=i; const nx=new Image(); nx.onload=nx.onerror=()=>{ im.classList.add("rg-not"); im.classList.remove("rg-of","rg-ob","rg-ot"); im.classList.add(kind==="f"?"rg-if":kind==="b"?"rg-ib":"rg-it"); im.src=nx.src; void im.offsetWidth;
+      im.classList.remove("rg-not"); im.classList.remove("rg-if","rg-ib","rg-it"); RG.busy=false; rgUi(); }; nx.src=rgSrc(i); },180); }
+function rgMove(s){ rgGo(RG.i+s,s>0?"f":"b"); }
+/* k = Raum aus dem 3D-Plan („Rundgang ab hier“), sonst Start an der Haustür */
+function openRG(k){ RG.open=true; RG.i=k&&RGK.includes(k)?rgStart(k):0; RG.busy=false; modal.querySelector(".card").classList.add("wide","rgwide");
+  const arr=d=>sv(d==="l"?'<path d="M15 5l-7 7 7 7"/>':'<path d="M9 5l7 7-7 7"/>',28);
+  $("#mbody").innerHTML=`<figure class="rg"><div class="rgimg"><img id="rgi" src="${rgSrc(RG.i)}" alt="">
+     <button type="button" class="rgnav l" id="rgprev" data-rg="b" aria-label="${esc(t("rg_back"))}">${arr("l")}</button><button type="button" class="rgnav r" id="rgnext" data-rg="f" aria-label="${esc(t("rg_fwd"))}">${arr("r")}</button>
+     <span class="rgbar"><i id="rgbar"></i></span></div>
+   <figcaption><div><b id="rgroom"></b> <span class="small" id="rgpos"></span></div>
+   <div class="rgbtns"><button type="button" class="btn ghost" id="rgb" data-rg="b">${t("rg_back")}</button><button type="button" class="btn" id="rgf" data-rg="f">${t("rg_fwd")}</button></div></figcaption>
+   <div class="rgchips" id="rgchips">${RGK.filter((k,i)=>RGK.indexOf(k)===i).map(k=>`<button type="button" data-rg="r:${k}">${esc(rgName(k))}</button>`).join("")}</div>
    <p class="small" style="margin:8px 0 0">${t("rg_hint")} <span class="rgkeys">${t("rg_keys")}</span></p></figure>`;
-  /* Wischen: nach oben/links = vorwärts, nach unten/rechts = zurück */
-  const box=$(".rgimg"); let sx=0,sy=0; box.addEventListener("pointerdown",e=>{sx=e.clientX; sy=e.clientY;}); box.addEventListener("pointerup",e=>{ const dx=e.clientX-sx, dy=e.clientY-sy; if(Math.max(Math.abs(dx),Math.abs(dy))<40) return; if(Math.abs(dy)>Math.abs(dx)) rgMove(dy<0?1:-1); else rgTurn(); });
+  /* Wischen nach links = weiter, nach rechts = zurück; Tippen ins Bild: rechts weiter, links zurück */
+  const box=$(".rgimg"); let sx=0,sy=0,sw=false;
+  box.addEventListener("pointerdown",e=>{sx=e.clientX; sy=e.clientY; sw=false;});
+  box.addEventListener("pointerup",e=>{ const dx=e.clientX-sx, dy=e.clientY-sy; if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){ sw=true; rgMove(dx<0?1:-1); } });
+  box.addEventListener("click",e=>{ if(sw||e.target.closest("button")) return; const r=box.getBoundingClientRect(); rgMove(e.clientX-r.left>r.width*.35?1:-1); });
   openModal(); rgUi(); }
-document.addEventListener("click",e=>{ if(e.target.closest("[data-rgo]")){ e.preventDefault(); openRG(); } });
-function closeModal(){ lbI=-1; RG.open=false; modal.querySelector(".card").classList.remove("wide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-rgo]"); if(b){ e.preventDefault(); openRG(b.dataset.rgo||""); } });
+function closeModal(){ lbI=-1; RG.open=false; modal.querySelector(".card").classList.remove("wide","rgwide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
 $("#mx").addEventListener("click",closeModal);
 modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
-  const rg=e.target.closest("[data-rg]"); if(rg&&RG.open){ const a=rg.dataset.rg; if(a==="f") rgMove(1); else if(a==="b") rgMove(-1); else if(a==="t") rgTurn(); else if(/^\d$/.test(a)) rgGo(+a,RG.dir,"t"); return; }
+  const rg=e.target.closest("[data-rg]"); if(rg&&RG.open){ const a=rg.dataset.rg; if(a==="f") rgMove(1); else if(a==="b") rgMove(-1); else if(a.startsWith("r:")) rgGo(rgStart(a.slice(2)),"t"); return; }
   const lb=e.target.closest("[data-lb]"); if(lb&&lbI>=0){ const n=window.T_DYN.wph.length; lbI=(lbI+ +lb.dataset.lb+n)%n; lbDraw(); return; }
   const a=e.target.closest("[data-act]"); if(a){ const k=a.dataset.act;
     if(k==="tobook"){ closeModal(); const x=$('input[name=art][value=buchen]'); if(x) x.checked=true; updArt(); setTimeout(()=>{ try{$("#agbw").scrollIntoView({block:"center"})}catch(_){} },60); return; }
@@ -326,7 +337,7 @@ modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
   const dp=e.target.closest("[data-dep]"); if(dp){ flow.dep=+dp.dataset.dep; $$("[data-dep]").forEach(b=>b.classList.toggle("on",b===dp)); }
   const pm=e.target.closest("[data-pm]"); if(pm){ $$("[data-pm]").forEach(b=>b.classList.toggle("on",b===pm)); }});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden) closeModal();
-  if(RG.open&&!modal.hidden){ const k=e.key; if(k==="ArrowUp"||k==="w"){e.preventDefault(); rgMove(1);} else if(k==="ArrowDown"||k==="s"){e.preventDefault(); rgMove(-1);} else if(k==="ArrowLeft"||k==="ArrowRight"||k==="t"){e.preventDefault(); rgTurn();} return; } if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
+  if(RG.open&&!modal.hidden){ const k=e.key; if(k==="ArrowRight"||k==="ArrowUp"){e.preventDefault(); rgMove(1);} else if(k==="ArrowLeft"||k==="ArrowDown"){e.preventDefault(); rgMove(-1);} return; } if(lbI>=0&&!modal.hidden&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){ const n=window.T_DYN.wph.length; lbI=(lbI+(e.key==="ArrowRight"?1:-1)+n)%n; lbDraw(); }});
 $("#wph").addEventListener("click",e=>{const b=e.target.closest("[data-ph]"); if(b) openLB(+b.dataset.ph);});
 /* Rechtstexte aus mietbedingungen.js (window.MB, eine Quelle mit der Buchungsbestätigung im Verwaltungsprogramm) und datenschutz.js (window.DS).
    Verbindlich ist jeweils Deutsch; bei EN/FR/NL Hinweis und Knopf zur deutschen Fassung. */
@@ -453,9 +464,15 @@ const ROOMS=[["wohn",[[3.25,0],[8.85,0],[8.85,3.93],[7.62,3.93],[7.15,2.55],[6.8
  ["flur",[[5.45,3.97],[11.7,3.97],[11.7,5.18],[8.88,5.18],[8.88,6.65],[6.39,6.65]]]];
 /* Möbel skizzenhaft nach den Fotos: Teile als Prismen (Grundriss in Metern, Höhe z in Metern; Darstellung 1 m = V Einheiten).
    Positionen sind geschätzt (Fotos, keine Maße) – bei Abweichungen einfach hier verschieben. */
-const MAT={wood:"#c9a06b",white:"#f2efe9",dark:"#4a4f56",black:"#2e3136",grey:"#757d86",grey2:"#8d959e",green:"#94aa9b",pillow:"#fbfaf6",glass:"#b9dbe6",sauna:"#dcaa73",stone:"#8b8680",tv:"#1f2226",plant:"#5e8f4f",pot:"#d9d2c4",tubin:"#d3e2e8",stool:"#c9bfad",gabion:"#9a8c7b"};
+const MAT={wood:"#c9a06b",white:"#f2efe9",dark:"#4a4f56",black:"#2e3136",grey:"#757d86",grey2:"#8d959e",green:"#94aa9b",pillow:"#fbfaf6",glass:"#b9dbe6",sauna:"#dcaa73",stone:"#8b8680",tv:"#1f2226",plant:"#5e8f4f",pot:"#d9d2c4",tubin:"#d3e2e8",stool:"#c9bfad",gabion:"#9a8c7b",steel:"#a3a9ae",brown:"#5f4c40"};
 const R4=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
 const box=(x0,y0,x1,y1,z0,z1,c,a)=>({p:R4(x0,y0,x1,y1),z0,z1,c,a});
+/* gedrehtes Rechteck: Mitte, Länge w entlang Winkel ang (Bogenmaß), Tiefe d quer dazu – für Möbel an schrägen Wänden */
+const rbox=(cx,cy,w,d,ang,z0,z1,c,a)=>{ const ux=Math.cos(ang)*w/2, uy=Math.sin(ang)*w/2, vx=-Math.sin(ang)*d/2, vy=Math.cos(ang)*d/2;
+  return {p:[[cx-ux-vx,cy-uy-vy],[cx+ux-vx,cy+uy-vy],[cx+ux+vx,cy+uy+vy],[cx-ux+vx,cy-uy+vy]],z0,z1,c,a}; };
+const seg=(a,b,t,z0,z1,c,al)=>rbox((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(b[0]-a[0],b[1]-a[1]),t,Math.atan2(b[1]-a[1],b[0]-a[0]),z0,z1,c,al);
+/* Punkt an einer Wand (a→b, Anteil f) plus Abstand e senkrecht in den Raum (Seite s = +1 links, −1 rechts von a→b) */
+const onWall=(a,b,f,e,s=1)=>{ const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy); return [a[0]+dx*f-s*dy/l*e, a[1]+dy*f+s*dx/l*e, Math.atan2(dy,dx)]; };
 const ell=(cx,cy,rx,ry,z0,z1,c,n=20,a)=>({p:[...Array(n)].map((_,i)=>[cx+rx*Math.cos(i/n*2*Math.PI),cy+ry*Math.sin(i/n*2*Math.PI)]),z0,z1,c,a});
 /* lokales Rechteck: u entlang der Seite „side“ (n/s/w/e), v von dieser Seite nach innen */
 const loc=(x0,y0,x1,y1,side)=>(u0,u1,v0,v1)=>{ const W=(side==="n"||side==="s")?x1-x0:y1-y0;
@@ -475,34 +492,51 @@ function sofa(x0,y0,x1,y1,back){ const L=loc(x0,y0,x1,y1,back), [w,d]=span(x0,y0
     r(L(am+.02,w/2-.01,.24,d-.03),.4,.48,"grey2"), r(L(w/2+.01,w-am-.02,.24,d-.03),.4,.48,"grey2")]; }
 const plant=(cx,cy)=>[ell(cx,cy,.13,.13,0,.28,"pot",14), ell(cx,cy,.28,.28,.28,.62,"plant",14)];
 function qcircle(cx,cy,r,z0,z1,c,a,sx=-1,sy=1){ const p=[[cx,cy]]; for(let i=0;i<=8;i++){const t=i/8*Math.PI/2; p.push([cx+sx*r*Math.cos(t),cy+sy*r*Math.sin(t)]);} return {p,z0,z1,c,a}; }
+/* Stand 10.12.2026 nach den offiziellen Rundgang-Fotos (img/rg). Schräge Wände: TV-Wand im Wohnzimmer, Westwand des Flurs = Ostwand von Schlafzimmer 2, Ostwand des Bads, Südwest-Wand im Wellnessraum. */
+const W_TV=[[5.05,2.97],[6.8,2.35]], W_FL=[[5.45,3.97],[6.39,6.65]], W_S2=[[5.86,5.2],[6.9,8.0]], W_BAD=[[5.02,3.1],[5.84,5.1]];
+const PIN=(w,f,e,s)=>onWall(w[0],w[1],f,e,s);
 const FURN=[
- /* Küche: Küchenzeile mit Kühlschrank und Hochschrank, Arbeitsplatte mit Kaffeemaschine, Tisch mit Stuhl */
- {r:"kueche",p:[box(.15,.9,.75,2.2,0,.86,"white"),box(.13,.88,.77,2.22,.86,.9,"wood")]},
- {r:"kueche",p:[box(.15,2.2,.75,2.85,0,2.05,"dark")]},
- {r:"kueche",p:[box(.15,.12,1.35,.72,0,.86,"dark"),box(.13,.1,1.37,.74,.86,.9,"wood"),box(.3,.2,.62,.5,.9,1.28,"black")]},
- {r:"kueche",p:table(1.85,2.15,2.75,2.95)},{r:"kueche",p:chair(2.3,1.88,"n")},
- /* Wohnzimmer: Sofa unter den Fenstern, Beistelltisch, TV-Möbel, Hocker, Pflanze, Schreibtisch mit Stuhl, zweiter Stuhl */
- {r:"wohn",p:sofa(3.7,.08,5.6,.98,"n")},{r:"wohn",p:[box(5.75,.62,6.15,1.0,.66,.69,"black"),box(5.75,.62,5.79,1.0,0,.66,"black")]},
- {r:"wohn",p:[box(4.1,2.55,5.0,2.95,0,.06,"wood"),box(4.1,2.55,4.14,2.95,.06,.5,"wood"),box(4.96,2.55,5.0,2.95,.06,.5,"wood"),box(4.1,2.55,5.0,2.95,.5,.55,"wood"),box(4.25,2.76,4.85,2.8,.55,1.22,"tv")]},
- {r:"wohn",p:[box(3.32,1.6,3.72,2.4,0,.4,"stool")]},{r:"wohn",p:plant(3.55,1.25)},
- {r:"wohn",p:table(7.7,.06,8.75,.56)},{r:"wohn",p:chair(8.2,.82,"s")},{r:"wohn",p:chair(8.55,1.55,"e")},
- /* Schlafzimmer 1: Doppelbett (Kopf an der Wand mit dem Seebild), Nachttische, Kleiderschrank, Klappstuhl */
+ /* Küche: Tür zum Wohnzimmer in der Ostwand (Norden), daneben Herd, dann Kaffeemaschine und Spüle; an der Südwand Kühlschrank, Unterschrank, Hochschrank;
+    an der Westwand der Baumstamm-Tisch mit vier Freischwingern; Haustür und Fenster in der Nordwand */
+ {r:"kueche",p:[box(2.58,1.2,3.15,1.8,0,.86,"steel"),box(2.6,1.22,3.13,1.78,.86,.9,"black")]},
+ {r:"kueche",p:[box(2.58,1.8,3.15,3.2,0,.86,"dark"),box(2.55,1.8,3.17,3.22,.86,.9,"wood"),box(2.68,2.4,3.05,2.85,.9,.91,"steel"),box(2.72,1.88,3.08,2.2,.9,1.28,"black")]},
+ {r:"kueche",p:[box(.15,2.65,.75,3.2,0,2.05,"dark"),box(.75,2.65,1.25,3.2,0,.86,"dark"),box(1.25,2.65,1.8,3.2,0,.85,"white"),box(.75,2.63,1.82,3.22,.86,.9,"wood"),box(1.33,2.85,1.48,3.0,.9,1.14,"black"),box(1.55,2.86,1.76,3.04,.9,1.07,"white")]},
+ {r:"kueche",p:[box(2.02,2.96,2.32,3.2,0,.62,"grey")]},
+ {r:"kueche",p:[box(.35,1.45,.4,1.6,0,.72,"dark"),box(1.22,1.45,1.27,1.6,0,.72,"dark"),box(.12,1.12,1.5,1.92,.72,.76,"wood"),box(.12,1.46,1.5,1.58,.76,.761,"black")]},
+ {r:"kueche",p:chair(.5,.88,"n")},{r:"kueche",p:chair(1.12,.88,"n")},{r:"kueche",p:chair(.5,2.16,"s")},{r:"kueche",p:chair(1.12,2.16,"s")},
+ /* Wohnzimmer: Dreisitzer unter dem dreiteiligen Fenster, Beistelltisch, Tisch mit zwei Stühlen in der Ecke Nordost, TV-Möbel an der schrägen Südwand,
+    Hocker an der Westwand neben der Falttür zur Küche, Pflanze neben der Badtür */
+ {r:"wohn",p:sofa(4.2,.08,6.2,1.0,"n")},{r:"wohn",p:[box(4.45,1.0,4.85,1.32,.6,.63,"black"),box(4.45,1.29,4.85,1.32,0,.6,"black"),box(4.45,1.0,4.85,1.32,0,.03,"black")]},
+ {r:"wohn",p:table(8.08,.06,8.8,.72)},{r:"wohn",p:chair(7.82,.42,"w","grey")},{r:"wohn",p:chair(8.44,.98,"s","grey")},
+ (()=>{ const [x,y,g]=PIN(W_TV,.68,.21,-1), [tx,ty]=PIN(W_TV,.68,.18,-1); return {r:"wohn",p:[rbox(x,y,1.0,.4,g,0,.5,"wood"),rbox(tx,ty,1.0,.05,g,.52,1.12,"tv")]}; })(),
+ {r:"wohn",p:[box(3.32,1.35,3.95,2.5,0,.42,"brown")]},{r:"wohn",p:plant(3.54,2.7)},
+ /* Schlafzimmer 1: Doppelbett mit dem Kopfende an der Wand mit dem Seebild, Nachttische, Kleiderschrank, schwarzer Stuhl */
  {r:"s1",p:bed(9.6,.45,11.62,2.25,"e")},{r:"s1",p:[box(11.2,.05,11.6,.4,0,.5,"wood")]},{r:"s1",p:[box(11.2,2.3,11.6,2.65,0,.5,"wood")]},
- {r:"s1",p:[box(11.06,2.85,11.66,3.9,0,2.0,"white"),box(11.04,3.36,11.06,3.39,.1,1.9,"dark")]},{r:"s1",p:chair(10.6,3.4,"e","white")},
- /* Schlafzimmer 2: Einzelbett mit Nachttisch, Tisch mit zwei Stühlen, Kommode */
- {r:"s2",p:bed(3.32,5.3,4.27,7.35,"n")},{r:"s2",p:[box(4.32,5.3,4.75,5.7,0,.5,"wood")]},
- {r:"s2",p:table(4.95,6.25,5.75,6.95)},{r:"s2",p:chair(5.15,7.2,"s")},{r:"s2",p:chair(5.6,7.2,"s")},
- {r:"s2",p:[box(4.5,7.55,5.3,7.95,0,.85,"gabion")]},
- /* Bad: freistehende Wanne, WC, Waschtisch */
- {r:"bad",p:[ell(3.72,4.05,.38,.82,0,.55,"white"),ell(3.72,4.05,.3,.72,.55,.56,"tubin")]},
- {r:"bad",p:[ell(4.45,4.82,.19,.26,.2,.42,"white",16)]},
- {r:"bad",p:[box(4.9,4.62,5.55,5.06,.35,.82,"white"),ell(5.22,4.82,.22,.14,.82,.83,"tubin",16)]},
- /* Wellness: Saunakabine mit Liegen über Eck und Ofen, daneben die Duschkabine */
- {r:"sauna",p:[box(.15,3.35,2.1,5.3,0,.03,"sauna"),box(.15,3.35,.75,5.3,.82,.88,"sauna"),box(.75,3.35,2.1,3.95,.82,.88,"sauna"),box(.75,3.95,1.15,5.3,.4,.46,"sauna"),
-   box(1.6,4.8,2.05,5.25,0,.7,"dark"),box(1.62,4.82,2.03,5.23,.7,.78,"stone"),box(2.06,3.35,2.1,5.3,.03,2.0,"glass",.3),box(.15,5.26,2.06,5.3,.03,2.0,"glass",.3)]},
- {r:"sauna",p:[qcircle(3.13,3.35,.85,0,.12,"white"),qcircle(3.13,3.35,.85,.12,2.0,"glass",.32)]},
- /* Flur: Bank, Schrank, Garderobe */
- {r:"flur",p:[box(6.95,6.22,7.7,6.6,0,.45,"stool")]},{r:"flur",p:[box(8.25,6.0,8.83,6.6,0,1.9,"white")]},{r:"flur",p:[box(8.8,5.35,8.86,6.0,1.6,1.68,"wood")]}];
+ {r:"s1",p:[box(11.06,2.85,11.66,3.9,0,2.0,"white"),box(11.04,3.36,11.06,3.39,.1,1.9,"dark")]},{r:"s1",p:chair(10.75,3.38,"e","black")},
+ /* Schlafzimmer 2: Einzelbett unter dem Fenster an der Südwand (Kopf nach Westen) mit Nachttisch, Tisch mit zwei Stühlen an der Nordwand
+    zwischen Wellness- und Flurtür, Kommode in Steinoptik in der Ecke Südost mit schwarzem Stuhl */
+ {r:"s2",p:bed(3.3,7.05,5.3,7.95,"w")},{r:"s2",p:[box(3.3,6.55,3.72,6.98,0,.5,"wood")]},
+ {r:"s2",p:table(4.3,5.26,5.1,5.95)},{r:"s2",p:chair(4.06,5.6,"w","grey")},{r:"s2",p:chair(5.34,5.6,"e","grey")},
+ (()=>{ const [x,y,g]=PIN(W_S2,.72,.23,1); return {r:"s2",p:[rbox(x,y,.85,.44,g,0,.86,"gabion")]}; })(),{r:"s2",p:chair(5.62,7.45,"e")},
+ /* Bad: Eckwanne in der Ecke Südwest, WC vor der Vorwand an der Südwand, Waschtisch an der schrägen Ostwand */
+ {r:"bad",p:[{p:[[3.3,5.06],[4.95,5.06],[4.98,4.68],[4.78,4.3],[4.38,4.1],[3.85,4.12],[3.3,4.4]],z0:0,z1:.55,c:"white"},
+   {p:[[3.42,4.98],[4.85,4.98],[4.86,4.7],[4.7,4.38],[4.36,4.21],[3.88,4.23],[3.42,4.47]],z0:.55,z1:.56,c:"tubin"}]},
+ {r:"bad",p:[box(5.05,4.88,5.66,5.08,0,1.1,"white"),ell(5.34,4.64,.18,.24,.2,.42,"white",16)]},
+ (()=>{ const [x,y,g]=PIN(W_BAD,.375,.23,1); return {r:"bad",p:[rbox(x,y,.6,.45,g,.35,.82,"white")]}; })(),
+ /* Wellness: fünfeckige Saunakabine an der Westwand (Glastür nach Osten, Liegen über Eck, Ofen vorn links), Viertelkreis-Dusche in der Ecke Nordwest,
+    zwei Klappstühle vor dem Waldbild an der schrägen Wand */
+ {r:"sauna",p:[{p:[[.12,4.2],[1.7,4.2],[1.7,5.5],[1.33,5.93],[.12,5.21]],z0:0,z1:.03,c:"sauna"},
+   box(.15,4.24,.7,5.25,.82,.88,"sauna"),box(.7,4.24,1.66,4.78,.82,.88,"sauna"),box(.7,4.78,1.05,5.3,.4,.46,"sauna"),
+   box(1.25,5.12,1.58,5.44,0,.7,"dark"),box(1.27,5.14,1.56,5.42,.7,.78,"stone"),
+   seg([.12,4.2],[1.7,4.2],.05,.03,2.0,"sauna",.35),seg([1.7,4.2],[1.7,4.55],.05,.03,2.0,"sauna",.35),seg([1.7,4.55],[1.7,5.2],.05,.03,2.0,"glass",.3),
+   seg([1.7,5.2],[1.7,5.5],.05,.03,2.0,"sauna",.35),seg([1.7,5.5],[1.33,5.93],.05,.03,2.0,"sauna",.35)]},
+ {r:"sauna",p:[qcircle(.1,3.3,.85,0,.12,"white",1,1,1),qcircle(.1,3.3,.85,.12,2.0,"glass",.32,1,1)]},
+ {r:"sauna",p:chair(2.05,5.7,"s","white")},{r:"sauna",p:chair(2.56,5.95,"s","white")},
+ /* Flur: weißer Kleiderschrank an der schrägen Westwand (nördlich der Tür zu Schlafzimmer 2), Sitzbank südlich davon, Akku-Staubsauger an der Südwand
+    (Spiegel, Garderobenleiste und Erste-Hilfe-Tasche hängen darüber – nicht gezeichnet, weil die Wände im Modell niedrig sind) */
+ (()=>{ const [x,y,g]=PIN(W_FL,.255,.27,-1); return {r:"flur",p:[rbox(x,y,.8,.52,g,0,1.85,"white")]}; })(),
+ (()=>{ const [x,y,g]=PIN(W_FL,.86,.19,-1); return {r:"flur",p:[rbox(x,y,.7,.38,g,0,.45,"stool")]}; })(),
+ {r:"flur",p:[box(7.22,6.47,7.36,6.6,0,1.1,"black")]}];
 const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
 const cv=$("#cv"), ctx=cv.getContext("2d"), stage=$("#stage"); let yaw=-0.6, pitch=0.95, cur="wohn"; const lbls={};
 ROOMS.forEach(r=>{const s=document.createElement("span"); s.className="lbl"; s.dataset.room=r[0]; stage.appendChild(s); lbls[r[0]]=s; s.addEventListener("click",ev=>{ev.stopPropagation(); room(r[0])});});
@@ -511,7 +545,7 @@ const RPH={wohn:[0,1],kueche:[2],s1:[3,4],s2:[5,6],bad:[7,8],sauna:[9,10,11],flu
 function roomPhotos(k){ const D=window.T_DYN, el=$("#rphotos"); if(!el) return;
   const cap=i=>pick((D.wph_cap&&D.wph_cap[i])||D.wph[i]);
   el.innerHTML=(RPH[k]||[]).map((i,n)=>`<button type="button" data-ph="${i}" class="${n===0&&(RPH[k]||[]).length%2?"big":""}" aria-label="${esc(cap(i))}"><img src="img/w${String(i+1).padStart(2,"0")}s.jpg" alt="${esc(cap(i))}" loading="lazy"></button>`).join("")
-    +(k==="flur"?`<button type="button" class="btn ghost rgbtn" data-rgo>${t("rg_go")}</button>`:""); }
+    +`<button type="button" class="btn ghost rgbtn" data-rgo="${k}">${t("rg_go")}</button>`; }
 function room(k){cur=k; const R=window.T_DYN.rooms[k]; $("#rname").textContent=pick(R[0]); $("#rtext").textContent=pick(R[1]); roomPhotos(k); for(const x in lbls){lbls[x].textContent=pick(window.T_DYN.rooms[x][0]); lbls[x].classList.toggle("on",x===k);}
   $("#rchips").innerHTML=ROOMS.map(r=>`<button type="button" data-room="${r[0]}" class="${r[0]===k?"on":""}">${esc(pick(window.T_DYN.rooms[r[0]][0]))}</button>`).join(""); draw();}
 $("#rchips").addEventListener("click",e=>{const b=e.target.closest("[data-room]"); if(b) room(b.dataset.room);});
