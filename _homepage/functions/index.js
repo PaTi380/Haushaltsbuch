@@ -122,6 +122,7 @@ async function anfrage(req, res, test) {
   if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, p.err === "preis" ? 409 : 400, p); }
   const d = p.d;
   if (await tagesLimit("anfrage")) return send(res, 429, { ok: false, err: "limit" });
+  await plattformFrisch(2, 8000);                       /* gerade erst bei Booking/Airbnb gebucht? */
   if (!L.frei(await belegung(test, true), d.a, d.b)) return send(res, 409, { ok: false, err: "belegt" });
   const id = L.newId();
   const ref = db.doc("fewoverwaltung/buchungen");
@@ -380,16 +381,16 @@ async function icsExport(req, res, pfad) {
   res.set({ "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline; filename=\"vulkaneifeloase.ics\"" });
   res.status(200).send(L.icsText(L.exportBelegt(d)));
 }
-async function plattformImport() {
+async function plattformImport(ms = 20000) {
   const [st, alt, d] = await Promise.all([db.doc("fewoverwaltung/einstellungen").get(), db.doc(PLAT_DOC).get(), verwaltungsDaten()]);
   const s = st.exists ? st.data() : {}, vorher = alt.exists ? alt.data() : {}, now = new Date(), out = { stand: now.toISOString() };
   const von = L.add(d.today, -1), bis = L.add(d.today, 730);
-  for (const [q, key] of [["booking", "icalImpBooking"], ["airbnb", "icalImpAirbnb"]]) {
+  await Promise.all([["booking", "icalImpBooking"], ["airbnb", "icalImpAirbnb"]].map(async ([q, key]) => {
     const url = String(s[key] || "").trim(), prev = vorher[q] || {};
-    if (!url) { out[q] = { aus: true }; continue; }
-    if (!L.importUrlOk(url)) { out[q] = { ok: false, err: "adresse", am: now.toISOString(), ev: prev.ev || [], evAm: prev.evAm || null }; continue; }
+    if (!url) { out[q] = { aus: true }; return; }
+    if (!L.importUrlOk(url)) { out[q] = { ok: false, err: "adresse", am: now.toISOString(), ev: prev.ev || [], evAm: prev.evAm || null }; return; }
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "Vulkaneifeloase-Kalender/1.0", Accept: "text/calendar, */*" }, redirect: "follow", signal: AbortSignal.timeout(20000) });
+      const r = await fetch(url, { headers: { "User-Agent": "Vulkaneifeloase-Kalender/1.0", Accept: "text/calendar, */*" }, redirect: "follow", signal: AbortSignal.timeout(ms) });
       if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { code: "http" + r.status });
       const text = (await r.text()).slice(0, 2e6);
       if (!/BEGIN:VCALENDAR/.test(text)) throw Object.assign(new Error("kein iCal"), { code: "format" });
@@ -399,11 +400,17 @@ async function plattformImport() {
       logger.warn("Plattform-Kalender nicht abrufbar", { q, msg: e.message });
       out[q] = { ok: false, err: e.code || (e.name === "TimeoutError" ? "zeit" : "netz"), am: now.toISOString(), ev: prev.ev || [], evAm: prev.evAm || null };
     }
-  }
+  }));
   out.eigene = L.eigeneMerken(vorher.eigene, L.exportBelegt(d), now);
   await db.doc(PLAT_DOC).set(out);
   belCache = null;
   return out;
+}
+/* frischer Stand vor einer Gast-Anfrage: abrufen, wenn älter als min Minuten (kurzes Zeitlimit, Fehler halten nichts auf) */
+async function plattformFrisch(min, ms) {
+  try { const x = await db.doc(PLAT_DOC).get(), st = x.exists && x.data().stand;
+    if (!st || Date.now() - Date.parse(st) > min * 60e3) await plattformImport(ms); }
+  catch (e) { logger.warn("Plattform-Kalender vor Anfrage nicht abrufbar", { msg: e.message }); }
 }
 async function plattformVerwaltung(req, res) {
   const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
@@ -413,11 +420,11 @@ async function plattformVerwaltung(req, res) {
   if (zuViel(u.uid, abrufen ? "platAbruf" : "plat", abrufen ? 20 : 120, 60)) return send(res, 429, { ok: false, err: "limit" });
   let doc = null;
   if (!abrufen) { const x = await db.doc(PLAT_DOC).get(); doc = x.exists ? x.data() : null; }
-  if (abrufen || !doc || !doc.stand || Date.now() - Date.parse(doc.stand) > 30 * 60e3) doc = await plattformImport();
+  if (abrufen || !doc || !doc.stand || Date.now() - Date.parse(doc.stand) > 5 * 60e3) doc = await plattformImport();
   send(res, 200, { ok: true, ...doc });
 }
 exports.plattformAbruf = onSchedule({
-  schedule: "every 60 minutes", timeZone: "Europe/Berlin", region: "europe-west3",
+  schedule: "every 10 minutes", timeZone: "Europe/Berlin", region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 120, maxInstances: 1,
 }, async () => {
   const st = await db.doc("fewoverwaltung/einstellungen").get(), s = st.exists ? st.data() : {};
