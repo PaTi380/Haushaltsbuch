@@ -122,13 +122,16 @@ function exportBelegt({ cores = [], notes = [], ext = {}, today }) {
   return out;
 }
 /* iCal-Text: ganztägige Termine, Ende = Abreisetag (in iCal exklusiv), keine Namen */
-function icsText(ranges, now = new Date()) {
+function icsText(ranges, now = new Date(), extra = []) {
   const d = s => s.replace(/-/g, ""), st = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vulkaneifeloase//Belegung//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Vulkaneifeloase (belegt)"];
   for (const [a, b] of ranges) out.push("BEGIN:VEVENT", `UID:${d(a)}-${d(b)}@fewo-vulkaneifeloase.de`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${d(a)}`, `DTEND;VALUE=DATE:${d(b)}`, "SUMMARY:Belegt", "TRANSP:OPAQUE", "END:VEVENT");
+  for (const e of extra) out.push("BEGIN:VEVENT", `UID:${e.uid}@fewo-vulkaneifeloase.de`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${d(e.a)}`, `DTEND;VALUE=DATE:${d(e.b)}`, "SUMMARY:Belegt", "TRANSP:OPAQUE", "END:VEVENT");
   out.push("END:VCALENDAR");
   return out.join("\r\n") + "\r\n";
 }
+/* Testereignisse (einstellungen.icalTest) nur weit in der Zukunft, um das Verhalten der Plattformen zu prüfen */
+const icsTestEv = (arr, today) => (Array.isArray(arr) ? arr : []).filter(e => e && validIso(e.a) && validIso(e.b) && e.b > e.a && e.a >= add(today, 365) && /^[a-z0-9-]{1,24}$/.test(String(e.u || ""))).slice(0, 5).map(e => ({ a: e.a, b: e.b, uid: "test-" + e.u }));
 /* Kalender von Booking/Airbnb lesen: [{a, b, s}] mit a = erste Nacht, b = Abreisetag */
 function parseIcs(text) {
   const lines = String(text || "").replace(/\r?\n[ \t]/g, "").split(/\r?\n/), out = [];
@@ -646,5 +649,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { exportBelegt, icsText, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

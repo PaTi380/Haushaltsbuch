@@ -265,6 +265,9 @@ assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Me
   assert.deepStrictEqual(L.ohneEcho(ev, L.eigeneListe(hist)), [{ a: "2027-04-10", b: "2027-04-12" }, { a: "2027-05-11", b: "2027-05-14" }]);
   const doc = { booking: { evAm: "2027-03-01T11:00:00Z", ev: [{ a: "2027-04-10", b: "2027-04-12" }] }, airbnb: { evAm: "2027-02-25T11:00:00Z", ev: [{ a: "2027-06-01", b: "2027-06-02" }] } };
   assert.deepStrictEqual(L.plattformEreignisse(doc, now), [{ a: "2027-04-10", b: "2027-04-12", q: "booking" }], "Airbnb-Stand älter als 48 h zählt nicht");
+  /* Testereignisse: nur weit in der Zukunft, nur einfache Kennung */
+  assert.deepStrictEqual(L.icsTestEv([{ a: "2028-03-05", b: "2028-03-06", u: "x1" }, { a: "2027-03-05", b: "2027-03-06", u: "x2" }, { a: "2028-03-05", b: "2028-03-06", u: "X!" }], "2027-03-01"), [{ a: "2028-03-05", b: "2028-03-06", uid: "test-x1" }]);
+  assert(L.icsText([], new Date(), [{ a: "2028-03-05", b: "2028-03-06", uid: "test-x1" }]).includes("UID:test-x1@"));
   /* Airbnb: nur „Reserved“ ist eine Buchung; Booking: alles */
   assert(L.istBuchung("airbnb", { s: "Reserved" }) && !L.istBuchung("airbnb", { s: "Airbnb (Not available)" }) && L.istBuchung("booking", { s: "CLOSED - Not available" }));
   const doc2 = { airbnb: { evAm: "2027-03-01T11:00:00Z", ev: [{ a: "2027-05-28", b: "2027-05-30", s: "Reserved" }, { a: "2027-06-08", b: "2027-12-11", s: "Airbnb (Not available)" }] } };

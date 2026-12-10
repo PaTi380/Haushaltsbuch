@@ -377,9 +377,10 @@ async function icsExport(req, res, pfad) {
   const tok = pfad.replace(/^\/kalender\//, "").replace(/\.ics$/, ""), soll = await icsToken();
   const a = Buffer.from(tok), b = Buffer.from(soll);
   if (soll.length < 20 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.set("Cache-Control", "no-store").status(404).send("nicht gefunden");
-  const d = await verwaltungsDaten();
+  const [d, st] = await Promise.all([verwaltungsDaten(), db.doc("fewoverwaltung/einstellungen").get()]);
+  const test = L.icsTestEv(st.exists ? st.data().icalTest : null, d.today);
   res.set({ "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline; filename=\"vulkaneifeloase.ics\"" });
-  res.status(200).send(L.icsText(L.exportBelegt(d)));
+  res.status(200).send(L.icsText(L.exportBelegt(d), new Date(), test));
 }
 async function plattformImport(ms = 20000) {
   const [st, alt, d] = await Promise.all([db.doc("fewoverwaltung/einstellungen").get(), db.doc(PLAT_DOC).get(), verwaltungsDaten()]);
