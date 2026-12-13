@@ -217,7 +217,7 @@ wph:[["Wohnzimmer mit TV","Living room with TV","Séjour avec TV","Woonkamer met
 ["Sauna","Sauna","Sauna","Sauna"],
 ["Sauna","Sauna","Sauna","Sauna"],
 ["Sauna und Dusche","Sauna and shower","Sauna et douche","Sauna en douche"],
-["Flur mit Garderobe","Hall with coat rack","Couloir avec vestiaire","Hal met kapstok"]],
+["Flur mit Garderobe","Hall with coat rack","Couloir avec vestiaire","Hal met kapstok"],["Parken und Eingang","Parking and entrance","Parking et entrée","Parkeren en ingang"]],
 wph_cap:[null,null,null,null,null,null,null,null,null,["Sauna (optional)","Sauna (optional)","Sauna (en option)","Sauna (optioneel)"],["Sauna (optional)","Sauna (optional)","Sauna (en option)","Sauna (optioneel)"],["Saunadusche (optional)","Sauna shower (optional)","Douche du sauna (en option)","Saunadouche (optioneel)"],null],
 wph_soon:[],
 wph_of:["von","of","sur","van"],
