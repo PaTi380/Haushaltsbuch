@@ -585,7 +585,7 @@ function mailGast(d, test) {
     `${T("Gäste", "Guests", "Voyageurs", "Gasten")}${C} ${pers}`,
     `${T("Rate", "Rate", "Tarif", "Tarief")}${C} ${rate}`,
     d.sauna ? `${T("Sauna vorab", "Sauna booked", "Sauna réservé", "Sauna vooraf")}${C} ${d.sauna} ${T(d.sauna === 1 ? "Tag" : "Tage", d.sauna === 1 ? "day" : "days", d.sauna === 1 ? "jour" : "jours", d.sauna === 1 ? "dag" : "dagen")}` : null,
-    d.hund ? T("Hund: angefragt – Freigabe und Preis sprechen wir vor der Bestätigung mit Ihnen ab, er ist im Gesamtpreis noch nicht enthalten", "Dog: requested – we will agree approval and price with you before confirming; it is not yet included in the total", "Chien : demandé – nous conviendrons avec vous de l'accord et du prix avant la confirmation ; il n'est pas encore inclus dans le total", "Hond: aangevraagd – toestemming en prijs spreken we vóór de bevestiging met u af; hij zit nog niet in de totaalprijs") : null,
+    d.hund ? T("Hund: angefragt – Freigabe und Preis sprechen wir vor der Bestätigung mit Ihnen ab, er ist im Gesamtpreis noch nicht enthalten", "Dog: requested – we will agree approval and price with you before confirming; it is not yet included in the total", "Chien : demandé – nous conviendrons avec vous de l'accord et du prix avant la confirmation ; il n'est pas encore inclus dans le total", "Hond: aangevraagd – toestemming en prijs spreken we vóór de bevestiging met u af; hij zit nog niet in de totaalprijs") : T("Haustiere: keine (nur auf Anfrage)", "Pets: none (only on request)", "Animaux : aucun (uniquement sur demande)", "Huisdieren: geen (alleen op aanvraag)"),
     `${vb ? T("Preis laut Homepage", "Price shown on our website", "Prix indiqué sur notre site", "Prijs volgens onze website") : T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
     T("So geht es weiter", "What happens next", "La suite", "Hoe het verder gaat") + C,
     ...(vb ? [
@@ -637,7 +637,7 @@ function mailHost(d, { test, id, appUrl, vorher }) {
     `${kurz(d.a)}${d.ankunft ? ` (ca. ${d.ankunft} Uhr)` : ""} bis ${kurz(d.b)} · ${q.n} ${q.n === 1 ? "Nacht" : "Nächte"}`,
     pers,
     d.sauna ? `Sauna: ${d.sauna} ${d.sauna === 1 ? "Tag" : "Tage"} vorab gebucht` : null,
-    d.hund ? "Hund angefragt – Freigabe und Preis vorher absprechen" : null,
+    d.hund ? "Hund angefragt – Freigabe und Preis vorher absprechen" : "Keine Haustiere (nur auf Anfrage)",
     d.eauto ? "E-Auto laden angefragt" : null,
     d.beruf ? `Beruflich: ${d.firma.replace(/\n/g, ", ")}` : null,
     d.vb ? null : (d.stamm ? "War schon einmal da (kontaktlos möglich)" : "Erster Besuch – persönlich begrüßen"), "",
