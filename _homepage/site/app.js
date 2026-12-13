@@ -289,22 +289,32 @@ function openModal(){ saved={view,y:window.scrollY}; SECTIONS().forEach(s=>s.cla
 let lbI=-1;
 function lbDraw(){ const D=window.T_DYN, n=D.wph.length, c=pick((D.wph_cap&&D.wph_cap[lbI])||D.wph[lbI]); $("#mbody").innerHTML=`<figure class="lb"><img src="img/w${String(lbI+1).padStart(2,"0")}.jpg" alt="${esc(c)}"><figcaption><span>${esc(c)} <span class="small">· ${lbI+1} ${pick(D.wph_of)} ${n}</span></span><span class="lbnav"><button type="button" data-lb="-1" aria-label="Zurück">‹</button><button type="button" data-lb="1" aria-label="Weiter">›</button></span></figcaption></figure>`; }
 function openLB(i){ lbI=i; modal.querySelector(".card").classList.add("wide"); lbDraw(); openModal(); }
-/* ---------- Rundgang: 86 Fotos (10.12.2026) von der Haustür einmal durch die ganze Wohnung bis zurück zur Haustür ----------
-   img/rg/rNN.jpg in Laufreihenfolge; RGR = Raum je Foto als Läufe [Raum, Anzahl] (Schlüssel wie im 3D-Plan).
-   Neue Fotos: Dateien neu nummerieren und RGR anpassen – sonst nichts. */
-const RGR=[["flur",8],["s2",4],["sauna",9],["s2",8],["flur",9],["wohn",13],["bad",5],["wohn",4],["kueche",9],["wohn",6],["s1",5],["wohn",2],["flur",4]];
-const RGK=RGR.flatMap(([k,n])=>Array(n).fill(k)), RGN=RGK.length;
+/* ---------- Rundgang: 86 Fotos (10.12.2026), seit 13.12.2026 Raum für Raum (Tills Kritik: „nur Bilder hintereinander, durcheinander“) ----------
+   img/rg/rNN.jpg (groß) + tNN.jpg (Vorschau 240 px) in Kamera-Reihenfolge; RGR = Raum je Foto als Läufe [Raum, Anzahl] (Schlüssel wie im 3D-Plan).
+   Gezeigt wird nach Räumen sortiert (RGORD), innerhalb eines Raums in Kamera-Reihenfolge. Neue Fotos: neu nummerieren, RGR anpassen. */
+const RGR=[["flur",8],["s2",4],["sauna",9],["s2",8],["flur",9],["wohn",13],["bad",5],["wohn",4],["kueche",9],["wohn",6],["s1",5],["wohn",2],["flur",4,"ende"]];          /* „ende“: Blick zur Haustür, kommt ans Ende des Rundgangs */
+const RGORD=["flur","wohn","kueche","bad","s1","s2","sauna"];
+const RGK0=RGR.flatMap(([k,n])=>Array(n).fill(k)), RGE=RGR.flatMap(([k,n,e])=>Array(n).fill(!!e));
+const RGO=[...RGORD.flatMap(k=>RGK0.map((x,i)=>x===k&&!RGE[i]?i:-1).filter(i=>i>=0)), ...RGE.map((e,i)=>e?i:-1).filter(i=>i>=0)];   /* Reihenfolge der Fotos im Rundgang */
+const RGK=RGO.map(i=>RGK0[i]), RGN=RGO.length;
 const RG={open:false,i:0,busy:false};
-const rgSrc=i=>`img/rg/r${String(i+1).padStart(2,"0")}.jpg`;
+const rgF=i=>String(RGO[i]+1).padStart(2,"0"), rgSrc=i=>`img/rg/r${rgF(i)}.jpg`, rgThumb=i=>`img/rg/t${rgF(i)}.jpg`;
 const rgStart=k=>Math.max(0,RGK.indexOf(k));
 const rgName=k=>pick(window.T_DYN.rooms[k][0]);
+const rgIdx=k=>RGK.map((x,i)=>x===k?i:-1).filter(i=>i>=0);
 function rgPreload(){ [1,2,-1].forEach(s=>{ const q=RG.i+s; if(q>=0&&q<RGN){ const im=new Image(); im.src=rgSrc(q); } }); }
-function rgUi(){ const k=RGK[RG.i], im=$("#rgi"); if(!im) return;
-  $("#rgroom").textContent=rgName(k); $("#rgpos").textContent=t("rg_pos",{n:RG.i+1,m:RGN}); im.alt=t("rg_alt",{r:rgName(k),n:RG.i+1,m:RGN});
-  $("#rgf").disabled=RG.i>=RGN-1; $("#rgb").disabled=RG.i<=0; $("#rgnext").hidden=RG.i>=RGN-1; $("#rgprev").hidden=RG.i<=0;
+function rgThumbs(k){ const tb=$("#rgthumbs"); if(!tb) return; if(tb.dataset.k!==k){ tb.dataset.k=k; tb.innerHTML=rgIdx(k).map(i=>`<button type="button" data-rg="i:${i}" aria-label="${esc(t("rg_alt",{r:rgName(k),n:rgIdx(k).indexOf(i)+1,m:rgIdx(k).length}))}"><img src="${rgThumb(i)}" alt="" loading="lazy"></button>`).join(""); }
+  $$("#rgthumbs button").forEach(b=>{ const on=+b.dataset.rg.slice(2)===RG.i; b.classList.toggle("on",on); if(on) b.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"}); }); }
+function rgUi(){ const k=RGK[RG.i], im=$("#rgi"); if(!im) return; const ix=rgIdx(k), n=ix.indexOf(RG.i)+1, m=ix.length, ri=RGORD.indexOf(k);
+  $("#rgroom").textContent=rgName(k); $("#rgpos").textContent=t("rg_pos",{n,m}); $("#rgpill").innerHTML=`<b>${esc(rgName(k))}</b> ${n}/${m}`; im.alt=t("rg_alt",{r:rgName(k),n,m});
+  const last=RG.i>=RGN-1, endRoom=!last && RGK[RG.i+1]!==k, nk=last?"":RGK[RG.i+1];
+  $("#rgf").disabled=last; $("#rgb").disabled=RG.i<=0; $("#rgnext").hidden=last; $("#rgprev").hidden=RG.i<=0;
+  $("#rgf").textContent = endRoom ? t("rg_to",{r:rgName(nk)}) : t("rg_fwd");
+  $("#rgnext").classList.toggle("door", endRoom); $("#rgnext").querySelector(".lbl").textContent = endRoom ? rgName(nk) : "";
   $("#rgbar").style.width=((RG.i+1)/RGN*100)+"%";
-  $$("#rgchips button").forEach(b=>{ const on=b.dataset.rg==="r:"+k; b.classList.toggle("on",on); b.setAttribute("aria-current",on?"true":"false"); }); rgPreload(); }
+  $$("#rgchips button").forEach(b=>{ const on=b.dataset.rg==="r:"+k; b.classList.toggle("on",on); b.setAttribute("aria-current",on?"true":"false"); }); rgThumbs(k); rgPreload(); }
 function rgGo(i,kind){ if(RG.busy||i===RG.i||i<0||i>=RGN) return; const im=$("#rgi"); if(!im) return; RG.busy=true;
+  if(RGK[i]!==RGK[RG.i]) kind="t";                                                /* Raumwechsel: weich überblenden */
   im.classList.add(kind==="f"?"rg-of":kind==="b"?"rg-ob":"rg-ot");
   setTimeout(()=>{ RG.i=i; const nx=new Image(); nx.onload=nx.onerror=()=>{ im.classList.add("rg-not"); im.classList.remove("rg-of","rg-ob","rg-ot"); im.classList.add(kind==="f"?"rg-if":kind==="b"?"rg-ib":"rg-it"); im.src=nx.src; void im.offsetWidth;
       im.classList.remove("rg-not"); im.classList.remove("rg-if","rg-ib","rg-it"); RG.busy=false; rgUi(); }; nx.src=rgSrc(i); },180); }
@@ -312,12 +322,13 @@ function rgMove(s){ rgGo(RG.i+s,s>0?"f":"b"); }
 /* k = Raum aus dem 3D-Plan („Rundgang ab hier“), sonst Start an der Haustür */
 function openRG(k){ RG.open=true; RG.i=k&&RGK.includes(k)?rgStart(k):0; RG.busy=false; modal.querySelector(".card").classList.add("wide","rgwide");
   const arr=d=>sv(d==="l"?'<path d="M15 5l-7 7 7 7"/>':'<path d="M9 5l7 7-7 7"/>',28);
-  $("#mbody").innerHTML=`<figure class="rg"><div class="rgimg"><img id="rgi" src="${rgSrc(RG.i)}" alt="">
-     <button type="button" class="rgnav l" id="rgprev" data-rg="b" aria-label="${esc(t("rg_back"))}">${arr("l")}</button><button type="button" class="rgnav r" id="rgnext" data-rg="f" aria-label="${esc(t("rg_fwd"))}">${arr("r")}</button>
+  $("#mbody").innerHTML=`<figure class="rg"><div class="rgchips" id="rgchips">${RGORD.map(k=>`<button type="button" data-rg="r:${k}">${esc(rgName(k))}</button>`).join("")}</div>
+   <div class="rgimg"><img id="rgi" src="${rgSrc(RG.i)}" alt=""><span class="rgpill" id="rgpill"></span>
+     <button type="button" class="rgnav l" id="rgprev" data-rg="b" aria-label="${esc(t("rg_back"))}">${arr("l")}</button><button type="button" class="rgnav r" id="rgnext" data-rg="f" aria-label="${esc(t("rg_fwd"))}"><span class="lbl"></span>${arr("r")}</button>
      <span class="rgbar"><i id="rgbar"></i></span></div>
+   <div class="rgthumbs" id="rgthumbs"></div>
    <figcaption><div><b id="rgroom"></b> <span class="small" id="rgpos"></span></div>
    <div class="rgbtns"><button type="button" class="btn ghost" id="rgb" data-rg="b">${t("rg_back")}</button><button type="button" class="btn" id="rgf" data-rg="f">${t("rg_fwd")}</button></div></figcaption>
-   <div class="rgchips" id="rgchips">${RGK.filter((k,i)=>RGK.indexOf(k)===i).map(k=>`<button type="button" data-rg="r:${k}">${esc(rgName(k))}</button>`).join("")}</div>
    <p class="small" style="margin:8px 0 0">${t("rg_hint")} <span class="rgkeys">${t("rg_keys")}</span></p></figure>`;
   /* Wischen nach links = weiter, nach rechts = zurück; Tippen ins Bild: rechts weiter, links zurück */
   const box=$(".rgimg"); let sx=0,sy=0,sw=false;
@@ -329,7 +340,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-rgo]"); i
 function closeModal(){ lbI=-1; RG.open=false; modal.querySelector(".card").classList.remove("wide","rgwide"); modal.hidden=true; show(saved.view,true); try{window.scrollTo(0,saved.y)}catch(x){} }
 $("#mx").addEventListener("click",closeModal);
 modal.addEventListener("click",e=>{ if(e.target===modal) closeModal();
-  const rg=e.target.closest("[data-rg]"); if(rg&&RG.open){ const a=rg.dataset.rg; if(a==="f") rgMove(1); else if(a==="b") rgMove(-1); else if(a.startsWith("r:")) rgGo(rgStart(a.slice(2)),"t"); return; }
+  const rg=e.target.closest("[data-rg]"); if(rg&&RG.open){ const a=rg.dataset.rg; if(a==="f") rgMove(1); else if(a==="b") rgMove(-1); else if(a.startsWith("r:")) rgGo(rgStart(a.slice(2)),"t"); else if(a.startsWith("i:")) rgGo(+a.slice(2),"t"); return; }
   const lb=e.target.closest("[data-lb]"); if(lb&&lbI>=0){ const n=window.T_DYN.wph.length; lbI=(lbI+ +lb.dataset.lb+n)%n; lbDraw(); return; }
   const a=e.target.closest("[data-act]"); if(a){ const k=a.dataset.act;
     if(k==="tobook"){ closeModal(); const x=$('input[name=art][value=buchen]'); if(x) x.checked=true; updArt(); setTimeout(()=>{ try{$("#agbw").scrollIntoView({block:"center"})}catch(_){} },60); return; }
@@ -397,7 +408,7 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   const sv=(d,w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I={key:sv('<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M17 6l3 3M15 8l2 2"/>'),wifi:sv('<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>'),
     tel:sv('<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'),sauna:sv('<path d="M8 3c-1.5 2 1.5 3 0 5M12 3c-1.5 2 1.5 3 0 5M16 3c-1.5 2 1.5 3 0 5"/><path d="M3 12h18v8H3zM3 16h18"/>'),
-    food:sv('<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 0-3 3-3 7h3v11"/>'),out:sv('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h11"/>')};
+    food:sv('<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 0-3 3-3 7h3v11"/>'),park:sv('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>'),out:sv('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h11"/>')};
   const ic=d=>`<span class="ic">${sv(d,16)}</span>`;
   const SYM={MODE:'<span class="kb">MODE</span>',PWR:ic('<path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/>'),SUN:ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
     B1:`<span class="ic"><svg width="18" height="14" viewBox="0 0 18 14" aria-label="▂▄▆"><rect x="1" y="9" width="3" height="4" fill="currentColor"/><rect x="5.5" y="6" width="3" height="7" fill="none" stroke="currentColor"/><rect x="10" y="3.5" width="3" height="9.5" fill="none" stroke="currentColor"/><rect x="14.5" y="1" width="2.5" height="12" fill="none" stroke="currentColor"/></svg></span>`,
@@ -416,11 +427,12 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   <div class="card">${hd("tel","call_h")}${tel(MX.host_tel,PX("host"),"host")}${tel("112",PX("e112"))}${tel("110",PX("e110"))}${tel("116 117",PX("e116"))}</div>
   <div class="card">${hd("wifi","wifi_h")}<p>${PX("wifi_p")}</p></div>
   <div class="card w2">${hd("out","dep_h")}<p>${PX("dep_p")}</p></div>
-  <div class="card wide">${hd("sauna","sauna_h")}<div class="s3">
+  <div class="card wide">${`<div class="mhd">${I.park}<h3>${t("mp_park_h")}</h3></div>`}<div class="park"><a class="parkimg" href="img/parken.jpg" target="_blank" rel="noopener"><img src="img/parken.jpg" alt="${esc(t("mp_park_alt"))}" loading="lazy"></a><p>${t("mp_park_p")}</p></div></div>
+  <div class="card wide">${hd("sauna","sauna_h")}<div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(saunaPrice(d))}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div><details class="sdet"><summary>${t("mp_sauna_more")}</summary><div class="s3">
     <div><h4>${PX("s_bed")}</h4><ol>${MX.s_steps.map(x=>`<li>${sym(pick(x))}</li>`).join("")}</ol><p style="margin-top:10px">${sym(PX("s_off"))}</p></div>
     <div><h4>${PX("s_vor_h")}</h4><ul>${MX.s_vor.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div>
     <div><h4>${PX("s_nach_h")}</h4><div class="warn">${PX("s_warn")}</div><ul>${MX.s_nach.map(x=>`<li>${pick(x)}</li>`).join("")}</ul></div></div>
-    <div class="sfoot"><div style="flex:1 1 280px"><p style="margin:0 0 8px"><b>${PX("s_spont")}</b></p><table class="sp"><tr><th>${D0.stab_h[L][0]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${d}</td>`).join("")}</tr><tr><th>${D0.stab_h[L][1]}</th>${[1,2,3,4,5,6,7].map(d=>`<td>${M(saunaPrice(d))}</td>`).join("")}</tr></table><p class="small" style="margin:6px 0 0">${L===0?DE.s_pn:window.T_STATIC.s_pn[L-1]}</p></div><p class="small">${PX("s_kaution")}</p></div></div>
+</details></div>
   <div class="card wide">${hd("food","food_h")}<p class="small">${PX("food_p")}</p><div class="food">${food}</div></div>
   </div>`;}
 onSend("#kform",async f=>{ const e=$("#kerr");
@@ -503,6 +515,8 @@ const FURN=[
  {r:"kueche",p:[box(.15,2.65,.75,3.2,0,2.05,"dark"),box(.75,2.65,1.25,3.2,0,.86,"dark"),box(1.25,2.65,1.8,3.2,0,.85,"white"),box(.75,2.63,1.82,3.22,.86,.9,"wood"),box(1.33,2.85,1.48,3.0,.9,1.14,"black"),box(1.55,2.86,1.76,3.04,.9,1.07,"white")]},
  {r:"kueche",p:[box(2.02,2.96,2.32,3.2,0,.62,"grey")]},
  {r:"kueche",p:[box(.35,1.45,.4,1.6,0,.72,"dark"),box(1.22,1.45,1.27,1.6,0,.72,"dark"),box(.12,1.12,1.5,1.92,.72,.76,"wood"),box(.12,1.46,1.5,1.58,.76,.761,"black")]},
+ /* Außentreppe zum Garten vor der Küchentür (Nordwand), steigt nach Osten an (Till 13.12.2026) */
+ {r:"kueche",p:[box(.5,-1.05,1.55,-.04,0,.04,"stone"),...[...Array(7)].map((_,i)=>box(1.55+i*.26,-1.05,1.81+i*.26,-.04,0,.17*(i+1),"stone"))]},
  {r:"kueche",p:chair(.5,.88,"n")},{r:"kueche",p:chair(1.12,.88,"n")},{r:"kueche",p:chair(.5,2.16,"s")},{r:"kueche",p:chair(1.12,2.16,"s")},
  /* Wohnzimmer: Dreisitzer unter dem dreiteiligen Fenster, Beistelltisch, Tisch mit zwei Stühlen in der Ecke Nordost, TV-Möbel an der schrägen Südwand,
     Hocker an der Westwand neben der Falttür zur Küche, Pflanze neben der Badtür */
@@ -530,11 +544,11 @@ const FURN=[
    box(1.25,5.12,1.58,5.44,0,.7,"dark"),box(1.27,5.14,1.56,5.42,.7,.78,"stone"),
    seg([.12,4.2],[1.7,4.2],.05,.03,2.0,"sauna",.35),seg([1.7,4.2],[1.7,4.55],.05,.03,2.0,"sauna",.35),seg([1.7,4.55],[1.7,5.2],.05,.03,2.0,"glass",.3),
    seg([1.7,5.2],[1.7,5.5],.05,.03,2.0,"sauna",.35),seg([1.7,5.5],[1.33,5.93],.05,.03,2.0,"sauna",.35)]},
- {r:"sauna",p:[qcircle(.1,3.3,.85,0,.12,"white",1,1,1),qcircle(.1,3.3,.85,.12,2.0,"glass",.32,1,1)]},
+ {r:"sauna",p:[qcircle(3.16,3.32,.85,0,.12,"white",1,-1,1),qcircle(3.16,3.32,.85,.12,2.0,"glass",.32,-1,1)]},   /* Dusche Ecke Nordost (Till 13.12.2026) */
  {r:"sauna",p:chair(2.05,5.7,"s","white")},{r:"sauna",p:chair(2.56,5.95,"s","white")},
  /* Flur: weißer Kleiderschrank an der schrägen Westwand (nördlich der Tür zu Schlafzimmer 2), Sitzbank südlich davon, Akku-Staubsauger an der Südwand
     (Spiegel, Garderobenleiste und Erste-Hilfe-Tasche hängen darüber – nicht gezeichnet, weil die Wände im Modell niedrig sind) */
- (()=>{ const [x,y,g]=PIN(W_FL,.255,.27,-1); return {r:"flur",p:[rbox(x,y,.8,.52,g,0,1.85,"white")]}; })(),
+ {r:"flur",p:[rbox(6.75,4.24,.8,.52,0,0,1.85,"white")]},   /* Kleiderschrank an der Nordwand (Till 13.12.2026) */
  (()=>{ const [x,y,g]=PIN(W_FL,.86,.19,-1); return {r:"flur",p:[rbox(x,y,.7,.38,g,0,.45,"stool")]}; })(),
  {r:"flur",p:[box(7.22,6.47,7.36,6.6,0,1.1,"black")]}];
 const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
