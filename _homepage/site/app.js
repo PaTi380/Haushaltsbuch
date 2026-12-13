@@ -173,7 +173,7 @@ const rateNR=()=>$("input[name=rate]:checked").value==="nr";
 /* Seit 08.12.2026 nur noch „Zahlungspflichtig buchen“ (Fragen vorab über das Kontaktformular). Ohne Auswahlfeld ist artF() immer false;
    die Anfrage-Wege (showFrage, Server art:"frage") bleiben als Reserve im Code. */
 const artF=()=>{ const x=$("input[name=art]:checked"); return !!x && x.value==="frage"; };
-function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; const ad=$("#adr"); if(ad){ ad.required=!f; $("#adr_opt").hidden=!f; }   /* Anschrift nur beim Buchen Pflicht */ const nb=$("#nurbuch"); if(nb) nb.hidden=f;   /* Ankunftszeit/„schon einmal hier“ nur beim Buchen */ const ab=$("#aft_b"), af=$("#aft_f"); if(ab) ab.hidden=f; if(af) af.hidden=!f;
+function updArt(){ const f=artF(), b=$("#bsend"); if(!b) return; $("#agbw").hidden=f; ["str","plz","ort"].forEach(k=>{ const ad=$("#"+k); if(ad) ad.required=!f; }); if($("#adr_opt")) $("#adr_opt").hidden=!f;   /* Anschrift nur beim Buchen Pflicht */ const nb=$("#nurbuch"); if(nb) nb.hidden=f;   /* Ankunftszeit/„schon einmal hier“ nur beim Buchen */ const ab=$("#aft_b"), af=$("#aft_f"); if(ab) ab.hidden=f; if(af) af.hidden=!f;
   if(!b.disabled) b.innerHTML = f ? t("b_frage") : (L===0 ? DE.k_send : ((window.T_STATIC.k_send||[])[L-1] ?? DE.k_send)); }
 $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").textContent=""; updArt(); }));
 
@@ -224,7 +224,7 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
   if(!$("#nm").value.trim()){err.textContent=t("e_name"); $("#nm").focus(); return;}
   if(!/^\S+@\S+\.\S+$/.test($("#em").value.trim())){err.textContent=t("e_mail"); $("#em").focus(); return;}
   if($("#beruf").checked&&!$("#firma").value.trim()){err.textContent=t("e_firma"); $("#firma").focus(); return;}
-  if(!artF()&&$("#adr").value.replace(/\s+/g," ").trim().length<8){err.textContent=t("e_adr"); $("#adr").focus(); return;}
+  if(!artF()){ const lk=[["str",3],["plz",3],["ort",2]].find(([k,n])=>$("#"+k).value.trim().length<n); if(lk){err.textContent=t("e_adr"); $("#"+lk[0]).focus(); return;} }
   if(!artF()&&(!$("#agb").checked||!$("#wid").checked)){err.textContent=t("e_agb"); return;}
   err.textContent=""; if(HAS_API) sendBooking(q); else if(artF()) showFrage(q,{total:q.total},{a:S.a,b:S.b},""); else showDone(q);});
 
@@ -232,7 +232,7 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
 async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF();
   const v=id=>$("#"+id).value, c=id=>$("#"+id).checked;
   const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:hundOn(),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
-    stamm:!frage&&c("stamm"),ankunft:frage?"":v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),adr:v("adr"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
+    stamm:!frage&&c("stamm"),ankunft:frage?"":v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),str:v("str"),plz:v("plz"),ort:v("ort"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
     lang:LANGS[L],total:q.total,hp:v("hp_b"),ms:Date.now()-T0};
   btn.disabled=true; btn.textContent=t("sending");
   let r; try{ r=await api("anfrage",body); }catch(x){ r={status:0}; }

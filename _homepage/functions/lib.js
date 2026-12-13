@@ -195,6 +195,17 @@ function txt(v, max, multi) {
 }
 const int = (v, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
 
+/* Anschrift: drei Felder (Straße, PLZ, Ort); ältere Seiten schicken ein Feld „adr“. Ein angehängter Ländername (Autovervollständigen des Browsers) fällt weg, das Land steht eigenes. */
+const LAENDER_RE = /[\s,]*(germany|deutschland|nederland|netherlands|niederlande|belgi(?:ë|e|um|que|en)|france|frankreich|luxemb(?:o)?urg)\s*$/i;
+function adresse(f) {
+  const t1 = (v, n) => txt(v, n).replace(/\s+/g, " ").trim().replace(LAENDER_RE, "").trim();
+  let str = t1(f.str, 120), plz = t1(f.plz, 12), ort = t1(f.ort, 80);
+  if (!str && !plz && !ort && f.adr) {                                    /* altes Einzelfeld: „Straße 1, 12345 Ort“ zerlegen, wenn es geht */
+    const a = t1(f.adr, 200), m = /^(.*?)[,\s]+(\d{4,5}(?:\s?[A-Z]{2})?)\s+(.+)$/.exec(a);
+    if (m) { str = m[1].trim(); plz = m[2]; ort = m[3].trim(); } else str = a;
+  }
+  return { str, plz, ort, adr: [str, [plz, ort].filter(Boolean).join(" ")].filter(Boolean).join(", ") };
+}
 function pruefeAnfrage(body, today, Q = P) {
   const f = body || {};
   const e = k => ({ ok: false, err: k });
@@ -217,9 +228,10 @@ function pruefeAnfrage(body, today, Q = P) {
   const vb = f.art === "frage";                                         /* unverbindliche Anfrage: keine Buchung, keine AGB nötig */
   if (!vb && (f.agb !== true || f.wid !== true)) return e("agb");
   /* Beim zahlungspflichtigen Buchen braucht es eine Postanschrift (Storno, Schäden, Kaution); bei der unverbindlichen Anfrage nicht */
-  if (!vb && txt(f.adr, 200).replace(/\s+/g, " ").trim().length < 8) return e("adr");
+  const A = adresse(f);
+  if (!vb && (A.str.length < 3 || A.plz.length < 3 || A.ort.length < 2)) return e("adr");
   const d = { vb, lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
-    tel: txt(f.tel, 40), land: txt(f.land, 60), adr: txt(f.adr, 200), msg: txt(f.msg, 2000, true),
+    tel: txt(f.tel, 40), land: txt(f.land, 60), adr: A.adr, str: A.str, plz: A.plz, ort: A.ort, msg: txt(f.msg, 2000, true),
     hund: f.hund === true, eauto: f.eauto === true, stamm: f.art !== "frage" && f.stamm === true, ankunft: f.art !== "frage" && ANK.includes(f.ankunft) ? f.ankunft : "",
     total: Number(f.total) || 0 };
   d.q = quote(d, Q);
@@ -486,7 +498,7 @@ function extRecord(d, { today, test, id, vorher }) {
   return {
     id, created: today, channel: "direkt", status: "anfrage", lang: d.lang === "fr" ? "en" : d.lang,
     gTyp: d.beruf ? "firma" : "privat", gFirma: d.beruf ? d.firma.split("\n")[0].slice(0, 120) : "", gFirmaAdr: d.beruf ? d.firma : "",
-    gName: (test ? "TEST – " : "") + d.name, gStrasse: d.adr, gPlz: "", gOrt: "", gLand: LAND_DE[d.land] || (d.land === "Deutschland" ? "Deutschland" : d.land),
+    gName: (test ? "TEST – " : "") + d.name, gStrasse: d.str || d.adr, gPlz: d.plz || "", gOrt: d.ort || "", gLand: LAND_DE[d.land] || (d.land === "Deutschland" ? "Deutschland" : d.land),
     gEmail: d.email, gTel: d.tel,
     anreise: d.a, abreise: d.b, erw: d.erw, kinder: d.kind,
     preisModus: "gesamt", preis: String(q.acc), hund: d.hund, hundAnz: 1, hundGeb: P.dog,
@@ -610,29 +622,38 @@ function mailGast(d, test) {
 }
 
 function mailHost(d, { test, id, appUrl, vorher }) {
-  const q = d.q;
+  const q = d.q, kurz = x => new Date(pd(x)).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
   const subject = `${test ? "[TEST] " : ""}${d.vb ? "Unverbindliche Anfrage" : "Neue Buchung"} über die Homepage: ${fmtS(d.a, "de")}–${fmtS(d.b, "de")}, ${d.name}`;
+  const pers = `${d.erw} ${d.erw === 1 ? "Erwachsener" : "Erwachsene"}${d.kind ? `, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}` : ""}`;
+  const SPR = { de: "Deutsch", en: "Englisch", fr: "Französisch", nl: "Niederländisch" };
   const text = [
     test ? "TEST von der Test-Website – im Verwaltungsprogramm nur löschen, nicht bestätigen." : null,
     test ? "" : null,
-    d.vb ? `${d.name} fragt unverbindlich an – das ist noch KEINE Buchung, der Zeitraum ist nicht blockiert.`
-      : `${d.name} hat über die Homepage zahlungspflichtig gebucht (wird mit eurer Bestätigung verbindlich).`,
-    d.vb ? "Antworten im Verwaltungsprogramm: „Zeitraum frei – Link zum Buchen“ oder „Absage“." : null,
+    d.vb ? `${d.name} fragt unverbindlich an – noch KEINE Buchung, der Zeitraum ist nicht blockiert.`
+      : `${d.name} hat zahlungspflichtig gebucht. Verbindlich wird es erst mit eurer Bestätigung.`,
     vorher && vorher.length ? "Hatte vorher unverbindlich angefragt – diese Anfrage wurde automatisch geschlossen." : null, "",
-    `Anreise:  ${fmtD(d.a, "de")}${d.ankunft ? `, ca. ${d.ankunft} Uhr` : ""}`,
-    `Abreise:  ${fmtD(d.b, "de")} (${q.n} Nächte)`,
-    `Gäste:    ${d.erw} Erwachsene, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}`,
-    `Rate:     ${d.nr ? "nicht erstattbar" : `flexibel (kostenlos stornierbar bis ${fmtS(q.frei, "de")})`}`,
-    `Sauna:    ${d.sauna ? d.sauna + " Tage vorab" : "keine vorab"}`,
-    `Hund:     ${d.hund ? "ja – Freigabe nötig" : "nein"} · E-Auto: ${d.eauto ? "ja" : "nein"}`,
+    `➜ ${d.vb ? "Antworten" : "Bestätigen oder ablehnen"}: ${appUrl}#buchung=${id}`, "",
+    "AUFENTHALT",
+    `${kurz(d.a)}${d.ankunft ? ` (ca. ${d.ankunft} Uhr)` : ""} bis ${kurz(d.b)} · ${q.n} ${q.n === 1 ? "Nacht" : "Nächte"}`,
+    pers,
+    d.sauna ? `Sauna: ${d.sauna} ${d.sauna === 1 ? "Tag" : "Tage"} vorab gebucht` : null,
+    d.hund ? "Hund angefragt – Freigabe und Preis vorher absprechen" : null,
+    d.eauto ? "E-Auto laden angefragt" : null,
     d.beruf ? `Beruflich: ${d.firma.replace(/\n/g, ", ")}` : null,
-    d.vb ? null : `Besuch:   ${d.stamm ? "war schon einmal da (kontaktlos möglich)" : "erster Besuch – persönlich begrüßen"}`,
-    `Preis:    ${eur(q.total, "de")} (Unterkunft ${eur(q.acc, "de")}, Gästebeitrag ${eur(q.gb, "de")}${q.sauna ? `, Sauna ${eur(q.sauna, "de")}` : ""}${q.dog ? `, Hund ${eur(q.dog, "de")}` : ""})`,
+    d.vb ? null : (d.stamm ? "War schon einmal da (kontaktlos möglich)" : "Erster Besuch – persönlich begrüßen"), "",
+    "PREIS",
+    `${eur(q.total, "de")} gesamt`,
+    `Unterkunft ${eur(q.acc, "de")} · Gästebeitrag ${eur(q.gb, "de")}${q.sauna ? ` · Sauna ${eur(q.sauna, "de")}` : ""}${q.dog ? ` · Hund ${eur(q.dog, "de")}` : ""}`,
+    d.nr ? "Nicht erstattbar" : `Flexibel – kostenlos stornierbar bis ${fmtS(q.frei, "de")}`,
     Math.abs(d.total - q.total) > 0.5 ? `ACHTUNG: Die Seite hat ${eur(d.total, "de")} angezeigt.` : null, "",
-    `E-Mail:   ${d.email}`, d.tel ? `Telefon:  ${d.tel}` : null, d.adr ? `Adresse:  ${d.adr}` : null, d.land ? `Land:     ${d.land}` : null,
-    `Sprache:  ${d.lang.toUpperCase()}`,
-    d.msg ? "" : null, d.msg ? `Nachricht:\n${d.msg}` : null, "",
-    `Öffnen und antworten (Verwaltungsprogramm → E-Mails): ${appUrl}#buchung=${id}`,
+    "GAST",
+    d.name,
+    d.adr ? d.adr : null,
+    d.land || null,
+    d.email,
+    d.tel || null,
+    `Sprache: ${SPR[d.lang] || d.lang.toUpperCase()}`,
+    d.msg ? "" : null, d.msg ? "NACHRICHT" : null, d.msg || null, "",
     "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@).",
     `Nr. ${id}`,
   ];
@@ -649,5 +670,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };

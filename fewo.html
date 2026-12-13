@@ -461,7 +461,7 @@ table.yr tr.sumrow td{font-weight:700;border-top:2px solid var(--line)}
 .cd{min-height:86px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:4px;display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;font:inherit;color:inherit}
 .cd.empty{background:transparent;border-color:transparent;cursor:default}
 .cd.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.cd.sel{background:var(--accent-soft)}
+.cd.sel{background:var(--accent-soft)}.cd.rng{background:var(--accent-soft);border-color:var(--accent)}.cd.sel.rngA{border-color:var(--accent)}.cal.drag .cd{user-select:none;cursor:cell}label.f.pick input{outline:2px solid var(--accent);outline-offset:1px}
 .cd .dn{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd.hol{background:var(--warn-soft)} .cd .hol-t{font-weight:500;font-size:10.5px;color:var(--warn)}
 @media (max-width:560px){.cd .hol-t{display:none}}
@@ -1272,7 +1272,19 @@ function mails(b, opt={}){
     `vielen Dank, dass Sie bei uns zu Gast waren! Wir hoffen, Sie hatten eine schöne Zeit in der Vulkaneifel und sind gut nach Hause gekommen.\n\nWenn Sie mögen, schreiben Sie uns ein paar Zeilen in unser Gästebuch – darüber freuen wir uns sehr:\n${gbLink}\n(Ihr Gästebuch-Code: ${mappeFmt(gbc)})\n\nIhr Eintrag erscheint nach einer kurzen Durchsicht auf unserer Website. Sie sind jederzeit wieder herzlich willkommen!`,
     `thank you very much for staying with us! We hope you had a lovely time in the Volcanic Eifel and got home safely.\n\nIf you like, we would be delighted if you wrote a few lines in our guestbook:\n${gbLink}\n(Your guestbook code: ${mappeFmt(gbc)})\n\nYour entry will appear on our website after a short review. You are always welcome back!`,
     `hartelijk dank dat u bij ons te gast was! Wij hopen dat u een mooie tijd in de Vulkaaneifel heeft gehad en goed thuisgekomen bent.\n\nAls u wilt, zouden wij het heel leuk vinden als u een paar regels in ons gastenboek schrijft:\n${gbLink}\n(Uw gastenboekcode: ${mappeFmt(gbc)})\n\nUw bericht verschijnt na een korte controle op onze website. U bent altijd weer van harte welkom!`)}\n\n${sign}`;
-  return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind],[T("Absage auf eine Anfrage","Declining an enquiry","Afwijzing van een aanvraag"),decline],[T("Antwort auf eine unverbindliche Anfrage: Zeitraum frei","Reply to an enquiry: dates available","Antwoord op een aanvraag: periode vrij"),frei],[T("Dank nach dem Aufenthalt mit Gästebuch-Link","Thank you after the stay with guestbook link","Bedankt na het verblijf met gastenboeklink"),dank]];
+  /* Stornierungsbestätigung (Tills Wunsch 10.12.2026): kostenlos bzw. mit Stornokosten laut Mietbedingungen */
+  const bez = b.status==="storniert_bezahlt", bank = `${st.kontoinhaber} · IBAN ${st.iban} · BIC ${st.bic} · ${st.bank}`;
+  const stornoTxt = `${T("Betreff","Subject", "Onderwerp")}: ${T("Bestätigung Ihrer Stornierung","Confirmation of your cancellation","Bevestiging van uw annulering")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(
+    `hiermit bestätigen wir die Stornierung Ihrer Buchung vom ${D(b.anreise)} bis ${D(b.abreise)}.\n\n${bez
+      ? `Da die Stornierung nach Ablauf der kostenlosen Stornierungsfrist (${D(c.freiBis)}) bei uns eingegangen ist, fallen laut unseren Mietbedingungen Stornokosten von ${M(c.erhalten)} an. Bereits gezahlte Beträge verrechnen wir damit: Einen Überschuss erstatten wir Ihnen in den nächsten Tagen, einen offenen Rest überweisen Sie bitte bis ${D(addDays(todayISO(),14))} an:\n${bank}\nVerwendungszweck: Storno ${st.objName} ${fD(b.anreise,L)}`
+      : `Die Stornierung ist für Sie kostenlos. Falls Sie bereits etwas überwiesen haben, erstatten wir Ihnen den Betrag in den nächsten Tagen vollständig.`}\n\nSchade, dass es diesmal nicht klappt – vielleicht dürfen wir Sie ein anderes Mal bei uns begrüßen.`,
+    `We hereby confirm the cancellation of your booking from ${D(b.anreise)} to ${D(b.abreise)}.\n\n${bez
+      ? `As the cancellation reached us after the free cancellation period (${D(c.freiBis)}), cancellation costs of ${M(c.erhalten)} apply under our rental terms. We will offset any amounts already paid: we will refund any surplus within the next few days; please transfer any outstanding balance by ${D(addDays(todayISO(),14))} to:\n${bank}\nReference: Cancellation ${st.objName} ${fD(b.anreise,L)}`
+      : `The cancellation is free of charge. If you have already made a payment, we will refund it in full within the next few days.`}\n\nWhat a pity it did not work out this time – perhaps we may welcome you another time.`,
+    `Hierbij bevestigen wij de annulering van uw boeking van ${D(b.anreise)} tot ${D(b.abreise)}.\n\n${bez
+      ? `Omdat de annulering na de gratis annuleringstermijn (${D(c.freiBis)}) bij ons is binnengekomen, zijn volgens onze huurvoorwaarden annuleringskosten van ${M(c.erhalten)} verschuldigd. Reeds betaalde bedragen verrekenen wij daarmee: een overschot betalen wij u de komende dagen terug, een openstaand bedrag kunt u uiterlijk ${D(addDays(todayISO(),14))} overmaken naar:\n${bank}\nOmschrijving: Annulering ${st.objName} ${fD(b.anreise,L)}`
+      : `De annulering is voor u kosteloos. Heeft u al iets overgemaakt, dan betalen wij het bedrag de komende dagen volledig terug.`}\n\nJammer dat het deze keer niet doorgaat – misschien mogen wij u een andere keer verwelkomen.`)}\n\n${sign}`;
+  return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind],[T("Absage auf eine Anfrage","Declining an enquiry","Afwijzing van een aanvraag"),decline],[T("Antwort auf eine unverbindliche Anfrage: Zeitraum frei","Reply to an enquiry: dates available","Antwoord op een aanvraag: periode vrij"),frei],[T("Dank nach dem Aufenthalt mit Gästebuch-Link","Thank you after the stay with guestbook link","Bedankt na het verblijf met gastenboeklink"),dank],[T("Bestätigung der Stornierung","Cancellation confirmation","Bevestiging van de annulering"),stornoTxt]];
 }
 
 /* ================= Buchungsbeleg: ein Blatt je Buchung für eure Unterlagen und die Steuer ================= */
@@ -1593,6 +1605,9 @@ async function confirmGo(b){
   toast(nein ? (K.send ? "Abgelehnt und Absage gesendet" : "Abgelehnt") : (K.send ? "Bestätigt und an den Gast gesendet" : "Bestätigt")); }
 
 /* Mail-Vorlage (z. B. Buchungsbestätigung) ins Antwortfeld übernehmen */
+/* Stornierungsbestätigung: nur Direktbuchungen (keine abgelehnten Anfragen), Gast hat E-Mail; gesendet = Mail mit „Storn…“ im Betreff nach dem Storno */
+const stornoVorlageOk = b => !isPlat(b) && !b.abgelehnt && !b.unverbindlich && (b.status==="storniert"||b.status==="storniert_bezahlt");
+function stornoGesendet(b){ const ab=(b.core&&b.core.stornoAm)||""; return ((S.maillog||{})[b.id]||[]).some(x=>/storn|cancel|annul/i.test(x.betreff||"") && String(x.am||"").slice(0,10)>=ab); }
 function useTemplate(b, i){ if(i===4) gbCodeSichern(b); const d=vorlageLaden(b, i);
   d.msg = i===0 ? "Vorlage übernommen – die Buchungsbestätigung wird automatisch unten in die E-Mail eingefügt." : "Vorlage übernommen."; saveUi(); render();
   setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); }
@@ -1943,6 +1958,8 @@ function editorBooking(b){
          <span class="hint" style="display:block;margin-top:8px">Bucht der Gast danach auf der Homepage zahlungspflichtig, kommt eine neue Buchung und diese Anfrage schließt sich von selbst. Hat er per E-Mail oder Telefon fest zugesagt: <button class="btn" data-act="vbZusage">Als Buchung behandeln</button></span></span></div>`
         : `<div class="check warn" style="margin-bottom:14px"><b>Neu</b><span>${b.ausAnfrage?`Hatte vorher unverbindlich angefragt <button class="btn" data-act="goB" data-id="${esc(b.ausAnfrage)}">ansehen</button> – `:""}Buchung prüfen (Daten, Preis, Kalender) und dann bestätigen – erst damit ist sie verbindlich. <button class="btn primary" style="margin-left:6px" data-act="confirmB">✓ Buchung bestätigen …</button><button class="btn" style="margin-left:6px" data-act="askGuest">Nachricht an den Gast</button><button class="btn" style="margin-left:6px" data-act="declineB">✕ Ablehnen …</button></span></div>`)
     : b.status==="storniert" && b.erledigtDurch ? `<div class="check ok" style="margin-bottom:14px"><b>Erledigt</b><span>Der Gast hat am ${fD(b.abgelehntAm)} auf der Homepage zahlungspflichtig gebucht – diese unverbindliche Anfrage ist damit geschlossen. <button class="btn" style="margin-left:6px" data-act="goB" data-id="${esc(b.erledigtDurch)}">Zur Buchung</button></span></div>`
+    : stornoVorlageOk(b) && b.gEmail && !stornoGesendet(b) && (b.abreise||"") >= todayISO()
+      ? `<div class="check info" style="margin-bottom:14px"><b>Storniert</b><span>Der Gast hat noch keine Bestätigung der Stornierung bekommen. <button class="btn primary" style="margin-left:6px" data-act="prepStorno">Stornobestätigung vorbereiten</button></span></div>`
     : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
       ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
@@ -1957,7 +1974,7 @@ function editorBooking(b){
   else if(sub==="daten") body = formBooking(b);
   else if(sub==="beleg") body = `<div class="toolbar"><span class="hint">Ein Blatt mit allen wichtigen Daten für eure Unterlagen und die Steuer. „Drucken / PDF“ → als PDF sichern.</span><span class="sp"></span>${IN_FRAME?"":`<button class="btn primary" data-act="print" data-kind="beleg">Drucken / PDF</button><button class="btn" data-act="word" data-kind="beleg">Word-Datei</button>`}</div><div class="sheetwrap"><div class="sheet doc" id="docOut">${docBeleg(b)}</div></div>`;
   else if(sub==="bestaetigung") body = checksHtml(checksBooking(b)) + `<p class="hint" style="margin:0 0 10px">Als PDF speichern und an die E-Mail „Buchungsbestätigung“ (unter „E-Mails“) anhängen. Das Datum oben ist der heutige Tag.</p>` + docToolbar("bestaetigung", b.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docBestaetigung(b)}</div></div>`;
-  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map((x,i)=>[x,i]).filter(([,i])=>(i!==3||OFFEN.includes(b.status)) && (i!==4||gbVorlageOk(b))).map(([[t,txt],i])=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div>${i===4?gbVorlageHint(b):""}<pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
+  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map((x,i)=>[x,i]).filter(([,i])=>(i!==3||OFFEN.includes(b.status)) && (i!==4||gbVorlageOk(b)) && (i!==5||stornoVorlageOk(b))).map(([[t,txt],i])=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div>${i===4?gbVorlageHint(b):""}<pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
   const canDel = b._draft || !b.core || b.src==="app";
   return `<div class="panel">
     <div class="toolbar"><h2>${esc(bookingLabel(b))}</h2><span class="pill">${esc(CH_LABEL(b))}</span><span class="sp"></span>
@@ -2091,7 +2108,7 @@ function viewUebersicht(v){
   const td = yy => L.filter(x=>x.b.anreise.startsWith(yy) && x.b.anreise.slice(5)<=md).reduce((a,x)=>a+x.d.netto,0);
   const by={}; [...fwAlt().map(a=>({a:a.a, n:nightsBetween(a.a,a.ab), netto:a.net||0})), ...L.map(x=>({a:x.b.anreise, n:x.d.nOcc, netto:x.d.netto}))].forEach(o=>{ const k=o.a.slice(0,4); const q=by[k]??={n:0,b:0,c:0}; q.n+=o.n||0; q.b+=o.netto||0; q.c++; });
   const cy=by[y]||{n:0,b:0,c:0}; const offen=L.filter(x=>x.b.anreise>=T && !x.d.sicher);
-  const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
+  const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
   const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.unverbindlich?" Unverbindliche Anfrage über die Homepage: beantworten (Zeitraum frei → Link zum Buchen, sonst Absage)":b.quelle==="homepage"?" Neue Buchung über die Homepage: prüfen und mit „✓ Buchung bestätigen“ bestätigen":" Anfrage: prüfen und mit „✓ Buchung bestätigen“ bestätigen"} · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
   platFremd().forEach(f=>todo.push(`<button class="todo" data-act="goN" data-d="${f.a}"><b>Neu bei ${esc(f.label)}?</b> ${fD(f.a)}–${fD(f.b)} ist dort belegt, aber hier noch nicht eingetragen – Buchung per Screenshot eintragen (oder es ist nur eine Sperre direkt bei ${esc(f.label)})</button>`));
@@ -2100,7 +2117,7 @@ function viewUebersicht(v){
   ["booking","airbnb"].forEach(q=>{ const x=PLAT[q]; if(x && !x.aus && x.ok===false) todo.push(`<button class="todo" data-act="goSet" data-sec="eAbgleich"><b>Kalender-Abgleich</b> Kalender von ${PLAT_QNAME[q]} konnte nicht abgerufen werden – Link in den Einstellungen prüfen</button>`); });
   S.notes.forEach(n=>{ const z=zuSperre(n); if(z && z.offen.length) todo.push(`<button class="todo" data-act="goN" data-d="${n.d}"><b>Kalender sperren</b> ${esc(zuLabel(n))} ${fD(n.d)}${n.bis?"–"+fD(n.bis):""} bei ${z.offen.map(k=>PLAT_NAME[k]).join(" und ")} (Anreise wieder ab ${fD(addDays(zuEnde(n),1))})</button>`); });
   S.bookings.forEach(b=>{ const sp=sperrBedarf(b); if(sp && sp.offen.length) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${sp.art==="sperren"?"Kalender sperren":"Kalender freigeben"}</b> ${fD(b.anreise)}–${fD(b.abreise)} bei ${sp.offen.map(k=>PLAT_NAME[k]).join(" und ")} (${esc(bookingLabel(b))})</button>`); });
-  S.bookings.filter(b=>!b._draft && b.status!=="storniert").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
+  S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt").forEach(b=>{ const ov=overlaps(b); if(ov.length && ov.some(o=>o.id>b.id)) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Doppelbelegung!</b> ${esc(bookingLabel(b))} ${fD(b.anreise)}–${fD(b.abreise)} überschneidet sich mit ${esc(bookingLabel(ov[0]))}</button>`); });
   S.bookings.filter(b=>!b._draft && !isPlat(b)).forEach(b=>{ const c=calc(b); if(!b.anreise||c.n<=0) return;
     if(b.status==="bestaetigt" && c.zahlFrist <= addDays(T,3)){ const [ns,nl]=payNext(b); todo.push(`<div class="todo todo2"><button class="tmain" data-act="goB" data-id="${b.id}"><b>${c.zahlFrist<T?"Zahlung überfällig":"Zahlung fällig"}</b> ${esc(bookingLabel(b))} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: ${money(c.zahlbar)} bis ${fD(c.zahlFrist)}${c.zahlFrist<T?" – sonst Zahlungserinnerung unter „E-Mails“":""}</button><button class="btn" data-act="setSt" data-id="${b.id}" data-st="${ns}" title="Status auf „${STATUS[ns][0]}“ setzen">${nl}</button></div>`); }
     if(b.kautionArt==="kaution" && num(b.kautionBetrag)>0 && !b.kautionZurueck && ["bezahlt","abgeschlossen","bestaetigt"].includes(b.status) && b.abreise<T) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Kaution zurückzahlen</b> ${esc(bookingLabel(b))}: ${money(b.kautionBetrag)} bis ${fD(addDays(b.abreise,14))} (Schäden geprüft?)</button>`);
@@ -2162,21 +2179,21 @@ const zuEnde = n => n.bis || n.d; /* letzte geschlossene Nacht */
 function zuSperre(n){ if(!isZu(n) || zuEnde(n) < todayISO()) return null; const sp=n.sperre||{}; const plats=["booking","airbnb"].filter(k=>!(k==="booking"?S.settings.icalBk:S.settings.icalAb)); if(!plats.length) return null; return {plats, offen:plats.filter(k=>!sp[k])}; }
 function notesOn(d){ return S.notes.filter(n=>n.d<=d && (n.bis||n.d)>=d); }
 function viewKalender(v){
-  const T=todayISO(); const ym=S.ui.calYm||T.slice(0,7); const sel=S.ui.calDay||T;
+  const T=todayISO(); const ym=S.ui.calYm||T.slice(0,7); const sel=S.ui.calDay||T; const rngB=(S.ui.calBis&&S.ui.calBis>sel)?S.ui.calBis:"";
   const y=+ym.slice(0,4), m=+ym.slice(5,7); const first=new Date(y,m-1,1); const startOff=(first.getDay()+6)%7; const days=new Date(y,m,0).getDate();
   const cells=[]; for(let i=0;i<startOff;i++) cells.push(null); for(let d=1; d<=days; d++) cells.push(`${ym}-${String(d).padStart(2,"0")}`); while(cells.length%7) cells.push(null);
-  const B = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.anreise && b.abreise);
+  const B = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.anreise && b.abreise);
   const FR = platFremd();
   const cell = d => { if(!d) return `<div class="cd empty"></div>`;
     const occ=B.filter(b=>b.anreise<=d && b.abreise>d), dep=B.filter(b=>b.abreise===d), ns=notesOn(d); const hol=holidays(+d.slice(0,4))[d];
-    return `<button class="cd${d===T?" today":""}${d===sel?" sel":""}${occ.length?" occ":""}${hol?" hol":""}" data-act="calDay" data-d="${d}" title="${esc(hol||"")}"><span class="dn">${+d.slice(8)}${hol?` <span class="hol-t">${esc(hol)}</span>`:""}</span>
+    return `<button class="cd${d===T?" today":""}${d===sel?" sel":""}${rngB&&d>sel&&d<=rngB?" rng":""}${occ.length?" occ":""}${hol?" hol":""}" data-act="calDay" data-d="${d}" title="${esc(hol||"")}"><span class="dn">${+d.slice(8)}${hol?` <span class="hol-t">${esc(hol)}</span>`:""}</span>
       ${occ.map(b=>`<span class="bk ch-${b.channel}${b.anreise===d?" start":""}${!isPlat(b)&&OFFEN.includes(b.status)?(b.unverbindlich?" tent vb":" tent"):""}">${b.anreise===d?esc(bookingLabel(b)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${ns.filter(isZu).map(n=>`<span class="bk ch-zu${n.d===d?" start":""}${zuEnde(n)===d?" end":""}">${n.d===d||d.endsWith("-01")?esc(zuLabel(n)).slice(0,18):"&nbsp;"}</span>`).join("")}
       ${FR.filter(f=>f.a<=d && f.b>d).map(f=>`<span class="bk ch-fremd${f.a===d?" start":""}${addDays(f.b,-1)===d?" end":""}" title="Bei ${esc(f.label)} belegt, hier noch nicht eingetragen">${f.a===d||d.endsWith("-01")?esc(f.label+"? eintragen").slice(0,18):"&nbsp;"}</span>`).join("")}
       ${dep.length&&!occ.length?`<span class="dep">Abreise</span>`:""}
       ${ns.filter(n=>!isZu(n)).map(n=>`<span class="nt nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}">${esc(n.t||"").slice(0,16)}</span>`).join("")}</button>`; };
   const selB = B.filter(b=>b.anreise<=sel && b.abreise>=sel), selN = notesOn(sel);
-  const edit = S.notes.find(n=>n.id===S.ui.noteEdit) || null; const nf = edit || {d:sel, bis:"", art:"notiz", t:""};
+  const edit = S.notes.find(n=>n.id===S.ui.noteEdit) || null; const nf0 = edit || {d:sel, bis:rngB, art:"notiz", t:""}; const nf = (S.ui.nf && (S.ui.nf.id||null)===(edit?edit.id:null)) ? {...nf0, ...S.ui.nf} : nf0; const pick=S.ui.calPick||"";
   v.innerHTML = `<div class="calwrap"><div class="panel">
     <div class="toolbar"><button class="btn" data-act="calNav" data-v="-1" aria-label="Vormonat">←</button><h2 style="min-width:150px;text-align:center">${MON_DE[m-1]} ${y}</h2><button class="btn" data-act="calNav" data-v="1" aria-label="Nächster Monat">→</button><button class="btn" data-act="calNav" data-v="0">Heute</button><span class="sp"></span>
       <span class="legend" style="margin:0"><span><i class="ch-booking"></i>Booking</span><span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-direkt"></i>Homepage</span><span><i class="ch-tent"></i>Buchungsanfrage</span><span><i class="ch-vb"></i>Unverbindliche Anfrage</span><span><i class="ch-zu"></i>Geschlossen</span>${platAn()?`<span><i class="ch-fremd"></i>Bei Booking/Airbnb, noch nicht eingetragen</span>`:""}</span></div>
@@ -2187,8 +2204,9 @@ function viewKalender(v){
     ${FR.filter(f=>f.a<=sel && f.b>sel).map(f=>`<div class="check warn" style="margin:0 0 12px"><b>${esc(f.label)}</b><span>${fD(f.a).slice(0,6)}–${fD(f.b)} ist bei ${esc(f.label)} belegt, steht hier aber noch nicht. Neue Buchung? Dann per Screenshot eintragen – danach verschwindet dieser Block. Ist es nur eine Sperre direkt bei ${esc(f.label)}, tragt sie hier als „Geschlossen“ ein.</span></div>`).join("")}
     ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div>${(()=>{ const z=zuSperre(n); return z?`<div class="nsp">${z.plats.map(k=>`<label class="chk"><input type="checkbox" data-nsp="${k}" data-id="${n.id}" ${(n.sperre||{})[k]?"checked":""}> bei ${PLAT_NAME[k]} gesperrt</label>`).join("")}</div>`:""; })()}</div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
     <form id="noteForm" onsubmit="return false" class="noteform"><h3>${edit?"Eintrag bearbeiten":"Neuer Eintrag"}</h3><div class="grid">
-      <label class="f" for="n_d">Von<input id="n_d" type="date" value="${esc(nf.d)}"></label>
-      <label class="f" for="n_bis">Bis (optional)<input id="n_bis" type="date" value="${esc(nf.bis||"")}"></label>
+      <label class="f${pick==="von"?" pick":""}" for="n_d">Von<input id="n_d" type="date" value="${esc(nf.d)}" data-pick="von"></label>
+      <label class="f${pick==="bis"?" pick":""}" for="n_bis">Bis (optional)<input id="n_bis" type="date" value="${esc(nf.bis||"")}" data-pick="bis"></label>
+      <p class="hint wide" style="margin:0">${pick?`Jetzt im Kalender den <b>${pick==="von"?"Von":"Bis"}-Tag</b> antippen.`:`Tipp: Tag antippen = Von. Dann auf „Bis“ tippen und den letzten Tag antippen – oder mit der Maus über mehrere Tage ziehen.`}</p>
       <label class="f" for="n_art">Art<select id="n_art">${Object.entries(NOTE_ART).map(([k,[l]])=>`<option value="${k}"${nf.art===k?" selected":""}>${l}</option>`).join("")}</select></label>
       <label class="f wide" for="n_t">Text<textarea id="n_t" placeholder="z. B. Urlaub, Handwerker Sauna 9 Uhr, Brennholz nachfüllen (bei „Geschlossen“ optional)">${esc(nf.t)}</textarea></label></div>
       <div class="toolbar" style="margin:8px 0 0"><button class="btn primary" data-act="noteSave">${edit?"Änderung speichern":"Eintragen"}</button>${edit?`<button class="btn" data-act="noteCancel">Abbrechen</button>`:""}</div></form>
@@ -2488,6 +2506,19 @@ async function kiRead(btn){
 }
 /* Handy (Liste über dem Inhalt): nach Auswahl zum Inhalt scrollen */
 function zuDetail(){ if(!matchMedia("(max-width:900px)").matches) return; const d=document.querySelector(".split > .col:last-child"); if(d) d.scrollIntoView({behavior:"smooth",block:"start"}); }
+/* Kalender: Formularwerte vor dem Neuzeichnen merken (sonst gehen Text/Art verloren), Tage per Klick (Von → „Bis“ → Tag) oder Maus-Ziehen wählen */
+function nfMerken(){ const f=$("#noteForm"); if(!f) return; S.ui.nf={ id:S.ui.noteEdit||null, d:$("#n_d").value, bis:$("#n_bis").value, art:$("#n_art").value, t:$("#n_t").value }; }
+const CALDRAG={on:false,a:"",b:"",skip:false};
+function calDragMark(){ const lo=CALDRAG.a<CALDRAG.b?CALDRAG.a:CALDRAG.b, hi=CALDRAG.a<CALDRAG.b?CALDRAG.b:CALDRAG.a; document.querySelectorAll(".cal .cd[data-d]").forEach(c=>{ const d=c.dataset.d; c.classList.toggle("rng", d>=lo && d<=hi && lo!==hi); }); }
+document.addEventListener("pointerdown", ev=>{ if(ev.pointerType!=="mouse"||ev.button!==0) return; const c=ev.target.closest(".cal .cd[data-d]"); if(!c) return; CALDRAG.on=true; CALDRAG.a=CALDRAG.b=c.dataset.d; ev.preventDefault(); });
+document.addEventListener("pointermove", ev=>{ if(!CALDRAG.on) return; const el=document.elementFromPoint(ev.clientX, ev.clientY), c=el&&el.closest(".cal .cd[data-d]"); if(c && c.dataset.d!==CALDRAG.b){ CALDRAG.b=c.dataset.d; c.closest(".cal").classList.add("drag"); calDragMark(); } });
+document.addEventListener("pointerup", ()=>{ if(!CALDRAG.on) return; CALDRAG.on=false; const cal=$(".cal"); if(cal) cal.classList.remove("drag"); if(CALDRAG.a===CALDRAG.b) return;
+  const lo=CALDRAG.a<CALDRAG.b?CALDRAG.a:CALDRAG.b, hi=CALDRAG.a<CALDRAG.b?CALDRAG.b:CALDRAG.a; CALDRAG.skip=true; setTimeout(()=>{ CALDRAG.skip=false; },300);
+  nfMerken(); if(!S.ui.noteEdit){ S.ui.calDay=lo; S.ui.calBis=hi; } S.ui.nf={...(S.ui.nf||{}), id:S.ui.noteEdit||null, d:lo, bis:hi}; S.ui.calPick=null; saveUi(); const y=window.scrollY; render(); window.scrollTo(0,y);
+  const f=$("#noteForm"); if(f && f.getBoundingClientRect().top>innerHeight) f.scrollIntoView({behavior:"smooth",block:"center"}); });
+document.addEventListener("pointerdown", ev=>{ const i=ev.target.closest && ev.target.closest("#noteForm input[data-pick]"); if(!i) return; const k=i.dataset.pick; if(S.ui.calPick===k) return;
+  nfMerken(); S.ui.calPick=k; saveUi(); document.querySelectorAll("#noteForm label.f").forEach(l=>l.classList.toggle("pick", !!l.querySelector(`input[data-pick="${k}"]`)));
+  const h=$("#noteForm .hint.wide"); if(h) h.innerHTML=`Jetzt im Kalender den <b>${k==="von"?"Von":"Bis"}-Tag</b> antippen.`; }, true);
 document.addEventListener("click", async ev=>{
   const t = ev.target.closest("[data-tab],[data-act]"); if(!t) return;
   if(t.dataset.tab){ S.ui.tab=t.dataset.tab; saveUi(); render(); window.scrollTo(0,0); return; }
@@ -2514,8 +2545,8 @@ document.addEventListener("click", async ev=>{
     case "dupB": { const nb=newDraft(extOf(b)); Object.assign(nb,{ anreise:"", abreise:"", status:"anfrage", zahlFrist:"", saunaTage:0, vertragDatum:todayISO(), stoTage:"", spO:"", uO:"", auszahlung:"", kommPfl:"", extras:[] }); delete nb.beispiel; ru(); toast("Gast übernommen – Daten eintragen"); break; }
     case "delB": if(arm(t,"Wirklich löschen?")){ if(b._draft){ S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break; }
       const ok = await deleteBooking(b); if(!ok){ toast("Übernommene Buchungen bitte stornieren statt löschen"); break; } S.ui.selB=null; ru(); toast("Buchung gelöscht"); } break;
-    case "stornoFrei": if(arm(t,"Wirklich stornieren?")){ b.status="storniert"; b._dirty=true; b._touched=true; rr(); toast("Storniert – Urlaubskonto-Eintrag entfernt"); } break;
-    case "stornoBez": if(arm(t,"Geld kommt trotzdem?")){ b.status="storniert_bezahlt"; b._dirty=true; b._touched=true; rr(); toast("Storniert, Gast zahlt – kein Gästebeitrag"); } break;
+    case "stornoFrei": if(arm(t,"Wirklich stornieren?")){ b.status="storniert"; b._dirty=true; b._touched=true; rr(); if(stornoVorlageOk(b)&&b.gEmail){ S.ui.subB="mails"; useTemplate(b,5); toast("Storniert – die Stornobestätigung steht im Antwortfeld: prüfen und senden"); } else toast("Storniert – Urlaubskonto-Eintrag entfernt"); } break;
+    case "stornoBez": if(arm(t,"Geld kommt trotzdem?")){ b.status="storniert_bezahlt"; b._dirty=true; b._touched=true; rr(); if(stornoVorlageOk(b)&&b.gEmail){ S.ui.subB="mails"; useTemplate(b,5); toast("Storniert – die Stornobestätigung mit Stornokosten steht im Antwortfeld: prüfen und senden"); } else toast("Storniert, Gast zahlt – kein Gästebeitrag"); } break;
     case "reakt": if(b.abgelehnt && !isPlat(b)){ b.abgelehnt=false; b.abgelehntAm=""; b.status="anfrage"; } else b.status="bestaetigt"; b._dirty=true; b._touched=true; rr(); toast(b.status==="anfrage"?"Wieder offen als Anfrage":"Wieder aktiv"); break;
     case "addEx": b.extras=b.extras||[]; b.extras.push({text:"",betrag:"", vorOrt:isPlat(b)}); b._dirty=true; b._touched=true; b._draft?ru():rr(); break;
     case "delEx": b.extras.splice(+t.dataset.i,1); b._dirty=true; b._touched=true; b._draft?ru():rr(); break;
@@ -2538,6 +2569,7 @@ document.addEventListener("click", async ev=>{
     case "vbFrei": S.ui.subB="mails"; useTemplate(b, 3); break;
     case "vbZusage": if(arm(t,"Wirklich? Dann wie eine Buchung bestätigen")){ b.unverbindlich=false; b.zusageManuell=todayISO(); b.vertragDatum=todayISO(); b._dirty=true; b._touched=true; save(); ru(); toast("Jetzt wie eine Buchung prüfen und bestätigen"); } break;
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
+    case "prepStorno": S.ui.subB="mails"; useTemplate(b, 5); break;
     case "confirmB": case "declineB": confirmOpen(b, a==="declineB"?"nein":"ja"); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "confirmCancel": CONFIRM=null; ru(); break;
     case "mailPreview": { const k=t.dataset.k, d=MAILDRAFT[k]; if(!d) break; const bk=k==="frei"?null:S.bookings.find(x=>x.id===k);
@@ -2568,10 +2600,14 @@ document.addEventListener("click", async ev=>{
         bk.extras=bk.extras||[]; bk.extras.push({text:`Zusätzliche Person${z.k>1?"en ("+z.k+")":""} ab ${ab} (${z.nx} ${z.nx===1?"Nacht":"Nächte"})`, betrag:String(z.auf), vorOrt:z.c.platform});
         if(z.nx===z.n && !z.c.platform){ bk.erw = num(bk.erw)+z.k; } else { bk.extras.push({text:`Gästebeitrag zusätzliche Person: ${z.k} × ${z.nx} × ${fmtNum(S.settings.gbSatz)} €`, betrag:String(z.gbNeu), gb:true, vorOrt:z.c.platform}); }
         bk._dirty=true; bk._touched=true; S.ui.selB=bk.id; S.ui.subB="daten"; S.ui.tab="buchungen"; rr(); window.scrollTo(0,0); toast("Aufpreis in die Buchung übernommen"); break; }
-    case "calDay": S.ui.calDay=t.dataset.d; S.ui.noteEdit=null; ru(); break;
+    case "calDay": { if(CALDRAG.skip){ CALDRAG.skip=false; break; } nfMerken(); const d=t.dataset.d, pk=S.ui.calPick;
+      if(pk==="bis" && S.ui.nf){ const v=S.ui.nf.d||S.ui.calDay; if(d<v){ S.ui.nf.d=d; S.ui.nf.bis=v; } else S.ui.nf.bis = d>v ? d : ""; S.ui.calPick=null; if(!S.ui.noteEdit){ S.ui.calDay=S.ui.nf.d; S.ui.calBis=S.ui.nf.bis; } }
+      else if(pk==="von" && S.ui.nf){ S.ui.nf.d=d; if(S.ui.nf.bis && S.ui.nf.bis<=d) S.ui.nf.bis=""; S.ui.calPick="bis"; if(!S.ui.noteEdit){ S.ui.calDay=d; S.ui.calBis=S.ui.nf.bis; } }
+      else { S.ui.calDay=d; S.ui.calBis=""; if(S.ui.noteEdit) S.ui.nf=null; S.ui.noteEdit=null; if(S.ui.nf){ S.ui.nf.id=null; S.ui.nf.d=d; S.ui.nf.bis=""; } }
+      ru(); break; }
     case "calNav": { const v=+t.dataset.v; if(!v){ S.ui.calYm=todayISO().slice(0,7); S.ui.calDay=todayISO(); } else { const cur=S.ui.calYm||todayISO().slice(0,7); const d=new Date(+cur.slice(0,4), +cur.slice(5,7)-1+v, 1); S.ui.calYm=iso(d).slice(0,7); } ru(); break; }
-    case "noteEdit": S.ui.noteEdit=t.dataset.id; ru(); break;
-    case "noteCancel": S.ui.noteEdit=null; ru(); break;
+    case "noteEdit": S.ui.noteEdit=t.dataset.id; S.ui.nf=null; S.ui.calPick=null; ru(); break;
+    case "noteCancel": S.ui.noteEdit=null; S.ui.nf=null; S.ui.calPick=null; ru(); break;
     case "noteDel": if(arm(t,"Wirklich?")){ const n0=S.notes.find(n=>n.id===t.dataset.id); S.notes=S.notes.filter(n=>n.id!==t.dataset.id); rr();
       const fr=n0&&isZu(n0)&&zuEnde(n0)>=todayISO() ? Object.keys(n0.sperre||{}).filter(k=>n0.sperre[k]) : []; if(fr.length) toast(`Gelöscht – bei ${fr.map(k=>PLAT_NAME[k]).join(" und ")} wieder freigeben`); } break;
     case "goN": S.ui.tab="kalender"; S.ui.calYm=t.dataset.d.slice(0,7); S.ui.calDay=t.dataset.d; S.ui.noteEdit=null; ru(); window.scrollTo(0,0); break;
@@ -2579,9 +2615,9 @@ document.addEventListener("click", async ev=>{
       if(!d||(!tx&&!zu)){ toast(d?"Bitte einen Text eintragen":"Bitte ein Datum eintragen"); break; }
       if(bis && bis<d){ toast("„Bis“ liegt vor „Von“"); break; }
       const rec={ d, bis: bis && bis>d ? bis : "", art, t:tx }; const ex=S.notes.find(n=>n.id===S.ui.noteEdit);
-      if(ex) Object.assign(ex, rec); else S.notes.push({id:uid(), ...rec}); S.notes.sort((x,y)=>x.d.localeCompare(y.d)); S.ui.noteEdit=null; S.ui.calDay=d; rr();
+      if(ex) Object.assign(ex, rec); else S.notes.push({id:uid(), ...rec}); S.notes.sort((x,y)=>x.d.localeCompare(y.d)); S.ui.noteEdit=null; S.ui.calDay=d; S.ui.calBis=""; S.ui.nf=null; S.ui.calPick=null; rr();
       const last=rec.bis||d, hit=zu ? S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.anreise && b.abreise && b.anreise<=last && b.abreise>d) : [];
-      toast(hit.length ? `Eingetragen – Achtung, Überschneidung mit ${hit.map(b=>bookingLabel(b)).join(", ")}` : zu ? "Eingetragen – jetzt bei Booking.com und Airbnb sperren" : "Eingetragen"); break; }
+      toast(hit.length ? `Eingetragen – Achtung, Überschneidung mit ${hit.map(b=>bookingLabel(b)).join(", ")}` : zu ? (S.settings.icalBk&&S.settings.icalAb ? "Eingetragen – Booking und Airbnb übernehmen die Sperre automatisch" : "Eingetragen – jetzt bei Booking.com und Airbnb sperren") : "Eingetragen"); break; }
     case "newI": { const ni=newInvoice(); S.invoices.push(ni); S.ui.selI=ni.id; S.ui.subI="daten"; rr(); break; }
     case "selI": S.ui.selI=t.dataset.id; ru(); zuDetail(); break;
     case "subI": S.ui.subI=t.dataset.v; ru(); break;

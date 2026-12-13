@@ -116,6 +116,8 @@ assert.strictEqual(L.pruefeMail({ an: "a@b.de", betreff: "x", text: "y", dateien
 const al = L.antwortLink("https://app/fewo.html", { email: "a@b.de", name: "Hans", lang: "fr", msg: "Bonjour" });
 assert.deepStrictEqual(JSON.parse(decodeURIComponent(al.split("#antwort=")[1])), { an: "a@b.de", n: "Hans", l: "fr", m: "Bonjour" });
 assert(L.mailHost(p.d, { test: false, id: "abc", appUrl: "https://app" }).text.includes("https://app#buchung=abc"));
+assert.deepStrictEqual(L.adresse({ str: "Hubertusstr. 15 Germany", plz: "54552", ort: "Üdersdorf" }), { str: "Hubertusstr. 15", plz: "54552", ort: "Üdersdorf", adr: "Hubertusstr. 15, 54552 Üdersdorf" });
+assert.deepStrictEqual(L.adresse({ adr: "Musterweg 3, 12345 Musterstadt, Deutschland" }), { str: "Musterweg 3", plz: "12345", ort: "Musterstadt", adr: "Musterweg 3, 12345 Musterstadt" });
 assert(L.mailKontakt({ name: "A", email: "a@b.de", msg: "Hi", lang: "de" }, false, "https://app").text.includes("https://app#antwort="));
 /* 7. Unverbindliche Anfrage: ohne AGB, reserviert nichts, eigene Mails, wird beim zahlungspflichtigen Buchen geschlossen */
 const fr = L.pruefeAnfrage({ ...ok, art: "frage", agb: false, wid: false }, today); assert(fr.ok, JSON.stringify(fr)); assert.strictEqual(fr.d.vb, true);

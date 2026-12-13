@@ -212,7 +212,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 .d:disabled{cursor:not-allowed;opacity:.35;background:transparent}.d.busy{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line) 4px 6px);opacity:.75;cursor:not-allowed;text-decoration:line-through}
 .d.sel{background:var(--sun);color:#fff}.d.mid{background:var(--sunsoft);color:var(--sun)}.d.d0{background:transparent;cursor:default}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:10px}.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
-.step{margin-top:22px}.step h3{font-size:19px}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.row.adr3{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,2fr)}@media(max-width:600px){.row.adr3{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.row.adr3 .f:first-child{grid-column:1/-1}}.step{margin-top:22px}.step h3{font-size:19px}.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 .rates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}.rate{display:block;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;background:var(--card)}
 .rate input{width:auto;min-height:0;margin-right:8px;accent-color:var(--sun)}.rate:has(input:checked){border-color:var(--sun);background:var(--sunsoft)}.rate b{font-size:16px}.rate span{display:block;font-size:13px;color:var(--mute);margin-top:3px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:15px}.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px;accent-color:var(--sun)}
@@ -268,7 +268,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
             <label class="f"><span data-t="k_tel">Telefon</span><input id="tel" type="tel" autocomplete="tel"></label>
             <label class="f"><span data-t="k_land">Land</span><select id="land"><option>Deutschland</option><option>Nederland</option><option>België</option><option>France</option><option>Luxembourg</option><option data-t="k_other">Anderes Land</option></select></label>
           </div>
-          <label class="f"><span><span data-t="k_adr">Anschrift</span><span id="adr_opt" hidden data-t="k_adr_opt"> (optional)</span></span><input id="adr" autocomplete="street-address" required data-tp="k_adr_ph" placeholder="Straße und Hausnummer, PLZ, Ort"></label>
+          <div class="row adr3"><label class="f"><span><span data-t="k_str">Straße und Hausnummer</span><span id="adr_opt" hidden data-t="k_adr_opt"> (optional)</span></span><input id="str" autocomplete="address-line1" required></label><label class="f plz"><span data-t="k_plz">PLZ</span><input id="plz" autocomplete="postal-code" required></label><label class="f"><span data-t="k_ort">Ort</span><input id="ort" autocomplete="address-level2" required></label></div>
           <label class="f"><span data-t="k_msg">Nachricht an uns (optional)</span><textarea id="msg" rows="3"></textarea></label>
         </div>
         <div class="step"><h3 data-t="k_s5">5 · Buchen</h3>
