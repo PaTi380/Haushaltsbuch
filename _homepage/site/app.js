@@ -553,7 +553,7 @@ const FURN=[
  (()=>{ const [x,y,g]=PIN(W_FL,.86,.19,-1); return {r:"flur",p:[rbox(x,y,.7,.38,g,0,.45,"stool")]}; })(),
  {r:"flur",p:[box(7.22,6.47,7.36,6.6,0,1.1,"black")]},
  /* Haupteingang am Ostende des Flurs: Treppe von draußen herunter (Till 14.12.2026) */
- {r:"flur",p:[box(11.72,4.02,12.5,5.13,0,.04,"stone"),...[...Array(7)].map((_,i)=>box(12.5+i*.26,4.02,12.76+i*.26,5.13,0,.17*(i+1),"stone"))]}];
+ {r:"flur",p:[box(11.72,4.02,12.75,5.13,0,.04,"stone"),...[...Array(7)].map((_,i)=>box(11.72,5.13+i*.26,12.75,5.39+i*.26,0,.17*(i+1),"stone"))]}];   /* Absatz vor der Tür, Stufen steigen nach Süden (zur Einfahrt) */
 const ctr=pts=>{let x=0,y=0; pts.forEach(p=>{x+=p[0];y+=p[1];}); return [x/pts.length,y/pts.length];};
 const cv=$("#cv"), ctx=cv.getContext("2d"), stage=$("#stage"); let yaw=-0.6, pitch=0.95, cur="wohn"; const lbls={};
 ROOMS.forEach(r=>{const s=document.createElement("span"); s.className="lbl"; s.dataset.room=r[0]; stage.appendChild(s); lbls[r[0]]=s; s.addEventListener("click",ev=>{ev.stopPropagation(); room(r[0])});});
