@@ -834,7 +834,7 @@ function docRechnung(inv){
    ${regel?t.taxes.map(x=>`<tr><td></td><td colspan="2">${T(`Nettobetrag zu ${x.rate} %`,`Net amount at ${x.rate}%`, `Nettobedrag tegen ${x.rate}%`)}: ${M(x.netto)} · ${T(`enthaltene USt ${x.rate} %`,`VAT ${x.rate}% included`, `inclusief ${x.rate}% btw`)}</td><td></td><td class="n">${M(x.ust)}</td></tr>`).join(""):""}
    <tr class="tot"><td></td><td colspan="${regel?3:2}">${T("GESAMTBETRAG","TOTAL", "TOTAAL")}</td><td class="n">${M(t.total)}</td></tr>
    </table>
-   <p>${regel?T("Alle Preise inklusive der gesetzlichen Umsatzsteuer, soweit ausgewiesen.","All prices include statutory VAT where shown.", "Alle prijzen inclusief wettelijke btw, voor zover vermeld."):T("Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).","No VAT is charged pursuant to § 19 UStG (German small business regulation).", "Er wordt geen btw berekend op grond van § 19 UStG (Duitse kleineondernemersregeling).")}</p>
+   <p>${regel?T("Alle Preise inklusive der gesetzlichen Umsatzsteuer, soweit ausgewiesen.","All prices include statutory VAT where shown.", "Alle prijzen inclusief wettelijke btw, voor zover vermeld."):T("Steuerfreie Leistung als Kleinunternehmer nach § 19 UStG – kein Ausweis von Umsatzsteuer.","VAT-exempt service of a small business under § 19 UStG – no VAT shown.", "Van btw vrijgestelde dienst van een kleine ondernemer op grond van § 19 UStG – geen btw vermeld.")}</p>
    <p>${esc(zahlText(inv,L))}</p>
    ${inv.hinweis?`<p>${esc(inv.hinweis).replace(/\n/g,"<br>")}</p>`:""}
    <p style="margin-top:12pt;font-weight:700">${storno?"":T("Vielen Dank für Ihren Aufenthalt!","Thank you for your stay!", "Hartelijk dank voor uw verblijf!")}</p>
@@ -889,7 +889,7 @@ function docBestaetigung(b){
   <h2 class="bs-h">${T("Ihr Preis","Your price","Uw prijs")}</h2>
   <table class="bs-price">${rows.map(([t,v])=>`<tr><td>${t}</td><td class="n">${M(v)}</td></tr>`).join("")}
    <tr class="tot"><td>${T("Gesamtbetrag","Total","Totaalbedrag")}</td><td class="n">${M(c.zahlbar)}</td></tr></table>
-  ${st.steuerModus==="regel"?"":`<p class="small">${T("Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.","No VAT is charged pursuant to § 19 UStG.","Er wordt geen btw berekend op grond van § 19 UStG.")}</p>`}
+  ${st.steuerModus==="regel"?"":`<p class="small">${T("Steuerfreie Leistung als Kleinunternehmer nach § 19 UStG – kein Ausweis von Umsatzsteuer.","VAT-exempt service of a small business under § 19 UStG – no VAT shown.","Van btw vrijgestelde dienst van een kleine ondernemer op grond van § 19 UStG – geen btw vermeld.")}</p>`}
   <h2 class="bs-h">${T("Zahlung","Payment","Betaling")}</h2>
   <p>${ang?T("Nach Annahme des Angebots: ","After accepting the offer: ","Na aanvaarding van de offerte: "):""}${c.anzahl>0
     ? T(`Bitte überweisen Sie die Anzahlung von <b>${M(c.anzahl)}</b> bis zum <b>${D(c.anzFrist)}</b> und den Restbetrag von <b>${M(r2(c.zahlbar-c.anzahl))}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the deposit of <b>${M(c.anzahl)}</b> by <b>${D(c.anzFrist)}</b> and the balance of <b>${M(r2(c.zahlbar-c.anzahl))}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve de aanbetaling van <b>${M(c.anzahl)}</b> uiterlijk <b>${D(c.anzFrist)}</b> en het restbedrag van <b>${M(r2(c.zahlbar-c.anzahl))}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)
