@@ -11,7 +11,7 @@ const grab = re => { const m = app.match(re); assert(m, "nicht gefunden: " + re)
 const src = [grab(/const r2=.*\n/), grab(/const P=\{[^\n]*\n/), grab(/function bkRate[\s\S]*?return r2\(std\*\(1-rab\/100\)\);\}\n/),
   grab(/const gbPers=[^\n]*\n/), grab(/function privat[\s\S]*?return Math\.ceil\([^\n]*\n/), grab(/const saunaPrice=[^\n]*\n/)].join("");
 const H = new Function(src + "return {P,privat,saunaPrice};")();
-for (const k of ["std", "extra", "weeklyAb", "nonref", "weekly", "weeklyOhne", "genius", "share", "gb", "bkSteuer", "prov", "zahl", "dog", "storno", "minN", "saunaFolgetag"])
+for (const k of ["std", "extra", "weeklyAb", "nonref", "weekly", "weeklyOhne", "genius", "share", "gb", "bkSteuer", "prov", "zahl", "dog", "storno", "minVor", "minN", "saunaFolgetag"])
   assert.strictEqual(H.P[k], L.P[k], "P." + k);
 assert.deepStrictEqual(H.P.sauna, L.P.sauna); assert.deepStrictEqual(H.P.bel, L.P.bel);
 for (let A = 1; A <= 4; A++) for (let k = 0; A + k <= 4; k++) for (const n of [2, 3, 6, 7, 10, 14, 30]) for (const nr of [false, true])
@@ -66,6 +66,8 @@ assert.strictEqual(p.d.q.total, L.r2(L.privat(2, 3, 3, false) + 2.1 * 2 * 3 + 40
 assert.strictEqual(p.d.q.frei, "2027-03-05");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, hp: "x" }, today).err, "spam");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, ms: 500 }, today).err, "spam");
+assert.strictEqual(L.pruefeAnfrage({ ...ok, a: L.add(today, 1), b: L.add(today, 3) }, today).err, "dates");   /* Anreise frühestens übermorgen */
+assert(L.pruefeAnfrage({ ...ok, a: L.add(today, 2), b: L.add(today, 4) }, today).err !== "dates");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, b: "2027-03-13" }, today).err, "dates");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, a: "2026-12-01" }, today).err, "dates");
 assert.strictEqual(L.pruefeAnfrage({ ...ok, a: "2027-02-30" }, today).err, "dates");

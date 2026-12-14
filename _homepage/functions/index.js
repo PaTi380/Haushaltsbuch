@@ -112,7 +112,7 @@ async function belegung(test, frisch) {
 /* ---------- Wege ---------- */
 async function frei(req, res, test) {
   const [v, Q] = await Promise.all([belegung(test), preise()]);
-  send(res, 200, { stand: new Date().toISOString(), heute: L.heute(), minN: L.P.minN, vorlauf: L.P.vorlauf, belegt: v, preise: L.preiseOeffentlich(Q) }, "public, max-age=60, s-maxage=60");
+  send(res, 200, { stand: new Date().toISOString(), heute: L.heute(), minN: L.P.minN, minVor: L.P.minVor, vorlauf: L.P.vorlauf, belegt: v, preise: L.preiseOeffentlich(Q) }, "public, max-age=60, s-maxage=60");
 }
 
 async function anfrage(req, res, test) {

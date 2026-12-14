@@ -55,7 +55,7 @@ const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const pd=s=>{const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d)};
 const add=(s,n)=>{const d=pd(s); d.setDate(d.getDate()+n); return ymd(d)};
 const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
-const today=ymd(new Date());
+const today=ymd(new Date()); const ersteAnreise=()=>add(today,P.minVor);
 
 /* ---------- Server: nur auf fewo-vulkaneifeloase.de und der Test-Website; im Artefakt/lokal läuft alles als Demo ---------- */
 const HOST=location.host;
@@ -72,7 +72,7 @@ const M=x=>new Intl.NumberFormat(LOC[L],{style:"currency",currency:"EUR"}).forma
 const r2=x=>Math.round((x+Number.EPSILON)*100)/100; /* wie Verwaltungsprogramm */
 
 /* ---------- Preislogik (wie Privatpreis im Verwaltungsprogramm) ---------- */
-const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:0,deposit:150,storno:7,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15,gbKinder:false};
+const P={std:105,bel:[20,10,0],extra:10.5,weeklyAb:7,nonref:10,weekly:8,weeklyOhne:15,genius:10,share:50,gb:2.10,bkSteuer:1.5,prov:12,zahl:1.4,dog:0,deposit:150,storno:7,minVor:2,minN:2,sauna:[0,20,40,55,70,90,110,125],saunaFolgetag:15,gbKinder:false};
 /* Preise wie im Verwaltungsprogramm. Mit Server ersetzt loadBusy() sie durch die Einstellungen dort (GET /api/frei → preise) – eine Quelle für beide. */
 function bkRate(p,n,nr){p=Math.max(1,p); const full=P.bel.length, red=p<=full?(P.bel[p-1]||0):0; const std=P.std*(1-red/100)+(p>full?(p-full)*P.extra:0);
   const wk=n>=P.weeklyAb; const rab=wk?(nr?P.weeklyOhne:P.weekly):(nr?P.nonref:0); return r2(std*(1-rab/100));}
@@ -120,7 +120,7 @@ function month(first){
   for(let i=0;i<lead;i++) h+=`<span class="d d0"></span>`;
   const out=S.a&&!S.b;
   for(let i=1;i<=days;i++){const s=`${y}-${pad(m+1)}-${pad(i)}`; let cls="d", dis=false;
-    if(s<today) dis=true;
+    if(s<today || (!out && s<ersteAnreise())) dis=true;
     else if(out&&s>S.a){ if(!nightsFree(S.a,s)){dis=true; if(busy.has(s)) cls+=" busy";} }
     else if(busy.has(s)){cls+=" busy"; dis=true;}
     if(s===S.a||s===S.b) cls+=" sel"; else if(S.a&&S.b&&s>S.a&&s<S.b) cls+=" mid";
@@ -365,7 +365,7 @@ document.addEventListener("click",e=>{ const d=e.target.closest("[data-mbde]"); 
   if(e.target.closest("[data-mbprint]")){ e.preventDefault(); try{window.print()}catch(x){} } });
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); if(!o) return; e.preventDefault(); const k=o.dataset.open;
   if(k==="mb") mbDraw();
-  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf<br>Deutschland</p><p>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p><p class="small">${t("imp_p")}</p>`;
+  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf<br>Deutschland</p><p>Telefon: <a href="tel:+4965969005132">06596 9005132</a><br>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p>`;
   if(k==="rules") $("#mbody").innerHTML=`<h3>${pick(["Hausregeln","House rules","Règlement intérieur","Huisregels"])}</h3>${window.T_DYN.rules.map(r=>`<p><b>${pick(r[0])}</b><br><span class="small">${pick(r[1])}</span></p>`).join("")}`;
   if(k==="ds") legalDraw("ds");
   openModal();});
@@ -634,7 +634,7 @@ function mappeHash(){ const hm=/^#mappe=([A-Za-z0-9-]{6,24})$/.exec(location.has
 /* Link aus unserer Antwort auf eine unverbindliche Anfrage: …/#buchen=ANREISE_ABREISE_ERW_KINDER_SAUNA_RATE trägt alles ein */
 function buchHash(){ const m=/^#buchen=(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})(?:_([1-4])_([0-3]))?(?:_(\d{1,2}))?(?:_(nr|flex))?$/.exec(location.hash); if(!m) return false;
   const [,a,b,e,k,sa,r]=m;
-  if(a>=today && b>a && diff(a,b)>=P.minN && nightsFree(a,b)){ S.a=a; S.b=b; S.view=a.slice(0,8)+"01";
+  if(a>=ersteAnreise() && b>a && diff(a,b)>=P.minN && nightsFree(a,b)){ S.a=a; S.b=b; S.view=a.slice(0,8)+"01";
     if(e){ S.erw=+e; S.kind=Math.min(+k,4-S.erw); $("#o_erw").value=S.erw; $("#o_kind").value=S.kind; }
     S.sauna=Math.min(+(sa||0),diff(a,b)); $("#o_sauna").value=S.sauna;
     if(r){ const x=$(`input[name=rate][value=${r}]`); if(x) x.checked=true; } }

@@ -3,7 +3,7 @@
    Preise MÜSSEN zu P in _homepage/site/app.js passen (Privatpreis wie im Verwaltungsprogramm). */
 
 const P = { std: 105, bel: [20, 10, 0], extra: 10.5, weeklyAb: 7, nonref: 10, weekly: 8, weeklyOhne: 15, genius: 10, share: 50,
-  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 0,   /* Hund: Preis nach Absprache (Tills Wunsch 08.12.2026), wird im Verwaltungsprogramm eingetragen */ storno: 7, minN: 2, maxN: 60, vorlauf: 550,
+  gb: 2.10, bkSteuer: 1.5, prov: 12, zahl: 1.4, dog: 0,   /* Hund: Preis nach Absprache (Tills Wunsch 08.12.2026), wird im Verwaltungsprogramm eingetragen */ storno: 7, minVor: 2 /* Anreise frühestens übermorgen (Tills Wunsch 14.12.2026) */, minN: 2, maxN: 60, vorlauf: 550,
   sauna: [0, 20, 40, 55, 70, 90, 110, 125], saunaFolgetag: 15, gbKinder: false };
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;   /* wie Verwaltungsprogramm */
@@ -218,7 +218,7 @@ function pruefeAnfrage(body, today, Q = P) {
   const a = f.a, b = f.b;
   if (!validIso(a) || !validIso(b)) return e("dates");
   const n = diff(a, b);
-  if (a < today || a > add(today, P.vorlauf) || n < P.minN || n > P.maxN) return e("dates");
+  if (a < add(today, P.minVor) || a > add(today, P.vorlauf) || n < P.minN || n > P.maxN) return e("dates");
   const erw = int(f.erw, 1, 4), kind = int(f.kind, 0, 3);
   if (erw == null || kind == null || erw + kind > 4) return e("persons");
   const sauna = int(f.sauna ?? 0, 0, n); if (sauna == null) return e("sauna");
