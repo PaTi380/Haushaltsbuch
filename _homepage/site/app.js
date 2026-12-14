@@ -179,6 +179,7 @@ $$("input[name=art]").forEach(r=>r.addEventListener("change",()=>{ $("#berr").te
 
 /* Hund: seit 08.12.2026 kein Häkchen mehr im Formular (Tills Wunsch: absolute Ausnahme, nur nach vorheriger Anfrage über das Kontaktformular).
    Die Anzeige-Logik für q.hund bleibt als Reserve, falls das Feld wiederkommt. */
+const eautoOn=()=>{ const x=$("#eauto"); return !!x && x.checked; };   /* Häkchen seit 14.12.2026 entfernt: E-Auto nur auf Anfrage */
 const hundOn=()=>{ const x=$("#hund"); return !!x && x.checked; };
 function quote(){
   const n=nights(); if(!n) return null;
@@ -214,7 +215,7 @@ function renderSum(){
    ${row(t(q.hund?"ms_tot_nd":"total"),M(q.total),"tot")}
   </table>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
-  ${$("#eauto").checked?`<p class="small">${t("eauto")}</p>`:""}
+  ${eautoOn()?`<p class="small">${t("eauto")}</p>`:""}
   <div class="mstab">${msRows(q)}</div>`;
   if(S.sauna>q.n){S.sauna=q.n; $("#o_sauna").value=q.n;}
 }
@@ -231,7 +232,7 @@ onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
 /* ---------- Echte Buchung an den Server ---------- */
 async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF();
   const v=id=>$("#"+id).value, c=id=>$("#"+id).checked;
-  const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:hundOn(),eauto:c("eauto"),beruf:c("beruf"),firma:v("firma"),
+  const body={a:S.a,b:S.b,erw:S.erw,kind:S.kind,sauna:S.sauna,rate:rateNR()?"nr":"flex",hund:hundOn(),eauto:eautoOn(),beruf:c("beruf"),firma:v("firma"),
     stamm:!frage&&c("stamm"),ankunft:frage?"":v("ankunft"),name:v("nm"),email:v("em").trim(),tel:v("tel"),land:v("land"),str:v("str"),plz:v("plz"),ort:v("ort"),msg:v("msg"),agb:!frage&&c("agb"),wid:!frage&&c("wid"),art:frage?"frage":"buchen",
     lang:LANGS[L],total:q.total,hp:v("hp_b"),ms:Date.now()-T0};
   btn.disabled=true; btn.textContent=t("sending");
@@ -264,7 +265,7 @@ function showDone(q){ flow={q,stage:1,dep:0}; drawFlow(); openModal(); }
 function drawFlow(){
   const {q,stage}=flow, due=q.due?t("due_d",{d:fmtD(q.due)}):t("due_now");
   const li=(i,a,b)=>`<li class="${i<stage?"done":i===stage?"now":""}"><span class="dot">${i<stage?"✓":i}</span><div><b>${a}</b><br><span class="small">${b}</span></div></li>`;
-  const mail=[`Neue Anfrage – Vulkaneifeloase`,`${$("#nm").value} · ${$("#em").value}${$("#tel").value?" · "+$("#tel").value:""}`,`${fmtD(S.a)} – ${fmtD(S.b)} (${q.n} Nächte)`,`${q.A} Erwachsene, ${S.kind} Kinder · Rate: ${q.nr?"nicht erstattbar":"flexibel"}`,`Sauna vorab: ${S.sauna} Tage · Hund: ${q.hund?"ja (Freigabe und Preis absprechen)":"nein"} · E-Auto: ${$("#eauto").checked?"ja":"nein"}`,`${q.beruf?"Beruflich: "+$("#firma").value+"\n":""}Ankunft ca. ${$("#ankunft").value} Uhr · ${$("#stamm").checked?"war schon einmal zu Gast (kontaktlos möglich)":"erster Besuch – persönlich begrüßen"}`,`Gesamt ${M(q.total)} (Kaution legt ihr bei der Bestätigung fest)`,$("#msg").value?`Nachricht: ${$("#msg").value}`:""].filter(Boolean).join("\n");
+  const mail=[`Neue Anfrage – Vulkaneifeloase`,`${$("#nm").value} · ${$("#em").value}${$("#tel").value?" · "+$("#tel").value:""}`,`${fmtD(S.a)} – ${fmtD(S.b)} (${q.n} Nächte)`,`${q.A} Erwachsene, ${S.kind} Kinder · Rate: ${q.nr?"nicht erstattbar":"flexibel"}`,`Sauna vorab: ${S.sauna} Tage · Hund: ${q.hund?"ja (Freigabe und Preis absprechen)":"nein"} · E-Auto: ${eautoOn()?"ja":"nein"}`,`${q.beruf?"Beruflich: "+$("#firma").value+"\n":""}Ankunft ca. ${$("#ankunft").value} Uhr · ${$("#stamm").checked?"war schon einmal zu Gast (kontaktlos möglich)":"erster Besuch – persönlich begrüßen"}`,`Gesamt ${M(q.total)} (Kaution legt ihr bei der Bestätigung fest)`,$("#msg").value?`Nachricht: ${$("#msg").value}`:""].filter(Boolean).join("\n");
   let h=`<h3>${t("ok_t")}</h3><p class="small">${t("ok_note")}</p><ol class="tl">
    ${li(1,t("tl1"),t("tl1d"))}${li(2,t("tl2"),t("tl2d")+(q.hund?t("tl2_dog"):""))}${li(3,t("tl3"),t("tl3d",{d:due}))}${li(4,t("tl4"),t("tl4d"))}${li(5,t("tl5"),t("tl5d"))}</ol>`;
   if(stage===2) h+=`<div class="card" style="background:var(--soft)"><b class="small">${t("dep_choose")}</b><div class="paym">${[0,100,150,200].map(v=>`<button type="button" data-dep="${v}" class="${v===flow.dep?"on":""}">${v?M(v):t("dep_none")}</button>`).join("")}</div><button class="btn" data-act="host">${t("host_ok")}</button></div>`;
