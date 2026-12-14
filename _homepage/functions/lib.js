@@ -54,6 +54,8 @@ const preiseOeffentlich = Q => Object.fromEntries(PREIS_FELDER.map(k => [k, Q[k]
 /* ---------- Belegung ---------- */
 const ZU_ART = ["blockiert", "eigennutzung"];
 const AKTIV_ZU = ["storniert", "storniert_bezahlt"];
+/* Angebot (14.12.2026): individuelles Angebot per E-Mail; hält den Zeitraum bis einschließlich angebotBis frei (Homepage, Booking/Airbnb, Handy-Kalender) */
+const angebotOffen = (e, today) => !!e && e.status === "angebot" && !e.abgelehnt && validIso(e.angebotBis) && e.angebotBis >= today;
 /* Liefert sortierte, zusammengelegte Zeiträume [anreise, abreise) – Abreisetag ist wieder frei. */
 function belegt({ cores = [], notes = [], ext = {}, today, test = false, plat = [] }) {
   const R = [];
@@ -77,6 +79,7 @@ function belegt({ cores = [], notes = [], ext = {}, today, test = false, plat = 
     if ((e.status || "anfrage") === "anfrage" && !(validIso(e.created) && e.created >= add(today, -14))) continue;
     /* unverbindliche Anfragen reservieren nichts – erst die zahlungspflichtige Buchung hält den Zeitraum */
     if ((e.status || "anfrage") === "anfrage" && e.unverbindlich) continue;
+    if (e.status === "angebot" && !angebotOffen(e, today)) continue;
     R.push([e.anreise, e.abreise]);
   }
   /* Buchungen bei Booking/Airbnb, die noch nicht im Verwaltungsprogramm stehen (Sicherheitsnetz, ohne Echos der eigenen Einträge) */
@@ -112,7 +115,7 @@ function exportBelegt({ cores = [], notes = [], ext = {}, today }) {
   for (const [id, e] of Object.entries(ext || {})) {
     if (ids.has(id) || !e || e.hpTest || e.abgelehnt || e.unverbindlich) continue;
     if (e.channel && e.channel !== "direkt") continue;
-    if (!["bestaetigt", "bezahlt"].includes(e.status)) continue;
+    if (!["bestaetigt", "bezahlt"].includes(e.status) && !angebotOffen(e, today)) continue;
     if (!validIso(e.anreise) || !validIso(e.abreise) || e.abreise <= e.anreise) continue;
     R.push([e.anreise, e.abreise]);
   }
@@ -369,9 +372,9 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
     const a = core ? core.a : e.anreise, ab = core ? core.ab : e.abreise;
     if (!validIso(a) || !validIso(ab) || ab <= a || ab < von) return;
     const erw = core ? (+core.erw || 0) : (+e.erw || 0), ki = core ? (+core.ki || 0) : (+e.kinder || 0);
-    const anfrage = !core && (e.status || "anfrage") === "anfrage";
+    const anfrage = !core && ["anfrage", "angebot"].includes(e.status || "anfrage");
     const plat = platOf(core && core.p, e.channel, e.quelle);
-    const titel = `${anfrage ? "Anfrage: " : ""}${erw + ki || "?"}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
+    const titel = `${anfrage ? (e.status === "angebot" ? "Angebot: " : "Anfrage: ") : ""}${erw + ki || "?"}/${ankunftKurz(e.ankunft || e.hpAnkunft)} ${flagge(e.gLand) || ""} ${plat}${e.meldeOk ? " ✅" : ""}`.replace(/\s+/g, " ").trim();
     const n = diff(a, ab);
     /* Datensparsam (Tills Wunsch 07.12.2026): keine Namen und Telefonnummern im Google-Kalender – die stehen nur im Verwaltungsprogramm */
     const text = [`${n} ${n === 1 ? "Nacht" : "Nächte"}, ${erw} Erw.${ki ? `, ${ki} ${ki === 1 ? "Kind" : "Kinder"}` : ""}`,
@@ -408,6 +411,7 @@ function kalenderEintraege({ cores = [], ext = {}, notes = [], today, appUrl = "
     if (AKTIV_ZU.includes(e.status)) continue;
     if (e.channel && e.channel !== "direkt") continue;                 /* Plattform-Buchungen kommen über den Kern */
     if ((e.status || "anfrage") === "anfrage" && !(validIso(e.created) && e.created >= add(today, -14))) continue;
+    if (e.status === "angebot" && !angebotOffen(e, today)) continue;
     eintrag(id, e, null);
   }
   for (const n of notes) {
@@ -670,5 +674,5 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+module.exports = { angebotOffen, adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
