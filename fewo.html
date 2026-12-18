@@ -707,11 +707,13 @@ function showErr(e){ const perm = e && e.code==="permission_denied";
 /* ================= Haushaltsbuch-Logik (identisch zum Haushaltsbuch) ================= */
 const FWD={gb:2.1,kom:0.12,serv:0.014,steuer:1.5,airNeu:0.155,airAlt:0.03,mwst:0.19,urlProz:0.3,urlFix:5};
 const FR=()=>({...FWD,...((S.einst&&S.einst.fewo)||{})});
+/* Booking.com berechnet ab 01.03.2027 19 % MwSt auf Provision + Zahlungsgebühr (keine USt-IdNr, Kleinunternehmer, Mail vom 18.12.2026); Stichtag = Abreise (Auszahlung kurz danach) */
+const BK_UST_AB="2027-03-01"; const bkUst=d=>(d||todayISO())>=BK_UST_AB?1+FWD.mwst:1;
 const normPlat=p=>{const l=String(p||"").toLowerCase();return l.includes("booking")?"Booking.com":l.includes("airbnb")?"Airbnb":l.includes("privat")?"Privat":String(p||"").trim();};
 const STORNO={"Airbnb":7,"Booking.com":5,"Privat":7};
 function airEstimate(netto){const R=FR();const alt=netto/(1-R.airAlt*(1+R.mwst)),neu=netto/(1-R.airNeu*(1+R.mwst));const d=x=>Math.abs(x-Math.round(x));return d(neu)<d(alt)?{gesamt:r2(Math.round(neu)),modell:"neu"}:{gesamt:r2(Math.round(alt)),modell:"alt"};}
 function fwD(b){const R=FR();const TODAY=todayISO();const p=normPlat(b.p||b.pRaw);const n=nightsBetween(b.a,b.ab);const netto=+b.J||0;let brutto=null,est=false,modell=null;
-  if(p==="Booking.com"){brutto=b.gesamt>0?+b.gesamt:(+b.H>0?r2((netto+R.kom*b.H)/(1-R.serv)):null);}
+  if(p==="Booking.com"){const u=bkUst(b.ab);brutto=b.gesamt>0?+b.gesamt:(+b.H>0?r2((netto+u*R.kom*b.H)/(1-u*R.serv)):null);}
   else if(p==="Airbnb"){if(+b.I>netto+0.5){brutto=+b.I;}else{const e=airEstimate(netto);brutto=e.gesamt;est=true;modell=e.modell;}if(!modell&&brutto)modell=(brutto-netto)/brutto>0.1?"neu":"alt";}
   else brutto=netto;
   const gb=b.stoBez&&!b.gbM?0:(+b.gb||0);const bar=+b.bar||0;const ein=netto+bar;const barM=b.barUrlaub===false?"nein":b.barUrlaub==="voll"?"voll":"teilen";const basis=barM==="teilen"?ein:netto;
@@ -788,7 +790,7 @@ function coreFromView(v, prev){
   const ges = r2(c.unterkunft + c.hund + c.extras.filter(e=>!e.vorOrt).reduce((a,e)=>a+e.betrag,0));
   let bar = 0;
   if(p==="Privat"){ o.H=0; o.I=0; o.J = v.status==="storniert_bezahlt" ? c.erhalten : r2(c.total + saunaRev); delete o.gesamt; bar = 0; }
-  else if(p==="Booking.com"){ o.gesamt=ges; o.H = num(v.kommPfl)>0 ? r2(num(v.kommPfl)) : r2(ges - R.steuer*erw*n); o.J = num(v.auszahlung)>0 ? r2(num(v.auszahlung)) : r2(ges - R.kom*o.H - R.serv*ges); o.I=0; bar = onSite + saunaRev; }
+  else if(p==="Booking.com"){ o.gesamt=ges; o.H = num(v.kommPfl)>0 ? r2(num(v.kommPfl)) : r2(ges - R.steuer*erw*n); o.J = num(v.auszahlung)>0 ? r2(num(v.auszahlung)) : r2(ges - bkUst(v.abreise)*(R.kom*o.H + R.serv*ges)); o.I=0; bar = onSite + saunaRev; }
   else { o.I=ges; o.J = num(v.auszahlung)>0 ? r2(num(v.auszahlung)) : r2(ges*(1-R.airNeu*(1+R.mwst))); o.H=0; delete o.gesamt; bar = onSite + saunaRev; }
   if(bar>0) o.bar=r2(bar); else delete o.bar;
   o.sto = v.stoTage!=="" && v.stoTage!=null ? num(v.stoTage) : (prev && prev.sto!=null ? prev.sto : (p==="Privat" ? num(S.settings.stornoTage) : STORNO[p]));
@@ -1657,7 +1659,7 @@ function econ(o){
   const gb = r2(num(st.gbSatz) * (A + (st.gbKinder ? Math.max(0,P-A) : 0)) * n + num(o.gbExtra));
   const price = r2(num(o.price)), onSite = r2(num(o.onSite));
   let guest, prov=0, zahl=0, serv=0, konto, anlageV, wk=0;
-  if(o.channel==="booking"){ const base = r2(price - num(st.bkSteuerPP)*P*n); prov = r2(base*num(st.bkProvision)/100); zahl = r2(price*num(st.bkZahlung)/100);
+  if(o.channel==="booking"){ const base = r2(price - num(st.bkSteuerPP)*P*n); const u=bkUst(o.abreise); prov = r2(u*base*num(st.bkProvision)/100); zahl = r2(u*price*num(st.bkZahlung)/100);
     guest = r2(price + onSite); konto = r2((num(o.payout)>0 ? num(o.payout) : price - prov - zahl) + onSite); anlageV = r2(base + onSite); wk = r2(prov+zahl); }
   else if(o.channel==="airbnb"){ serv = r2(price*num(st.abService)/100); guest = r2(price + onSite); konto = r2((num(o.payout)>0 ? num(o.payout) : price - serv) + onSite); anlageV = konto; }
   else { const sr = r2(num(o.saunaRevenue)); guest = r2(price + gb + sr + onSite); konto = guest; anlageV = r2(guest - gb); }
@@ -1676,7 +1678,7 @@ function econBooking(b){ const c = calc(b);
   const onSite = c.platform ? r2(c.extras.filter(e=>e.vorOrt).reduce((a,e)=>a+e.betrag,0)) : 0;
   const exNoSite = r2(c.extrasSum - onSite);
   const gbExtra = r2(c.gbExtras.reduce((a,e)=>a+e.betrag,0));
-  return econ({ channel:b.channel, adults:b.status==="storniert_bezahlt"?0:Math.max(0,num(b.erw)-gbFreiAnz(b)), persons:num(b.erw)+num(b.kinder), nights:c.n,
+  return econ({ channel:b.channel, adults:b.status==="storniert_bezahlt"?0:Math.max(0,num(b.erw)-gbFreiAnz(b)), persons:num(b.erw)+num(b.kinder), nights:c.n, abreise:b.abreise,
     price: r2(c.unterkunft + c.hund + exNoSite),
     onSite: c.platform ? r2(onSite + gbExtra) : onSite, gbExtra, payout:b.auszahlung,
     saunaDays: num(b.saunaTage), saunaRevenue: c.platform ? 0 : saunaPrice(num(b.saunaTage)) });
@@ -2073,7 +2075,7 @@ function formBooking(b){
   </form>`;
 }
 function econBox(b){ const c=calc(b); if(!c.n) return `<p class="hint">Erst Daten und Preis eintragen.</p>`; const e=econBooking(b);
-  const P=num(b.erw)+num(b.kinder); const B=listPrice(P,c.n,{genius:S.settings.bkGenius}); const eB=econ({channel:"booking",price:B,adults:Math.max(0,num(b.erw)-gbFreiAnz(b)),persons:P,nights:c.n,saunaDays:num(b.saunaTage)});
+  const P=num(b.erw)+num(b.kinder); const B=listPrice(P,c.n,{genius:S.settings.bkGenius}); const eB=econ({channel:"booking",price:B,adults:Math.max(0,num(b.erw)-gbFreiAnz(b)),persons:P,nights:c.n,abreise:b.abreise,saunaDays:num(b.saunaTage)});
   return `<div class="wfwrap">${waterfall(e)}${b.channel==="booking"?"":`<p class="hint" style="margin:8px 0 0">Gleicher Aufenthalt über Booking (${money(B)} mit Genius): euch blieben ${money(eB.gewinn)}. ${e.gewinn>=eB.gewinn?`Diese Buchung bringt ${money(e.gewinn-eB.gewinn)} mehr.`:`Diese Buchung bringt ${money(eB.gewinn-e.gewinn)} weniger.`}</p>`}</div>`; }
 function sumBooking(b){ const c=calc(b);
   return `<span class="k">Unterkunft (${c.n} Nächte${c.n?`, ⌀ ${money(c.perNight)}/Nacht`:""})</span><span>${money(c.unterkunft)}</span>

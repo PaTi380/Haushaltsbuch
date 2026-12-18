@@ -1,6 +1,8 @@
 /* ---------- Ferienwohnung ---------- */
 const FWD={gb:2.1,kom:0.12,serv:0.014,steuer:1.5,airNeu:0.155,airAlt:0.03,mwst:0.19,urlProz:0.3,urlFix:5};
 const FR=()=>({...FWD,...(S.einst.fewo||{})});
+/* Booking.com berechnet ab 01.03.2027 19 % MwSt auf Provision + Zahlungsgebühr (keine USt-IdNr, Kleinunternehmer, Mail vom 18.12.2026); Stichtag = Abreise (Auszahlung kurz danach) */
+const BK_UST_AB='2027-03-01';const bkUst=d=>(d||new Date().toISOString().slice(0,10))>=BK_UST_AB?1+FWD.mwst:1;
 const dAdd=(iso,n)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const nightsOf=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
 const dDE=iso=>iso?iso.split('-').reverse().join('.'):'';
@@ -10,7 +12,7 @@ const STORNO={'Airbnb':7,'Booking.com':5,'Privat':7};
 function airEstimate(netto){const R=FR();const alt=netto/(1-R.airAlt*(1+R.mwst)),neu=netto/(1-R.airNeu*(1+R.mwst));const d=x=>Math.abs(x-Math.round(x));return d(neu)<d(alt)?{gesamt:r2(Math.round(neu)),modell:'neu'}:{gesamt:r2(Math.round(alt)),modell:'alt'};}
 /* Buchung: {id,p,pRaw,a,ab,erw,sto,gb,H,I,J,K,src,gesamt?} – H/I/J wie Excel-Spalten */
 function fwD(b){const R=FR();const p=normPlat(b.p||b.pRaw);const n=nightsOf(b.a,b.ab);const netto=+b.J||0;let brutto=null,est=false,modell=null;
-  if(p==='Booking.com'){brutto=b.gesamt>0?+b.gesamt:(+b.H>0?r2((netto+R.kom*b.H)/(1-R.serv)):null);est=false;}
+  if(p==='Booking.com'){const u=bkUst(b.ab);brutto=b.gesamt>0?+b.gesamt:(+b.H>0?r2((netto+u*R.kom*b.H)/(1-u*R.serv)):null);est=false;}
   else if(p==='Airbnb'){if(+b.I>netto+0.5){brutto=+b.I;}else{const e=airEstimate(netto);brutto=e.gesamt;est=true;modell=e.modell;}if(!modell&&brutto)modell=(brutto-netto)/brutto>0.1?'neu':'alt';}
   else brutto=netto;
   const gb=b.stoBez&&!b.gbM?0:(+b.gb||0);const bar=+b.bar||0;const ein=netto+bar;const barM=b.barUrlaub===false?'nein':b.barUrlaub==='voll'?'voll':'teilen';const barU=barM!=='nein';const basis=barM==='teilen'?ein:netto;const spar=b.spO!=null&&b.spO!==''?+b.spO:r2(basis*R.urlProz+R.urlFix);const urlaub=b.uO!=null&&b.uO!==''?+b.uO:r2(basis-spar-gb+(barM==='voll'?bar:0));const ud=p==='Booking.com'?dAdd(b.ab,2):p==='Airbnb'?dAdd(b.a,2):b.a;
@@ -34,7 +36,7 @@ function fwLabels(){const p=$('#fw-p').value;$('#fw-ges-l').textContent=p==='Boo
   $('#fw-bet-l').textContent=p==='Booking.com'?'Kommissionspflichtig (nur falls abweichend)':p==='Airbnb'?'Du erhältst (€)':'Betrag vom Gast (€)';}
 function fwFromForm(){const R=FR();const p=$('#fw-p').value,a=$('#fw-a').value,ab=$('#fw-ab').value,erw=+$('#fw-erw').value||0,ki=+$('#fw-ki').value||0,ges=+$('#fw-ges').value||0,bet=+$('#fw-bet').value||0,sto=$('#fw-sto').value;
   if(!a||!ab||nightsOf(a,ab)<=0)return null;const N=nightsOf(a,ab);const gb=r2(R.gb*erw*N);
-  if(p==='Booking.com'){if(!(ges>0))return null;const K=bet>0?bet:r2(ges-R.steuer*erw*N);return {p,a,ab,erw,ki,sto:sto===''?5:+sto,gb,H:r2(K),I:0,J:r2(ges-R.kom*K-R.serv*ges),gesamt:ges};}
+  if(p==='Booking.com'){if(!(ges>0))return null;const K=bet>0?bet:r2(ges-R.steuer*erw*N);return {p,a,ab,erw,ki,sto:sto===''?5:+sto,gb,H:r2(K),I:0,J:r2(ges-bkUst(ab)*(R.kom*K+R.serv*ges)),gesamt:ges};}
   if(!(bet>0))return null;
   if(p==='Airbnb')return {p,a,ab,erw,ki,sto:sto===''?7:+sto,gb,H:0,I:ges>0?ges:0,J:bet};
   return {p,a,ab,erw,ki,sto:sto===''?7:+sto,gb,H:0,I:0,J:bet};}
@@ -42,7 +44,7 @@ const gaeste=b=>`${b.erw??'?'} Erw.${+b.ki?' + '+b.ki+(+b.ki===1?' Kind':' Kinde
 const pct=x=>String(+(x*100).toFixed(1)).replace('.',',');
 function zettel(b,edit){const R=FR();const ein=b.ein??b.netto;const alt=!!b.ab&&b.ab<dAdd(TODAY,-14);const ed=edit&&!b.storniert&&b.id&&!alt;
   const V=(f,v,bold,man)=>ed?`<button type="button" class="zed num${bold?' b':''}" data-zf="${f}" data-fid="${b.id}" data-v="${v!=null?num(v):''}" title="Tippen zum Ändern">${eur(v)}${man?' <small class="zman">✎</small>':''}</button>`:(bold?`<b class="num">${eur(v)}</b>`:`<span class="num">${eur(v)}</span>`);
-  const feeTxt=b.bm?'von dir eingetragen':b.p==='Booking.com'?`${pct(R.kom)} % Provision + ${pct(R.serv)} % Service`:b.modell==='alt'?`${pct(R.airAlt)} % + ${pct(R.mwst)} % MwSt`:`${pct(R.airNeu)} % + ${pct(R.mwst)} % MwSt`;
+  const feeTxt=b.bm?'von dir eingetragen':b.p==='Booking.com'?`${pct(R.kom)} % Provision + ${pct(R.serv)} % Service${bkUst(b.ab)>1?` + ${pct(R.mwst)} % MwSt`:''}`:b.modell==='alt'?`${pct(R.airAlt)} % + ${pct(R.mwst)} % MwSt`:`${pct(R.airNeu)} % + ${pct(R.mwst)} % MwSt`;
   let hint='';if(!b.gbM&&b.gb>0&&b.n>0&&+b.erw>0){const k=Math.round(b.gb/(R.gb*b.n));if(k>0&&k<+b.erw&&Math.abs(k*R.gb*b.n-b.gb)<0.02)hint=`<div class="note zhint">Der Gästebeitrag passt zu <b>${k} Erwachsenen</b>. Ist jemand ein Kind? Dann unten Erwachsene ${k}, Kinder ${(+b.erw-k)+(+b.ki||0)} eintragen.</div>`;}
   return `<div class="zettel"><div class="row"><span>Gäste</span><span>${gaeste(b)}${+b.ki?' <span class="muted">(Gästebeitrag nur für Erwachsene)</span>':''}</span></div>
   ${b.brutto!=null&&b.p!=='Privat'?`<div class="row"><span><b>Brutto</b> ${b.p==='Booking.com'?'(Gesamtpreis)':'(vom Gast bezahlt)'}</span>${V('brutto',b.brutto,true,b.bm)}</div><div class="row sub"><span class="muted">− Gebühren <small>(${feeTxt})</small></span><span class="num muted">${eur(b.geb)}</span></div>`:''}
