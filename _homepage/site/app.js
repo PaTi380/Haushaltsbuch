@@ -162,8 +162,8 @@ onSend("#quick",()=>{ if(S.a&&S.b){ $("#qpanel").hidden=true; quickResult(); } e
 
 /* ---------- Formular ---------- */
 $$("[data-st]").forEach(b=>b.addEventListener("click",()=>{const k=b.dataset.st, d=+b.dataset.d;
-  if(k==="erw") S.erw=Math.max(1,Math.min(4-S.kind,S.erw+d));
-  if(k==="kind") S.kind=Math.max(0,Math.min(4-S.erw,S.kind+d));
+  if(k==="erw") S.erw=Math.max(1,Math.min(3-S.kind,S.erw+d));
+  if(k==="kind") S.kind=Math.max(0,Math.min(3-S.erw,S.kind+d));
   if(k==="sauna") S.sauna=Math.max(0,Math.min(nights()||0,S.sauna+d));
   $("#o_"+k).value=S[k]; renderSum();}));
 $("#beruf").addEventListener("change",e=>{$("#firmaw").hidden=!e.target.checked; renderSum()});
@@ -636,7 +636,7 @@ function mappeHash(){ const hm=/^#mappe=([A-Za-z0-9-]{6,24})$/.exec(location.has
 function buchHash(){ const m=/^#buchen=(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})(?:_([1-4])_([0-3]))?(?:_(\d{1,2}))?(?:_(nr|flex))?$/.exec(location.hash); if(!m) return false;
   const [,a,b,e,k,sa,r]=m;
   if(a>=ersteAnreise() && b>a && diff(a,b)>=P.minN && nightsFree(a,b)){ S.a=a; S.b=b; S.view=a.slice(0,8)+"01";
-    if(e){ S.erw=+e; S.kind=Math.min(+k,4-S.erw); $("#o_erw").value=S.erw; $("#o_kind").value=S.kind; }
+    if(e){ S.erw=Math.min(3,+e); S.kind=Math.min(+k,3-S.erw); $("#o_erw").value=S.erw; $("#o_kind").value=S.kind; }
     S.sauna=Math.min(+(sa||0),diff(a,b)); $("#o_sauna").value=S.sauna;
     if(r){ const x=$(`input[name=rate][value=${r}]`); if(x) x.checked=true; } }
   const x=$('input[name=art][value=buchen]'); if(x) x.checked=true; updArt();

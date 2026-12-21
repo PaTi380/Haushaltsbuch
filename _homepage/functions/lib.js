@@ -219,8 +219,8 @@ function pruefeAnfrage(body, today, Q = P) {
   if (!validIso(a) || !validIso(b)) return e("dates");
   const n = diff(a, b);
   if (a < add(today, P.minVor) || a > add(today, P.vorlauf) || n < P.minN || n > P.maxN) return e("dates");
-  const erw = int(f.erw, 1, 4), kind = int(f.kind, 0, 3);
-  if (erw == null || kind == null || erw + kind > 4) return e("persons");
+  const erw = int(f.erw, 1, 3), kind = int(f.kind, 0, 2);
+  if (erw == null || kind == null || erw + kind > 3) return e("persons");   /* 4. Person nur per Angebot (Tills Wunsch 21.12.2026) */
   const sauna = int(f.sauna ?? 0, 0, n); if (sauna == null) return e("sauna");
   const nr = f.rate === "nr";
   const name = txt(f.name, 80), email = txt(f.email, 160).toLowerCase();

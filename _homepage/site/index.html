@@ -31,6 +31,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}.small{font-size:14px;color:var(--mute)}.nowrap{white-space:nowrap}
 .contour{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.anfr{background:#FFF4EC;border-left:3px solid #D9683C;padding:8px 10px;border-radius:6px;color:#3a2a20}.anfr a{color:#B5512A;font-weight:700}
 </style>
 </head>
 <body>
@@ -141,7 +142,6 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
     <div class="card"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--moss)" stroke-width="1.6"><path d="M5 18v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6M5 15h14M9 10V7h6v3"/></svg><div><b data-t="b2t">Schlafzimmer 2</b><br><span class="small" data-t="b2">1 Einzelbett</span></div></div>
   </div>
   <div class="equip" id="equip"></div>
-  <p class="small" style="margin-top:14px" data-t="w_src">Ausstattung laut unserem Booking-Inserat. Details werden vor dem Livegang noch ergänzt.</p>
 </div></section>
 
 <style>
@@ -191,7 +191,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
     <div>
       <h2 data-t="s_t">Ihre private Sauna</h2>
       <p data-t="s_p1">Nach einer Wanderung um die Maare gibt es nichts Besseres: Die Sauna gehört während Ihres Aufenthalts nur Ihnen. Sie können sie schon bei der Anfrage tageweise dazubuchen oder ganz spontan vor Ort entscheiden.</p>
-      <p data-t="s_p2">Spontan genutzte Saunatage rechnen wir nach Ihrer Abreise nach der Preistabelle ab.</p>
+      <p data-t="s_p2">Spontan genutzte Saunatage rechnen wir nach der Preistabelle ab – bar vor Ort oder per Überweisung innerhalb von 7 Tagen nach Abreise.</p>
       <div class="note"><p style="margin:0 0 8px"><b data-t="s_nt">Bitte mitbringen:</b> <span data-t="s_n">eigene Saunahandtücher.</span></p><p style="margin:0"><b data-t="s_vt">Vorhanden:</b> <span data-t="s_v">Aufgussmittel und normale Duschhandtücher. Im Saunabereich gibt es eine eigene Dusche.</span></p></div>
       <img class="simg" src="img/w10s.jpg" alt="Private Sauna" loading="lazy">
     </div>
@@ -243,8 +243,8 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
             <div class="f"><b style="font-size:14px" data-t="k_erw">Erwachsene</b><div class="stepper"><button type="button" data-st="erw" data-d="-1" aria-label="−">−</button><output id="o_erw">2</output><button type="button" data-st="erw" data-d="1" aria-label="+">+</button></div></div>
             <div class="f"><b style="font-size:14px" data-t="k_kind">Kinder unter 18</b><div class="stepper"><button type="button" data-st="kind" data-d="-1" aria-label="−">−</button><output id="o_kind">0</output><button type="button" data-st="kind" data-d="1" aria-label="+">+</button></div></div>
           </div>
-          <p class="small" id="pershint" data-t="k_pers">Bis 3 Personen. Eine 4. Person ist nach Absprache möglich.</p>
-          <p class="small pethint" data-t="k_pet">🐾 Haustiere nur auf Anfrage: Bitte fragen Sie vor der Buchung über das Kontaktformular. Ist ein Tier möglich, vereinbaren wir den Preis dafür mit Ihnen.</p>
+          <p class="small" id="pershint" data-t="k_pers">Bis 3 Personen direkt buchbar.</p>
+          <p class="small pethint anfr" data-t="k_pet"><b>4. Person, Haustier oder E-Auto laden?</b> Dann bitte hier noch nicht buchen, sondern uns vorher über das <a href="#kontakt">Kontaktformular</a> fragen – Sie erhalten von uns ein persönliches Angebot per E-Mail mit Preis. Verbindlich wird es erst, wenn Sie das Angebot annehmen.</p>
         </div>
         <div class="step"><h3 data-t="k_s2">2 · Rate</h3>
           <div class="rates">
@@ -256,7 +256,6 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
         <div class="step"><h3 data-t="k_s3">3 · Extras</h3>
           <div class="f"><b style="font-size:14px" data-t="k_sauna">Saunatage vorab buchen</b><div class="stepper"><button type="button" data-st="sauna" data-d="-1" aria-label="−">−</button><output id="o_sauna">0</output><button type="button" data-st="sauna" data-d="1" aria-label="+">+</button></div></div>
           <p class="small" data-t="k_sauna_h">Weitere Tage können Sie auch spontan vor Ort nutzen. Bitte eigene Saunahandtücher mitbringen.</p>
-          <p class="small pethint" data-t="k_eauto2">🔌 E-Auto laden nur auf Anfrage: Bitte fragen Sie vor der Buchung über das Kontaktformular. Ist es möglich, vereinbaren wir Preis und Ablauf mit Ihnen.</p>
           <label class="chk"><input type="checkbox" id="beruf"><span data-t="k_beruf">Beruflicher Aufenthalt (Rechnung auf Firma, kein Gästebeitrag)</span></label>
           <label class="f" id="firmaw" hidden><span data-t="k_firma">Firma und Rechnungsadresse</span><input id="firma" autocomplete="organization"></label>
           <div id="nurbuch"><label class="chk"><input type="checkbox" id="stamm"><span data-t="k_stamm">Wir waren schon einmal bei Ihnen zu Gast</span></label>
@@ -303,7 +302,6 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
   <div class="galnav"><button type="button" id="gp" aria-label="Zurück">‹</button><button type="button" id="gn" aria-label="Weiter">›</button></div>
   <div class="gal" id="gal"></div>
   <div class="tips" id="tips"></div>
-  <div class="card gk"><b data-t="gk_h">Mit der Gästekarte: Bus &amp; Bahn ohne Zusatzkosten</b><p data-t="gk_p">Nach dem Online-Check-in erhalten Sie Ihre Gästekarte. Damit fahren Sie während Ihres Aufenthalts mit Bussen und Regionalzügen im ganzen Gebiet des Verkehrsverbunds Region Trier (VRT-GästeTicket) – zum Beispiel nach Daun, Gerolstein oder Trier. Dazu gibt es das Couponheft „Vulkaneifel Plus“ mit Vergünstigungen und kostenlosen Führungen.</p></div>
   <p class="small" style="margin-top:12px" data-t="u_src">Ungefähre Fahrzeiten mit dem Auto ab der Ferienwohnung.</p>
 </div></section>
 
@@ -329,7 +327,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
     <div class="card"><span class="small" data-t="a_out">Check-out</span><div class="big" data-t="a_outv">bis 14 Uhr</div><p class="small" data-t="a_outp">Ganz entspannt – ohne Frühaufstehen.</p></div>
     <div class="card"><span class="small" data-t="a_lage">Lage</span><p style="margin:6px 0 4px;font-weight:700">54552 Üdersdorf<br>Vulkaneifel</p><p class="small" data-t="a_adrp">Die genaue Adresse erhalten Sie nach abgeschlossener Buchung. Kostenloser Parkplatz direkt am Haus.</p></div>
   </div>
-  <div class="card" style="margin-top:14px"><h3 data-t="a_mt">Online-Check-in (Meldeschein)</h3><p data-t="a_mp">Nach Ihrer Buchungsbestätigung erhalten Sie den Link zum Online-Meldeschein. Bitte füllen Sie ihn für alle Erwachsenen spätestens einen Tag vor Anreise aus – das spart Zeit bei der Ankunft. Die Schlüsselübergabe ist erst nach vollständigem Check-in möglich. Gäste ohne deutsche Staatsangehörigkeit unterschreiben zusätzlich vor Ort den Meldeschein.</p><p class="small" data-t="a_key">Bei Ihrem ersten Besuch begrüßen wir Sie gern persönlich – nennen Sie uns deshalb bitte Ihre ungefähre Ankunftszeit. Wer schon bei uns war, kann auch kontaktlos anreisen. Alle Details finden Sie nach der Buchungsbestätigung in der digitalen Gästemappe.</p></div>
+  <div class="card" style="margin-top:14px"><h3 data-t="a_mt">Online-Check-in und Gästekarte</h3><p data-t="a_mp">Nach Ihrer Buchungsbestätigung erhalten Sie den Link zum Online-Meldeschein. Bitte füllen Sie ihn für alle Erwachsenen spätestens einen Tag vor Anreise aus – das spart Zeit bei der Ankunft. Die Schlüsselübergabe ist erst nach vollständigem Check-in möglich. Gäste ohne deutsche Staatsangehörigkeit unterschreiben zusätzlich vor Ort den Meldeschein.</p><p style="margin-top:10px"><b data-t="gk_h">Mit der Gästekarte: Bus &amp; Bahn ohne Zusatzkosten</b></p><p style="margin-top:4px" data-t="gk_p">Nach dem Online-Check-in erhalten Sie Ihre Gästekarte. Damit fahren Sie während Ihres Aufenthalts mit Bussen und Regionalzügen im ganzen Gebiet des Verkehrsverbunds Region Trier (VRT-GästeTicket) – zum Beispiel nach Daun, Gerolstein oder Trier. Dazu gibt es das Couponheft „Vulkaneifel Plus“ mit Vergünstigungen und kostenlosen Führungen.</p><p class="small" data-t="a_key">Bei Ihrem ersten Besuch begrüßen wir Sie gern persönlich – nennen Sie uns deshalb bitte Ihre ungefähre Ankunftszeit. Wer schon bei uns war, kann auch kontaktlos anreisen. Alle Details finden Sie nach der Buchungsbestätigung in der digitalen Gästemappe.</p></div>
 </div></section>
 
 <style>
