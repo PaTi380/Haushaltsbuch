@@ -1675,6 +1675,9 @@ function angebotBox(b){ const g=angebotGesendet(b), ab=b.angebotBis && b.angebot
     <span class="hint" style="display:block;margin-top:8px">Preis, Hund, Extras usw. vorher im Formular eintragen – das Angebot zeigt genau das. Sagt der Gast schriftlich zu („Ich nehme das Angebot an“), auf „Angebot angenommen“ tippen: dann geht die Buchungsbestätigung raus und alles läuft wie bei jeder Buchung.</span></span></div>`; }
 /* Stornierungsbestätigung: nur Direktbuchungen (keine abgelehnten Anfragen), Gast hat E-Mail; gesendet = Mail mit „Storn…“ im Betreff nach dem Storno */
 const stornoVorlageOk = b => !isPlat(b) && !b.abgelehnt && !b.unverbindlich && (b.status==="storniert"||b.status==="storniert_bezahlt");
+/* Buchungsbestätigung beim Gast? – Mail über info@ mit passendem Betreff (nicht das Angebot) oder von Hand abgehakt (bestVersandt) */
+const bestOffen = b => !isPlat(b) && !b._draft && !b.abgelehnt && ["bestaetigt","bezahlt"].includes(b.status) && b.abreise >= todayISO() && !b.bestVersandt
+  && !((S.maillog||{})[b.id]||[]).some(x=>/buchung|booking|boeking|bestätig|confirm|bevestig/i.test(x.betreff||"") && !/angebot|offer|offerte/i.test(x.betreff||""));
 function stornoGesendet(b){ const ab=(b.core&&b.core.stornoAm)||""; return ((S.maillog||{})[b.id]||[]).some(x=>/storn|cancel|annul/i.test(x.betreff||"") && String(x.am||"").slice(0,10)>=ab); }
 function useTemplate(b, i){ if(i===4) gbCodeSichern(b); const d=vorlageLaden(b, i);
   d.msg = i===0 ? "Vorlage übernommen – die Buchungsbestätigung wird automatisch unten in die E-Mail eingefügt." : i===6 ? "Vorlage übernommen – das Angebot (Preis, Zahlung, Storno, Mietbedingungen) wird unten in die E-Mail eingefügt." : "Vorlage übernommen."; saveUi(); render();
@@ -2026,8 +2029,10 @@ function editorBooking(b){
     : b.status==="storniert" && b.erledigtDurch ? `<div class="check ok" style="margin-bottom:14px"><b>Erledigt</b><span>Der Gast hat am ${fD(b.abgelehntAm)} auf der Homepage zahlungspflichtig gebucht – diese unverbindliche Anfrage ist damit geschlossen. <button class="btn" style="margin-left:6px" data-act="goB" data-id="${esc(b.erledigtDurch)}">Zur Buchung</button></span></div>`
     : stornoVorlageOk(b) && b.gEmail && !stornoGesendet(b) && (b.abreise||"") >= todayISO()
       ? `<div class="check info" style="margin-bottom:14px"><b>Storniert</b><span>Der Gast hat noch keine Bestätigung der Stornierung bekommen. <button class="btn primary" style="margin-left:6px" data-act="prepStorno">Stornobestätigung vorbereiten</button></span></div>`
-    : ["bestaetigt","bezahlt"].includes(b.status) && !gesendet && b.abreise >= todayISO()
-      ? `<div class="check info" style="margin-bottom:14px"><b>Bestätigung</b><span>Noch keine E-Mail an den Gast verschickt. <button class="btn" style="margin-left:6px" data-act="prepConfirm">Bestätigungs-Mail vorbereiten</button></span></div>` : "";
+    : bestOffen(b)
+      ? `<div class="check warn" style="margin-bottom:14px"><b>Achtung</b><span>Der Gast hat noch keine Buchungsbestätigung bekommen – die Buchung ist erst bei euch bestätigt.
+         <span style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn primary" data-act="prepConfirm">Bestätigung an den Gast senden …</button><button class="btn" data-act="bestAnders">Schon anders verschickt</button></span>
+         <span class="hint" style="display:block;margin-top:6px">Als PDF anhängen? Unter „E-Mails“ beim Antwortfeld „Anhang …“ wählen und das Häkchen „Buchungsbestätigung unten in die E-Mail einfügen“ abwählen.</span></span></div>` : "";
   const payBox = !isPlat(b) && !b._draft && b.status==="bestaetigt" ? (([ns,nl])=>`<div class="check info" style="margin-bottom:14px"><b>Zahlung</b><span>Status „Bestätigt“ – sobald das Geld da ist: <button class="btn" style="margin-left:6px" data-act="setSt" data-id="${b.id}" data-st="${ns}">${nl}</button></span></div>`)(payNext(b)) : "";
   if(sub==="uebersicht") body = warnOv + gastBox(b) + stepBox + (mbTop?meldeBox(b):"") + payBox + `<div class="cards2"><div><h3>Geld und Urlaubskonto</h3>${zettel(b)}</div><div><h3>Was euch bleibt</h3><div id="bEcon">${econBox(b)}</div></div></div>
      ${b._draft?"":sperrBox(b)}
@@ -2194,6 +2199,7 @@ function viewUebersicht(v){
   { const q=Math.floor(new Date().getMonth()/3); const qs=`${y}-${String(q*3+1).padStart(2,"0")}-01`; const qe=addDays(`${y}-${String(q*3+3).padStart(2,"0")}-01`,32).slice(0,7)+"-01"; const d=new Date(); if(d.getMonth()%3===0 && d.getDate()<=10){ const pq=addDays(qs,-1).slice(0,7); todo.push(`<button class="todo" data-act="openSec" data-k="oGb"><b>Quartal abgeschlossen</b> Gästebeitrag für das Quartal bis ${pq.slice(0,4)}-${pq.slice(5)} mit dem Abführungsbescheid der Gemeinde abgleichen (Tabelle unten)</button>`); } }
   Object.entries(S.gbuch||{}).filter(([,g])=>g&&g.status==="neu").forEach(([,g])=>todo.push(`<button class="todo hpneu" data-act="openSec" data-k="oGbuch"><b>Gästebuch-Eintrag prüfen</b> ${esc(g.name||"")}: „${esc(String(g.text||"").slice(0,70))}${String(g.text||"").length>70?"…":""}“${g.test?" (Test)":""}</button>`));
   { const nu=postUngelesen(); if(nu.length){ const [,m0]=nu[0]; todo.unshift(`<button class="todo hpneu" data-tab="nachrichten"><b>${nu.length===1?"Neue Nachricht":nu.length+" neue Nachrichten"}</b> ${esc(m0.name||m0.von||"")}: ${esc(m0.betreff||"")}${nu.length>1?" …":""}</button>`); } }
+  S.bookings.filter(bestOffen).forEach(b=>todo.unshift(`<button class="todo hpneu" data-act="goB" data-id="${b.id}"><b>Bestätigung noch nicht verschickt</b> ${esc(bookingLabel(b))} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: Der Gast hat noch keine Buchungsbestätigung bekommen</button>`));
   S.invoices.filter(i=>i.status==="entwurf").forEach(i=>todo.push(`<button class="todo" data-act="goI" data-id="${i.id}"><b>Rechnungsentwurf</b> ${esc((i.empf||{}).firma||(i.empf||{}).name||"")} festschreiben</button>`));
   const ys=Object.keys(by).sort(); const mx=Math.max(1,...ys.map(k=>by[k].b));
   const grp={}; L.filter(x=>x.b.anreise>=`${py}-01-01` && x.d.brutto>0 && x.d.p!=="Privat").forEach(({d})=>{ const k=d.p==="Airbnb"?`Airbnb (${d.modell==="neu"?"neues":"altes"} Modell)`:d.p; const o=grp[k]??={c:0,n:0,g:0,f:0,net:0,p:d.p}; o.c++; o.n+=d.nOcc; o.g+=d.brutto; o.f+=d.geb; o.net+=d.netto; });
@@ -2628,6 +2634,7 @@ document.addEventListener("click", async ev=>{
     case "vbFrei": S.ui.subB="mails"; useTemplate(b, 3); break;
     case "vbZusage": if(arm(t,"Wirklich? Dann wie eine Buchung bestätigen")){ b.unverbindlich=false; b.zusageManuell=todayISO(); b.vertragDatum=todayISO(); b._dirty=true; b._touched=true; save(); ru(); toast("Jetzt wie eine Buchung prüfen und bestätigen"); } break;
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
+    case "bestAnders": if(arm(t,"Wirklich schon beim Gast?")){ b.bestVersandt=todayISO(); b._dirty=true; b._touched=true; rr(); toast("Vermerkt – Hinweis ausgeblendet"); } break;
     case "prepStorno": S.ui.subB="mails"; useTemplate(b, 5); break;
     case "prepAngebot": if(!b.angebotBis){ b.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||3); b._dirty=true; b._touched=true; rr(); } S.ui.subB="mails"; useTemplate(b, 6); break;
     case "confirmB": case "declineB": confirmOpen(b, a==="declineB"?"nein":"ja"); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
