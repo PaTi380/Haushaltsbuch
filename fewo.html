@@ -902,32 +902,6 @@ async function deleteBooking(v){
 /* Rechnungsnummern über eine Transaktion vergeben, damit nie zwei Geräte dieselbe Nummer nehmen */
 function numbered(fn){ return store.transact(COLV+"/rechnungen", cur=>{ if(cur && Array.isArray(cur.r)){ S.invoices = mergeById(cur.r, S.invoices); } const next=Math.max(num(cur&&cur.next)||0, num(S.nextInvoiceNo)||1); const used=fn(next); S.nextInvoiceNo=next+used; const data={r:clean(S.invoices), next:S.nextInvoiceNo}; lastW[COLV+"/rechnungen"]=JSON.stringify(data); return {data, result:next}; }); }
 
-/* ================= KI (gleicher Zugang wie im Haushaltsbuch: privat/ki) ================= */
-async function kiAsk(prompt){
-  if(!store.fb) throw {message:"Im Testmodus gibt es keine KI. Bitte über das Haushaltsbuch-Projekt anmelden."};
-  const s=await store.fs.doc("privat/ki").get(); const c=s.exists?s.data():{};
-  if(!c.key) throw {message:"Kein KI-Zugang eingerichtet (im Haushaltsbuch: Einstellungen → KI-Zugang)."};
-  if(c.anbieter==="gemini"){ const first=c.model||"gemini-3.8-flash"; const list=[first,...["gemini-3.8-flash","gemini-3.7-flash","gemini-3.6-flash","gemini-3.5-flash"].filter(x=>x!==first)]; let last=null;
-    for(let i=0;i<list.length;i++){ if(i) await new Promise(r=>setTimeout(r,800));
-      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(list[i])+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.2,maxOutputTokens:4096,responseMimeType:"application/json"}})});
-      if([429,500,503,404].includes(r.status)){ last={message:"Gemini ist gerade überlastet. Bitte gleich nochmal versuchen."}; continue; }
-      if(!r.ok){ let m=""; try{ m=(await r.json())?.error?.message||""; }catch(_){} throw {message:m||("Fehler "+r.status)}; }
-      const j=await r.json(); const tx=(j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||"").join(""); if(tx.trim()) return tx; last={message:"Gemini hat keine Antwort geliefert."}; }
-    throw last||{message:"Gemini ist gerade nicht erreichbar."}; }
-  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:c.model||"claude-sonnet-5",max_tokens:1500,messages:[{role:"user",content:prompt}]})});
-  if(!r.ok){ let m=""; try{ m=(await r.json())?.error?.message||""; }catch(_){} throw {message:m||("Fehler "+r.status)}; }
-  const j=await r.json(); return (j.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("");
-}
-function kiPrompt(text){ return `Du liest EINE Ferienwohnungs-Buchung aus kopiertem Text (Booking.com, Airbnb oder privat). Heute ist ${fD(todayISO())}.
-Antworte NUR mit JSON: {"plattform":"Booking.com"|"Airbnb"|"Privat","anreise":"JJJJ-MM-TT"|null,"abreise":"JJJJ-MM-TT"|null,"erwachsene":Zahl|null,"kinder":Zahl|null,"name":"Name des Gastes"|null,"gesamtpreis":Zahl|null,"kommissionspflichtig":Zahl|null,"auszahlung":Zahl|null,"storniert":true|false,"stornierbar":true|false|null,"unsicher":["feldname"],"hinweis":"ein kurzer Satz"}
-Regeln: Booking.com: gesamtpreis = "Gesamtpreis der Buchung"; kommissionspflichtig = "Kommissionspflichtiger Betrag". Airbnb: gesamtpreis = vom Gast bezahlt für die Nächte (ohne Servicegebühr für Gäste); auszahlung = "Du erhältst". Privat: gesamtpreis = Betrag vom Gast.
-stornierbar=false bei "nicht stornierbar"/ohne kostenlose Stornierung. erwachsene = nur Erwachsene, kinder = Anzahl Kinder. Fehlendes Jahr ergänzen und in unsicher. Zahlen mit Punkt. Nichts erfinden.
-
-Text:
-"""
-${text.slice(0,6000)}
-"""`; }
-function parseJson(t){ const a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<a) throw {message:"Die KI hat unerwartet geantwortet."}; try{ return JSON.parse(t.slice(a,b+1)); }catch(_){ return JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,"$1")); } }
 
 /* ================= Laden ================= */
 let renderPending=false;
@@ -1927,12 +1901,10 @@ function viewBookings(v){
   const b = curB(); const years=[...new Set(S.bookings.map(x=>(x.anreise||"").slice(0,4)).filter(Boolean))].sort().reverse();
   v.innerHTML = `<div class="split"><div class="col stack">
     <div class="panel newbk"><h3>Neue Buchung</h3>
-      <textarea id="kiText" rows="3" placeholder="Buchungsbestätigung von Booking.com oder Airbnb hier einfügen – die KI füllt die Felder aus."></textarea>
-      <div class="toolbar" style="margin:8px 0 0"><button class="btn primary" data-act="kiRead">Auslesen</button><span class="sp"></span><button class="btn" data-act="newB">Von Hand</button></div>
-      <div class="hint" id="kiMsg"></div></div>
+      <div class="toolbar" style="margin:8px 0 0"><button class="btn primary" data-act="newB">Neue Buchung eintragen</button></div></div>
     <div><div class="listhead"><h2>Buchungen</h2><select id="bFilter" aria-label="Auswahl"><option value="kommend"${(S.ui.bFilter||"kommend")==="kommend"?" selected":""}>Kommende</option>${years.map(y=>`<option${S.ui.bFilter===y?" selected":""}>${y}</option>`).join("")}<option value="alle"${S.ui.bFilter==="alle"?" selected":""}>Alle</option></select></div>
     <div class="list" id="bList">${listBookings()}</div></div></div>
-    <div class="col">${b?editorBooking(b):`<div class="panel empty">Wähle links eine Buchung. Neue Buchungen von Booking.com oder Airbnb fügst du oben als Text ein; Anfragen von der Homepage erscheinen von selbst (gelb); andere Gäste ohne Plattform legst du „von Hand“ an. Für Homepage-Buchungen entstehen hier Bestätigung, E-Mails und Rechnung.</div>`}</div></div>`;
+    <div class="col">${b?editorBooking(b):`<div class="panel empty">Wähle links eine Buchung. Neue Buchungen von Booking.com, Airbnb oder privat trägst du oben mit „Neue Buchung eintragen“ ein; Anfragen von der Homepage erscheinen von selbst (gelb). Für Homepage-Buchungen entstehen hier Bestätigung, E-Mails und Rechnung.</div>`}</div></div>`;
 }
 function listBookings(){ const l=filteredBookings(); if(!l.length) return `<div class="empty">Keine Buchungen in dieser Auswahl.</div>`;
   return l.map(b=>{ const d=hbD(b); return `<button class="item${b.status==="storniert"?" off":""}${hpNeu(b)?" hpneu":""}" data-act="selB" data-id="${b.id}" aria-selected="${b.id===S.ui.selB}">
@@ -1990,7 +1962,7 @@ function editorBooking(b){
       <button class="btn" data-act="mkInv">Rechnung erstellen</button>
       ${direct?`<button class="btn" data-act="dupB">Gast erneut buchen</button>`:""}
       ${canDel?`<button class="btn danger" data-act="delB">Löschen</button>`:""}`}</div>
-    ${b._draft?`<div class="note">${esc(b._kiHint||"Neue Buchung: Daten prüfen, dann „Buchung speichern“. Erst dann landet sie im Haushaltsbuch und auf dem Urlaubskonto.")}</div>`:""}
+    ${b._draft?`<div class="note">${esc("Neue Buchung: Daten prüfen, dann „Buchung speichern“. Erst dann landet sie im Haushaltsbuch und auf dem Urlaubskonto.")}</div>`:""}
     <div class="subtabs">${tabs.map(([k,l])=>`<button data-act="subB" data-v="${k}" aria-current="${sub===k}">${l}</button>`).join("")}</div>
     ${body}</div>`;
 }
@@ -2120,7 +2092,7 @@ function viewUebersicht(v){
   const next = S.bookings.filter(b=>!b._draft && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.abreise>=T).sort((a,b)=>a.anreise.localeCompare(b.anreise)).slice(0,6);
   const todo = []; S.bookings.filter(b=>!b._draft && !isPlat(b) && OFFEN.includes(b.status)).forEach(b=>todo.push(`<button class="todo${hpNeu(b)?" hpneu":""}" data-act="goB" data-id="${b.id}"><b>${esc(bookingLabel(b))}</b>${b.status==="angebot"?(b.angebotBis&&b.angebotBis<todayISO()?" Angebot abgelaufen – verlängern oder zurückziehen (Zeitraum ist wieder frei)":angebotGesendet(b)?` Angebot gesendet – wartet auf Zusage bis ${fD(b.angebotBis)}`:" Angebot noch nicht gesendet"):b.unverbindlich?" Unverbindliche Anfrage über die Homepage: beantworten (Zeitraum frei → Link zum Buchen, sonst Absage)":b.quelle==="homepage"?" Neue Buchung über die Homepage: prüfen und mit „✓ Buchung bestätigen“ bestätigen":" Anfrage: prüfen und mit „✓ Buchung bestätigen“ bestätigen"} · ${fD(b.anreise)}</button>`));
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && !b.meldeOk && b.anreise>=T && b.anreise<=addDays(T,3)).forEach(b=>{ const frist=addDays(b.anreise,-1); todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>${frist<T?"Meldeschein überfällig":"Meldeschein"}</b> ${esc(bookingLabel(b))}, Anreise ${fD(b.anreise)}: Online-Check-in bis ${fD(frist)} – im AVS-Portal prüfen und in der Buchung abhaken</button>`); });
-  platFremd().forEach(f=>todo.push(`<button class="todo" data-act="goN" data-d="${f.a}"><b>Neu bei ${esc(f.label)}?</b> ${fD(f.a)}–${fD(f.b)} ist dort belegt, aber hier noch nicht eingetragen – Buchung per Screenshot eintragen (oder es ist nur eine Sperre direkt bei ${esc(f.label)})</button>`));
+  platFremd().forEach(f=>todo.push(`<button class="todo" data-act="goN" data-d="${f.a}"><b>Neu bei ${esc(f.label)}?</b> ${fD(f.a)}–${fD(f.b)} ist dort belegt, aber hier noch nicht eingetragen – Buchung eintragen (oder es ist nur eine Sperre direkt bei ${esc(f.label)})</button>`));
   S.bookings.forEach(b=>{ const ps=platStorno(b); if(ps) todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Storniert?</b> ${esc(bookingLabel(b))} ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: bei ${ps.q} nicht mehr belegt – prüfen und hier auf „Storniert“ setzen</button>`); });
   S.bookings.filter(b=>platKonflikt(b).length).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Achtung</b> ${esc(bookingLabel(b))} ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: bei ${[...new Set(platKonflikt(b).map(e=>PLAT_QNAME[e.q]))].join(" und ")} inzwischen belegt – nicht bestätigen, absagen</button>`));
   ["booking","airbnb"].forEach(q=>{ const x=PLAT[q]; if(x && !x.aus && x.ok===false) todo.push(`<button class="todo" data-act="goSet" data-sec="eAbgleich"><b>Kalender-Abgleich</b> Kalender von ${PLAT_QNAME[q]} konnte nicht abgerufen werden – Link in den Einstellungen prüfen</button>`); });
@@ -2210,7 +2182,7 @@ function viewKalender(v){
     <details class="mini"><summary>Was bedeuten Farben und Balken?</summary><p class="hint" style="margin:4px 0 0">Gelbe Balken: Anfragen von der Homepage, die noch zu beantworten sind (gestreift = unverbindlich, blockiert nichts). Gelb hinterlegte Tage: Feiertage in Rheinland-Pfalz und der niederländische Koningsdag, zur Preisplanung. Belegt sind die Nächte von Anreise bis zum Tag vor der Abreise. „Geschlossen“ und „Eigennutzung“ gelten für die Nächte vom ersten bis zum letzten Tag (Anreise ab dem Tag danach möglich); sie werden bei Buchungen als Überschneidung gemeldet und erinnern ans Sperren bei Booking.com und Airbnb.</p></details></div>
    <div class="panel"><h3>${fD(sel,"de",true)}${sel===T?' <span class="pill acc">Heute</span>':''}${holidays(+sel.slice(0,4))[sel]?` <span class="pill warn">${esc(holidays(+sel.slice(0,4))[sel])}</span>`:""}</h3>
     ${selB.length?`<div class="list" style="margin-bottom:12px">${selB.map(b=>`<button class="item" data-act="goB" data-id="${b.id}"><span class="t"><i class="dot ch-${b.channel}"></i>${esc(bookingLabel(b))}</span>${stPill(b)}<span class="s">${b.anreise===sel?(sel===T?"Anreise heute":"Anreise an diesem Tag"):b.abreise===sel?(sel===T?"Abreise heute":"Abreise an diesem Tag"):"Gäste im Haus"} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}</span></button>`).join("")}</div>`:`<p class="hint">Keine Gäste.</p>`}
-    ${FR.filter(f=>f.a<=sel && f.b>sel).map(f=>`<div class="check warn" style="margin:0 0 12px"><b>${esc(f.label)}</b><span>${fD(f.a).slice(0,6)}–${fD(f.b)} ist bei ${esc(f.label)} belegt, steht hier aber noch nicht. Neue Buchung? Dann per Screenshot eintragen – danach verschwindet dieser Block. Ist es nur eine Sperre direkt bei ${esc(f.label)}, tragt sie hier als „Geschlossen“ ein.</span></div>`).join("")}
+    ${FR.filter(f=>f.a<=sel && f.b>sel).map(f=>`<div class="check warn" style="margin:0 0 12px"><b>${esc(f.label)}</b><span>${fD(f.a).slice(0,6)}–${fD(f.b)} ist bei ${esc(f.label)} belegt, steht hier aber noch nicht. Neue Buchung? Dann eintragen – danach verschwindet dieser Block. Ist es nur eine Sperre direkt bei ${esc(f.label)}, tragt sie hier als „Geschlossen“ ein.</span></div>`).join("")}
     ${selN.map(n=>`<div class="noteitem nt-${(NOTE_ART[n.art]||NOTE_ART.notiz)[1]}"><div><b>${(NOTE_ART[n.art]||NOTE_ART.notiz)[0]}</b>${n.bis&&n.bis!==n.d?` · ${fD(n.d).slice(0,6)}–${fD(n.bis)}`:""}<div>${esc(n.t).replace(/\n/g,"<br>")}</div>${(()=>{ const z=zuSperre(n); return z?`<div class="nsp">${z.plats.map(k=>`<label class="chk"><input type="checkbox" data-nsp="${k}" data-id="${n.id}" ${(n.sperre||{})[k]?"checked":""}> bei ${PLAT_NAME[k]} gesperrt</label>`).join("")}</div>`:""; })()}</div><span class="sp"></span><button class="btn" data-act="noteEdit" data-id="${n.id}">Bearbeiten</button><button class="btn danger" data-act="noteDel" data-id="${n.id}">Löschen</button></div>`).join("")}
     <form id="noteForm" onsubmit="return false" class="noteform"><h3>${edit?"Eintrag bearbeiten":"Neuer Eintrag"}</h3><div class="grid">
       <label class="f${pick==="von"?" pick":""}" for="n_d">Von<input id="n_d" type="date" value="${esc(nf.d)}" data-pick="von"></label>
@@ -2406,7 +2378,7 @@ function viewSettings(v){ const s=S.settings;
      ${F("Export-Link von Booking.com","icalImpBooking",s.icalImpBooking,{wide:true,ph:"https://ical.booking.com/v1/export?t=…",hint:PLAT.booking&&!PLAT.booking.aus?platQText("booking"):""})}
      ${F("Export-Link von Airbnb","icalImpAirbnb",s.icalImpAirbnb,{wide:true,ph:"https://www.airbnb.de/calendar/ical/….ics?s=…",hint:PLAT.airbnb&&!PLAT.airbnb.aus?platQText("airbnb"):""})}
     </div>
-    <p class="hint" style="margin:6px 0 8px">Der Server holt beide Kalender alle 10 Minuten und noch einmal, sobald ein Gast auf der Homepage anfragt. Dann seht ihr neue Booking- und Airbnb-Buchungen hier schon als grauen Block „eintragen“, bevor ihr den Screenshot eingetragen habt, die Homepage sperrt sie sofort, und das Programm meldet „Storniert?“, wenn eine eingetragene Buchung dort nicht mehr steht. Vor dem Bestätigen einer Homepage-Anfrage warnt es, wenn der Zeitraum dort inzwischen belegt ist.</p>
+    <p class="hint" style="margin:6px 0 8px">Der Server holt beide Kalender alle 10 Minuten und noch einmal, sobald ein Gast auf der Homepage anfragt. Dann seht ihr neue Booking- und Airbnb-Buchungen hier schon als grauen Block „eintragen“, bevor ihr sie eingetragen habt, die Homepage sperrt sie sofort, und das Programm meldet „Storniert?“, wenn eine eingetragene Buchung dort nicht mehr steht. Vor dem Bestätigen einer Homepage-Anfrage warnt es, wenn der Zeitraum dort inzwischen belegt ist.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" data-act="platAbruf"${PLAT.lauf?" disabled":""}>Jetzt abrufen</button><span class="hint">${esc(platText())}</span></div>
     <details class="mini"${url?"":" open"}><summary>Anleitung zum Einrichten (einmalig am PC)</summary><p class="hint" style="margin:4px 0 8px">
      <b>Booking.com:</b> Extranet → „Preise &amp; Verfügbarkeit“ → „Kalender synchronisieren“ (oder oben im Extranet danach suchen). Dort „Kalender importieren“/„Kalender verbinden“: eure Adresse aus Schritt 1 einfügen, Name „Vulkaneifeloase“, speichern. Auf derselben Seite unter „Kalender exportieren“ den Link kopieren und oben bei „Export-Link von Booking.com“ einfügen.<br>
@@ -2499,22 +2471,6 @@ function onField(ev){
 }
 function arm(btn, label){ if(btn.classList.contains("armed")) return true; btn.classList.add("armed"); const old=btn.textContent; btn.textContent=label; setTimeout(()=>{ btn.classList.remove("armed"); btn.textContent=old; }, 3500); return false; }
 function newDraft(extra){ const nb=newBooking(); Object.assign(nb, extra||{}); nb._draft=true; nb.id = "a-"+uid(); S.bookings.push(nb); S.ui.selB=nb.id; S.ui.subB="daten"; S.ui.tab="buchungen"; return nb; }
-async function kiRead(btn){
-  const tx=($("#kiText").value||"").trim(), msg=$("#kiMsg"); if(tx.length<8){ msg.textContent="Bitte zuerst den Text der Buchungsbestätigung einfügen."; return; }
-  btn.disabled=true; msg.textContent="Die KI liest die Buchung … (bis zu einer Minute)";
-  try{ const r=parseJson(await kiAsk(kiPrompt(tx)));
-    if(r.storniert){ msg.innerHTML="<b>Die Buchung ist storniert.</b> Nichts übernommen."; btn.disabled=false; return; }
-    const p=normPlat(r.plattform); const ch = p==="Booking.com"?"booking":p==="Airbnb"?"airbnb":"direkt";
-    const nb = newDraft({ channel:ch, status: ch==="direkt"?"anfrage":"bestaetigt", anreise:r.anreise||"", abreise:r.abreise||"", erw:r.erwachsene??2, kinder:r.kinder??0, gName:r.name||"",
-      preis: r.gesamtpreis!=null?String(r.gesamtpreis):(ch==="direkt"&&r.auszahlung!=null?String(r.auszahlung):""), auszahlung: ch==="airbnb"&&r.auszahlung!=null?String(r.auszahlung):"",
-      kommPfl: ch==="booking"&&r.kommissionspflichtig!=null?String(r.kommissionspflichtig):"", stoTage: r.stornierbar===false?"0":"", saunaOpt: ch==="direkt" });
-    nb._kiHint = "Von der KI ausgelesen. Bitte prüfen" + ((r.unsicher||[]).length?` (unsicher: ${(r.unsicher||[]).join(", ")})`:"") + ", dann „Buchung speichern“." + (r.hinweis?" "+r.hinweis:"");
-    const dup = S.bookings.find(b=>!b._draft && b.id!==nb.id && b.anreise===nb.anreise && b.abreise===nb.abreise && b.channel===nb.channel);
-    if(dup) nb._kiHint = "Achtung: Eine Buchung mit diesen Daten gibt es schon. " + nb._kiHint;
-    $("#kiText").value=""; S.ui.subB="uebersicht"; deferRender();
-  }catch(e){ msg.textContent = e.message || "Das Auslesen hat nicht geklappt. Bitte von Hand eintragen."; }
-  btn.disabled=false;
-}
 /* Handy (Liste über dem Inhalt): nach Auswahl zum Inhalt scrollen */
 function zuDetail(){ if(!matchMedia("(max-width:900px)").matches) return; const d=document.querySelector(".split > .col:last-child"); if(d) d.scrollIntoView({behavior:"smooth",block:"start"}); }
 /* Kalender: Formularwerte vor dem Neuzeichnen merken (sonst gehen Text/Art verloren), Tage per Klick (Von → „Bis“ → Tag) oder Maus-Ziehen wählen */
@@ -2538,7 +2494,6 @@ document.addEventListener("click", async ev=>{
   const ru = ()=>{ saveUi(); const y=window.scrollY; render(); window.scrollTo(0,y); };
   switch(a){
     case "newB": newDraft({}); ru(); break;
-    case "kiRead": kiRead(t); break;
     case "selB": S.ui.selB=t.dataset.id; ru(); zuDetail(); break;
     case "goB": S.ui.selB=t.dataset.id; S.ui.tab="buchungen"; S.ui.subB="uebersicht"; ru(); window.scrollTo(0,0); break;
     case "setSt": { const x=S.bookings.find(q=>q.id===t.dataset.id); if(!x || !STATUS[t.dataset.st]) break; x.status=t.dataset.st; x._dirty=true; x._touched=true; save(); ru(); toast(`Status: ${STATUS[x.status][0]}`); break; }
@@ -2551,7 +2506,7 @@ document.addEventListener("click", async ev=>{
       const dup = S.bookings.find(x=>!x._draft && x.id!==b.id && x.status!=="storniert" && x.anreise===b.anreise && x.abreise===b.abreise && x.channel===b.channel);
       if(dup && !arm(t,"Gibt es schon – trotzdem speichern?")) break;
       if(!dup && overlaps(b).length && !arm(t,"Überschneidung – trotzdem speichern?")) break;
-      delete b._draft; delete b._kiHint; b._touched=true; b._dirty=true; S.ui.subB="uebersicht"; rr(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?"Gespeichert – jetzt bei Booking und Airbnb sperren":isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
+      delete b._draft; b._touched=true; b._dirty=true; S.ui.subB="uebersicht"; rr(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?"Gespeichert – jetzt bei Booking und Airbnb sperren":isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
     case "dropDraft": S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break;
     case "dupB": { const nb=newDraft(extOf(b)); Object.assign(nb,{ anreise:"", abreise:"", status:"anfrage", zahlFrist:"", saunaTage:0, vertragDatum:todayISO(), stoTage:"", spO:"", uO:"", auszahlung:"", kommPfl:"", extras:[] }); delete nb.beispiel; ru(); toast("Gast übernommen – Daten eintragen"); break; }
     case "delB": if(arm(t,"Wirklich löschen?")){ if(b._draft){ S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break; }
