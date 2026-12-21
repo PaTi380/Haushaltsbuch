@@ -70,36 +70,9 @@ $('#f-fw').onsubmit=async e=>{e.preventDefault();const i=fwPreview();if(!i){$('#
   const nb={...i,id:'a-'+uid(),src:'app',created:new Date().toISOString()};const d=fwD(nb);
   await fwSaveAll([...all,nb]);
   await saveUrlaub(u=>{u.e.push({d:d.ud,b:d.urlaub,t:d.p,fid:nb.id});});
-  $('#f-fw').reset();fwStornoDefault(true);$('#fw-text').value='';fwPreview();
+  $('#f-fw').reset();fwStornoDefault(true);fwPreview();
   $('#fw-msg').innerHTML=`<b class="pos">Gespeichert.</b> ${esc(d.p)} ${dDE(d.a)}–${dDE(d.ab)}. Urlaubskonto: ${eur(d.urlaub)} am ${dDE(d.ud)}.`;};
-function fwPrompt(){return `Du bekommst eine Nachricht zur Ferienwohnung. Heute ist ${dDE(TODAY)}.
-Bestehende Buchungen (Anreise | Abreise | Plattform | Erwachsene | Kinder | Kontonetto | bar extra):
-${fwList().filter(b=>b.a>=dAdd(TODAY,-120)).map(b=>`${b.a} | ${b.ab} | ${b.p} | ${b.erw??''} | ${b.ki??''} | ${num(b.netto)} | ${b.bar?num(b.bar):''}`).join('\n')}
-
-Entscheide zuerst: Ist es eine NEUE Buchung oder eine ÄNDERUNG an einer bestehenden Buchung aus der Liste (z. B. mehr Gäste, bar bezahlt, Abreise verschoben, storniert)?
-Bei ÄNDERUNG antworte NUR mit JSON: {"art":"aenderung","anreise":"JJJJ-MM-TT aus der Liste","plattform":"wie in der Liste","erwachsene":Zahl|null,"kinder":Zahl|null,"abreise":"JJJJ-MM-TT"|null,"bar":Zahl|null,"storniert":true|false,"storno_bezahlt":true|false,"bar_aufs_urlaubskonto":true|"voll"|false|null,"notiz":"kurze Notiz"}  (storno_bezahlt=true, wenn storniert wurde, das Geld aber trotzdem kommt, weil nicht mehr kostenlos storniert werden konnte – dann storniert=false; bar = Betrag, der zusätzlich bar vor Ort gezahlt wird; bar_aufs_urlaubskonto: true = Bargeld wie die Auszahlung aufteilen (Spartopf, Urlaubskonto); "voll" = Bargeld komplett aufs Urlaubskonto ohne Spartopf-Abzug; false, wenn der Barbetrag NICHT aufs Urlaubskonto soll; nur geänderte Felder, sonst null. Setze jede Anweisung des Textes um, die zu einem dieser Felder passt.)
-Bei NEUER Buchung antworte wie folgt, mit "art":"neu".
-Du liest EINE Ferienwohnungs-Buchung aus (Screenshots oder kopierter Text) (Booking.com, Airbnb oder privat).
-Antworte NUR mit JSON: {"art":"neu","plattform":"Booking.com"|"Airbnb"|"Privat"|"unbekannt","anreise":"JJJJ-MM-TT"|null,"abreise":"JJJJ-MM-TT"|null,"erwachsene":Zahl|null,"kinder":Zahl|null,"gesamtpreis":Zahl|null,"kommissionspflichtig":Zahl|null,"auszahlung":Zahl|null,"gebuehr":Zahl|null,"storniert":true|false,"stornierbar":true|false|null,"unsicher":["feldname"],"hinweis":"ein kurzer Satz"}
-Regeln: Booking.com: gesamtpreis = "Gesamtpreis der Buchung"; kommissionspflichtig = "Kommissionspflichtiger Betrag"; gebuehr = "Kommission". Airbnb: gesamtpreis = vom Gast bezahlt für die Nächte (ohne Servicegebühr für Gäste); auszahlung = "Du erhältst"; gebuehr = Servicegebühr für Gastgeber positiv. Privat: auszahlung = Betrag vom Gast.
-stornierbar=false bei "nicht stornierbar"/ohne kostenlose Stornierung. erwachsene = nur Erwachsene, kinder = Anzahl Kinder (Kleinkinder/Babys mitzählen). Fehlendes Jahr ergänzen und in unsicher. Zahlen mit Punkt. Nichts erfinden.`;}
-async function fwAuslesen(opts,btn,textIn){const msg=$('#fw-shotmsg');btn.disabled=true;msg.textContent='Die KI liest die Buchung … (bis zu einer Minute)';
-  try{const r=await sampleFn.json(fwPrompt()+(textIn?'\n\nText:\n"""\n'+textIn.slice(0,6000)+'\n"""':''),{...opts,modelTier:'default'});
-    if(r.art==='aenderung'){const a={art:'buchung',anreise:r.anreise,plattform:r.plattform,erwachsene:r.erwachsene,kinder:r.kinder,abreise:r.abreise,bar:r.bar,storniert:!!r.storniert&&!r.storno_bezahlt,stoBez:!!r.storno_bezahlt,notiz:r.notiz,barUrlaub:r.bar_aufs_urlaubskonto};
-      msg.innerHTML=`<b>Änderung erkannt:</b> ${qDescribe(a)} <button type="button" class="btn sm" id="fw-chok">Bestätigen</button> <button type="button" class="btn sec sm" id="fw-chno">Verwerfen</button>`;fwPending=a;btn.disabled=false;return;}
-    if(r.storniert){msg.innerHTML='<b class="neg">Die Buchung ist storniert.</b> Nichts übernommen.';btn.disabled=false;return;}
-    const p=normPlat(r.plattform);if(PLATS.includes(p))$('#fw-p').value=p;fwStornoDefault(true);if(r.stornierbar===false){$('#fw-sto').value=0;$('#fw-sto').dataset.auto='0';}
-    if(r.anreise)$('#fw-a').value=r.anreise;if(r.abreise)$('#fw-ab').value=r.abreise;if(r.erwachsene!=null)$('#fw-erw').value=r.erwachsene;$('#fw-ki').value=r.kinder??'';
-    $('#fw-ges').value=r.gesamtpreis??'';$('#fw-bet').value=p==='Booking.com'?(r.kommissionspflichtig??''):(r.auszahlung??'');
-    $$('#f-fw .unsure').forEach(x=>x.classList.remove('unsure'));const map={anreise:'#fw-a',abreise:'#fw-ab',erwachsene:'#fw-erw',gesamtpreis:'#fw-ges',kommissionspflichtig:'#fw-bet',auszahlung:'#fw-bet'};(r.unsicher||[]).forEach(k=>{const el=map[k]&&$(map[k]);if(el)el.classList.add('unsure');});
-    fwPreview();msg.innerHTML=`<b>Ausgelesen.</b> Bitte prüfen und speichern${(r.unsicher||[]).length?' (gelb = unsicher)':''}.${r.hinweis?' '+esc(r.hinweis):''}`;
-  }catch(e){msg.textContent=e?.code==='no_key'||e?.code==='api_error'?(e.message||'KI-Zugang fehlt. Einstellungen → KI-Zugang.'):e?.code==='not_granted'?'Auslesen nicht erlaubt. Bitte von Hand eintragen.':e?.code==='rate_limited'?'Gerade zu viele Anfragen, bitte gleich nochmal.':'Das Auslesen hat nicht geklappt. Bitte nochmal oder von Hand eintragen.';}
-  btn.disabled=false;}
-$('#fw-readtext').onclick=async()=>{const tx=$('#fw-text').value.trim();if(tx.length<8){$('#fw-shotmsg').textContent='Bitte zuerst die Buchung eintragen.';return;}$('#fw-qprev').innerHTML='';
-  /* 1. ohne KI erkennen (Änderungen, Urlaubskonto, …) 2. keine neue Buchung => allgemeine KI 3. sonst Buchung auslesen */
-  if(qLocal(tx)||(!qIsNewBooking(tx)&&tx.length<250&&!/(booking|airbnb|privat)\b.*\b(bis|erhältst)\b/i.test(tx))){await qRun(tx,$('#fw-shotmsg'),$('#fw-qprev'),$('#fw-readtext'));return;}if(!sampleFn){$('#fw-shotmsg').textContent='Auslesen ist in dieser Ansicht nicht verfügbar.';return;}await fwAuslesen({},$('#fw-readtext'),tx);};
-
-let fwOpen=null,fwAll=false,fwPending=null;
+let fwOpen=null,fwAll=false;
 function rFewo(){
   fwLabels();if(!$('#fw-prev').innerHTML)fwPreview();
   const all=fwList();const y=String(now.getFullYear()),py=String(now.getFullYear()-1);
@@ -164,11 +137,7 @@ $('#fw-table').addEventListener('click',async e=>{const rk=e.target.closest('[da
   const s=e.target.closest('[data-fwstorno]');if(!s)return;e.stopPropagation();if(!s.dataset.armed){s.dataset.armed=1;s.textContent='Wirklich stornieren?';s.classList.add('danger');return;}
   await fwUpdate({id:s.dataset.fwstorno},{storniert:true});},true);
 
-$('#fw-shotmsg').addEventListener('click',async e=>{if(e.target.id==='fw-chno'){fwPending=null;$('#fw-shotmsg').textContent='Verworfen.';return;}
-  if(e.target.id!=='fw-chok'||!fwPending)return;e.target.disabled=true;const a=fwPending;fwPending=null;
-  const r=await fwUpdate({a:a.anreise,p:a.plattform},{erw:a.erwachsene,ki:a.kinder,ab:a.abreise,bar:a.bar==null?undefined:a.bar,notiz:a.notiz||undefined,storniert:a.storniert,barUrlaub:a.barUrlaub,...(a.stoBez?{stoBez:true}:{})});
-  if(r){$('#fw-text').value='';$('#fw-shotmsg').innerHTML=a.storniert?'<b class="pos">Buchung als storniert markiert.</b> Sie bleibt ausgegraut in der Liste, der Urlaubskonto-Eintrag ist entfernt.':`<b class="pos">Gespeichert.</b> Urlaubskonto jetzt ${eur(r.nw.urlaub)} (vorher ${eur(r.old.urlaub)}), Gästebeitrag ${eur(r.nw.gb)}.`;fwOpen=(fwList().find(b=>b.a===a.anreise)||{}).id||null;rFewo();}
-  else $('#fw-shotmsg').innerHTML='<b class="neg">Diese Buchung habe ich nicht gefunden.</b> Bitte Anreisedatum prüfen.';});
+
 
 /* Zettel: Beträge antippen und von Hand ändern */
 $('#fw-table').addEventListener('click',e=>{const z=e.target.closest('.zed');if(!z)return;e.stopPropagation();const inp=document.createElement('input');inp.className='zin';inp.inputMode='decimal';inp.value=z.dataset.v;inp.dataset.zf=z.dataset.zf;inp.dataset.fid=z.dataset.fid;inp.dataset.orig=z.dataset.v;z.replaceWith(inp);inp.focus();inp.select();},true);
