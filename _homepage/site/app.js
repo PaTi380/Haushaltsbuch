@@ -90,7 +90,10 @@ function setPreise(x){ if(!x||typeof x!=="object") return false; let ch=false;
 /* Zahlen in festen Texten an die Preise anpassen (alle Sprachen) */
 function zahlenTexte(){ const nn=x=>{const s=String(x); return L===1?s:s.replace(".",",");};
   const sub=(k,f)=>$$(`[data-t="${k}"]`).forEach(el=>{ let i=0; el.innerHTML=el.innerHTML.replace(/\d+(?:[.,]\d+)?/g,m=>f(i++,m)); });
-  sub("r_nr_d",(i,m)=>i===0?nn(P.nonref):m); sub("r_week",(i,m)=>i===0?nn(P.weeklyAb):m);
+  sub("r_nr_d",(i,m)=>i===0?nn(P.nonref):m);
+  /* Wochenpreis: Ersparnis pro Nacht gegenüber kürzeren Aufenthalten (2 Erwachsene, flexible Rate) */
+  { const w=P.weeklyAb, k=privat(2,2,w-1,false)/(w-1), g=privat(2,2,w,false)/w, pr=Math.floor((1-g/k)*100);
+    $$('[data-t="r_week"]').forEach(el=>{ el.innerHTML = pr>0 ? t("wk_t",{n:w,p:pr}) : el.innerHTML.replace(/\d+/,w); }); }
   sub("s_pn",(i,m)=>i===0?nn(P.sauna.length):i===1?nn(P.saunaFolgetag):m); }
 
 /* ---------- Belegung: vom Server (echte Buchungen + geschlossene Zeiträume), sonst Beispielbelegung ---------- */
@@ -197,6 +200,9 @@ function msRows(q){ const r=(a,b)=>`<div class="msr"><span>${a}</span><span>${b}
    +(q.nr||q.late ? r(t("ms_sto"),`${M(q.sto)}${q.hund?" "+t("ms_plusdog"):""} <span class="small">· ${t("ms_nofree")}</span>`) : r(t("ms_free"),t("ms_until",{d:fmtDn(q.free)}))+r(t("ms_after"),M(q.sto)+(q.hund?" "+t("ms_plusdog"):"")))
    +r(t("ms_pay"),q.due?t("ms_pay_d",{d:fmtDn(q.due)}):t("ms_pay_now"))
    +`<p class="small msf">${t("ms_foot")}${q.hund?" "+t("ms_foot_dog"):""}</p>`; }
+function wkTip(q){ const w=P.weeklyAb; if(q.n<w-3||q.n>=w) return ""; const b=add(S.a,w); if(!nightsFree(S.a,b)) return "";
+  const A=q.A, Pp=q.Pp, p0=privat(A,Pp,q.n,q.nr), p1=privat(A,Pp,w,q.nr), mehr=p1-p0; if(mehr<=0) return "";
+  return `<div class="wktip"><p class="small" style="margin:0 0 8px">${t("wk_tip",{n:w,m:M(mehr),p1:M(r2(p1/w)),p0:M(r2(p0/q.n))})}</p><button type="button" class="btn ghost" data-wk7="${b}" style="min-height:40px">${t("wk_btn",{n:w})}</button></div>`; }
 function renderSum(){
   const q=quote(), el=$("#sum");
   { const n=nights(), x=$("#r_nr_d"); if(x&&n){ const A=S.erw, Pp=S.erw+S.kind, sp=r2(privat(A,Pp,n,false)-privat(A,Pp,n,true)); if(sp>0) x.textContent=t("nr_save",{p:M(sp)}); } }
@@ -217,10 +223,12 @@ function renderSum(){
   </table>
   ${q.Pp>3?`<p class="small" style="margin-top:8px">${t("p4")}</p>`:""}
   ${eautoOn()?`<p class="small">${t("eauto")}</p>`:""}
+  ${wkTip(q)}
   <div class="mstab">${msRows(q)}</div>`;
   if(S.sauna>q.n){S.sauna=q.n; $("#o_sauna").value=q.n;}
 }
 
+$("#sum").addEventListener("click",e=>{ const x=e.target.closest("[data-wk7]"); if(!x||!S.a) return; S.b=x.dataset.wk7; renderCal(); renderSum(); });
 onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
   if(!q){err.textContent=t("e_dates"); go($("#buchen")); return;}
   if(!$("#nm").value.trim()){err.textContent=t("e_name"); $("#nm").focus(); return;}
