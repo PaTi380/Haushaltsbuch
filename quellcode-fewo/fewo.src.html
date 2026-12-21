@@ -1782,7 +1782,7 @@ function formBooking(b){
     ${plat?F(b.channel==="booking"?"Auszahlung / Netto (€)":"Du erhältst (€)","auszahlung",b.auszahlung,{dec:true,hint:"leer = mit Gebührensätzen berechnet"}):""}
     ${!plat&&b.status==="storniert_bezahlt"?F("Vom Gast tatsächlich erhalten (€)","erhalten",b.erhalten,{dec:true,hint:`leer = Stornopauschale ${money(c.stornoMax)} (${st.stornoProzent} %)`}):""}
     ${F("Saunatage genutzt","saunaTage",b.saunaTage,{type:"number",hint:plat?"wird als „vor Ort“ verbucht":""})}
-    ${plat?"":F("Kaution","kautionArt",b.kautionArt,{type:"select",options:[["keine","Keine"],["kaution","Kaution"]]})}
+    ${plat||b.kautionArt!=="kaution"?"":F("Kaution","kautionArt",b.kautionArt,{type:"select",options:[["keine","Keine"],["kaution","Kaution"]]})}
     ${!plat&&b.kautionArt==="kaution"?F("Kaution (€)","kautionBetrag",b.kautionBetrag,{dec:true})+F("Kaution zahlen","kautionZahlung",b.kautionZahlung,{type:"select",options:[["ueberweisung","mit dem Gesamtbetrag"],["bar","bar bei Anreise"]]}):""}
   </div>
   ${plat?"":`<div style="display:flex;flex-wrap:wrap;gap:8px 22px;margin:12px 0 0">${C("Sauna optional anbieten","saunaOpt",b.saunaOpt)} ${C("Hund als Ausnahme","hund",b.hund)}</div>`}
