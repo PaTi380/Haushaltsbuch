@@ -199,6 +199,7 @@ function msRows(q){ const r=(a,b)=>`<div class="msr"><span>${a}</span><span>${b}
    +`<p class="small msf">${t("ms_foot")}${q.hund?" "+t("ms_foot_dog"):""}</p>`; }
 function renderSum(){
   const q=quote(), el=$("#sum");
+  { const n=nights(), x=$("#r_nr_d"); if(x&&n){ const A=S.erw, Pp=S.erw+S.kind, sp=r2(privat(A,Pp,n,false)-privat(A,Pp,n,true)); if(sp>0) x.textContent=t("nr_save",{p:M(sp)}); } }
   $("#r_flex_d").textContent = S.a ? (add(S.a,-P.storno)<today ? t("flex_late") : t("flex_d",{d:fmtD(add(S.a,-P.storno))})) : t("flex_d0");
   /* Kurzfassung direkt über dem Buchungsknopf (auch am Handy, wo die Preisübersicht erst unter dem Formular steht) */
   const ms=$("#minisum");
@@ -365,7 +366,7 @@ document.addEventListener("click",e=>{ const d=e.target.closest("[data-mbde]"); 
   if(e.target.closest("[data-mbprint]")){ e.preventDefault(); try{window.print()}catch(x){} } });
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); if(!o) return; e.preventDefault(); const k=o.dataset.open;
   if(k==="mb") mbDraw();
-  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf<br>Deutschland</p><p>Telefon: <a href="tel:+4965969005132">06596 9005132</a><br>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p>`;
+  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf<br>Deutschland</p><p>${t("tel")}: <a href="tel:+4965969005132">06596 9005132</a><br>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p>`;
   if(k==="rules") $("#mbody").innerHTML=`<h3>${pick(["Hausregeln","House rules","Règlement intérieur","Huisregels"])}</h3>${window.T_DYN.rules.map(r=>`<p><b>${pick(r[0])}</b><br><span class="small">${pick(r[1])}</span></p>`).join("")}`;
   if(k==="ds") legalDraw("ds");
   openModal();});
