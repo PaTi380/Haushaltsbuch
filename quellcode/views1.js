@@ -371,5 +371,5 @@ $('#q-go').onclick=async()=>{const tx=$('#q-text').value.trim();const msg=$('#q-
   // Schnellweg: nur ein Betrag => Essen
   const only=parseNum(tx.replace(/^essen\s*/i,''));if(only!=null&&/^(essen\s*)?[\d.,\s€]+$/i.test(tx)){await addBudget('e',only);$('#q-text').value='';msg.innerHTML=`<b class="pos">${eur(only)} bei Essen abgezogen.</b>`;return;}
   // Neue Ferienwohnungs-Buchung => in den Reiter Ferienwohnung weiterreichen
-  if(!qLocal(tx)&&qIsNewBooking(tx)){msg.innerHTML='Neue Buchungen trägst du im <a href="fewo.html">Verwaltungsprogramm</a> ein (Text dort einfügen und „Auslesen“).';return;}
+  if(!qLocal(tx)&&qIsNewBooking(tx)){msg.innerHTML='Neue Buchungen trägst du im <a href="fewo.html">Verwaltungsprogramm</a> ein („Neue Buchung eintragen“).';return;}
   await qRun(tx,msg,$('#q-prev'),$('#q-go'));};
