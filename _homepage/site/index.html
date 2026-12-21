@@ -220,7 +220,7 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
 .sum{position:sticky;top:86px}.sum h3{margin-bottom:12px}.sum table{width:100%;border-collapse:collapse;font-size:15px}.sum td{padding:6px 0;vertical-align:top}.sum td:last-child{text-align:right;white-space:nowrap;padding-left:10px}
 .minisum{background:var(--soft);border-radius:12px;padding:12px 14px;margin:14px 0 10px;font-size:15px;line-height:1.45}.msh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;margin-bottom:6px}.msh span{color:var(--mute)}
 .msr{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:6px 0;border-top:1px solid var(--line)}.msr>span:first-child{color:var(--mute);flex:none}.msr>:last-child{text-align:right}.msr.tot{font-size:17px}.msr.tot>span:first-child{color:var(--ink);font-weight:700}.msf{margin:8px 0 0!important}.mstab{margin-top:10px;font-size:15px}
-.wktip{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sunsoft);border-left:3px solid var(--sun)}.sum .tot td{border-top:2px solid var(--ink);font-weight:700;font-size:19px;padding-top:10px}.sum .muted td{color:var(--mute);font-size:14px}.err{color:var(--sun);font-weight:700;font-size:14px;margin:6px 0}
+.wktip{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--sunsoft);border-left:3px solid var(--sun)}.req{color:var(--sun);font-weight:700}input.bad,select.bad{border-color:var(--sun);box-shadow:0 0 0 2px var(--sunsoft)}.sum .tot td{border-top:2px solid var(--ink);font-weight:700;font-size:19px;padding-top:10px}.sum .muted td{color:var(--mute);font-size:14px}.err{color:var(--sun);font-weight:700;font-size:14px;margin:6px 0}
 .pay{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.pay span{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--mute)}
 @media(max-width:960px){.bk{grid-template-columns:minmax(0,1fr)}.sum{position:static}}
 @media(max-width:620px){.cal{grid-template-columns:minmax(0,1fr)}.cal .mon:nth-child(2){display:none}.row,.rates{grid-template-columns:minmax(0,1fr)}}
@@ -257,18 +257,19 @@ input,select,textarea{font:16px "Nunito Sans",sans-serif;color:var(--ink);backgr
           <div class="f"><b style="font-size:14px" data-t="k_sauna">Saunatage vorab buchen</b><div class="stepper"><button type="button" data-st="sauna" data-d="-1" aria-label="−">−</button><output id="o_sauna">0</output><button type="button" data-st="sauna" data-d="1" aria-label="+">+</button></div></div>
           <p class="small" data-t="k_sauna_h">Weitere Tage können Sie auch spontan vor Ort nutzen. Bitte eigene Saunahandtücher mitbringen.</p>
           <label class="chk"><input type="checkbox" id="beruf"><span data-t="k_beruf">Beruflicher Aufenthalt (Rechnung auf Firma, kein Gästebeitrag)</span></label>
-          <label class="f" id="firmaw" hidden><span data-t="k_firma">Firma und Rechnungsadresse</span><input id="firma" autocomplete="organization"></label>
+          <label class="f" id="firmaw" hidden><span data-t="k_firma">Firma und Rechnungsadresse</span><span class="req" aria-hidden="true"> *</span><input id="firma" autocomplete="organization" required></label>
           <div id="nurbuch"><label class="chk"><input type="checkbox" id="stamm"><span data-t="k_stamm">Wir waren schon einmal bei Ihnen zu Gast</span></label>
           <label class="f"><span data-t="k_ankunft">Ungefähre Ankunftszeit</span><select id="ankunft"><option>17:00</option><option>18:00</option><option>19:00</option><option>20:00</option><option>21:00</option><option>22:00</option></select></label></div>
         </div>
         <div class="step"><h3 data-t="k_s4">4 · Ihre Angaben</h3>
           <div class="row">
-            <label class="f"><span data-t="k_name">Vor- und Nachname</span><input id="nm" autocomplete="name" required></label>
-            <label class="f"><span data-t="k_mail">E-Mail</span><input id="em" type="email" autocomplete="email" required></label>
-            <label class="f"><span data-t="k_tel">Telefon</span><input id="tel" type="tel" autocomplete="tel"></label>
+            <label class="f"><span data-t="k_name">Vor- und Nachname</span><span class="req" aria-hidden="true"> *</span><input id="nm" autocomplete="name" required></label>
+            <label class="f"><span data-t="k_mail">E-Mail</span><span class="req" aria-hidden="true"> *</span><input id="em" type="email" autocomplete="email" required></label>
+            <label class="f"><span data-t="k_tel">Telefon</span><span class="req" aria-hidden="true"> *</span><input id="tel" type="tel" autocomplete="tel" required></label>
             <label class="f"><span data-t="k_land">Land</span><select id="land"><option>Deutschland</option><option>Nederland</option><option>België</option><option>France</option><option>Luxembourg</option><option data-t="k_other">Anderes Land</option></select></label>
           </div>
-          <div class="row adr3"><label class="f"><span><span data-t="k_str">Straße und Hausnummer</span><span id="adr_opt" hidden data-t="k_adr_opt"> (optional)</span></span><input id="str" autocomplete="address-line1" required></label><label class="f plz"><span data-t="k_plz">PLZ</span><input id="plz" autocomplete="postal-code" required></label><label class="f"><span data-t="k_ort">Ort</span><input id="ort" autocomplete="address-level2" required></label></div>
+          <div class="row adr3"><label class="f"><span><span data-t="k_str">Straße und Hausnummer</span><span class="req" id="adr_req" aria-hidden="true"> *</span><span id="adr_opt" hidden data-t="k_adr_opt"> (optional)</span></span><input id="str" autocomplete="address-line1" required></label><label class="f plz"><span data-t="k_plz">PLZ</span><span class="req" aria-hidden="true"> *</span><input id="plz" autocomplete="postal-code" required></label><label class="f"><span data-t="k_ort">Ort</span><span class="req" aria-hidden="true"> *</span><input id="ort" autocomplete="address-level2" required></label></div>
+          <p class="small" data-t="k_req" style="margin:0 0 8px">* Pflichtangaben – ohne sie können wir Ihre Buchung nicht annehmen.</p>
           <label class="f"><span data-t="k_msg">Nachricht an uns (optional)</span><textarea id="msg" rows="3"></textarea></label>
         </div>
         <div class="step"><h3 data-t="k_s5">5 · Buchen</h3>

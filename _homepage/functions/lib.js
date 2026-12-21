@@ -233,6 +233,7 @@ function pruefeAnfrage(body, today, Q = P) {
   /* Beim zahlungspflichtigen Buchen braucht es eine Postanschrift (Storno, Schäden, Kaution); bei der unverbindlichen Anfrage nicht */
   const A = adresse(f);
   if (!vb && (A.str.length < 3 || A.plz.length < 3 || A.ort.length < 2)) return e("adr");
+  if (!vb && txt(f.tel, 40).replace(/\D/g, "").length < 6) return e("tel");          /* Telefon Pflicht beim Buchen (Tills Wunsch 21.12.2026) */
   const d = { vb, lang, a, b, n, erw, kind, sauna, nr, name, email, beruf, firma: beruf ? firma : "",
     tel: txt(f.tel, 40), land: txt(f.land, 60), adr: A.adr, str: A.str, plz: A.plz, ort: A.ort, msg: txt(f.msg, 2000, true),
     hund: f.hund === true, eauto: f.eauto === true, stamm: f.art !== "frage" && f.stamm === true, ankunft: f.art !== "frage" && ANK.includes(f.ankunft) ? f.ankunft : "",

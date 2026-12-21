@@ -229,12 +229,16 @@ function renderSum(){
 }
 
 $("#sum").addEventListener("click",e=>{ const x=e.target.closest("[data-wk7]"); if(!x||!S.a) return; S.b=x.dataset.wk7; renderCal(); renderSum(); });
-onSend("#bform",()=>{ const err=$("#berr"); const q=quote();
+$$("#bform input,#bform select").forEach(x=>x.addEventListener("input",()=>x.classList.remove("bad")));
+const telOk=v=>(v.replace(/\D/g,"").length>=6);
+onSend("#bform",()=>{ const err=$("#berr"); const q=quote(); $$("#bform .bad").forEach(x=>x.classList.remove("bad"));
+  const bad=(id,k)=>{ const x=$("#"+id); err.textContent=t(k); x.classList.add("bad"); try{x.scrollIntoView({block:"center"})}catch(_){} x.focus({preventScroll:true}); };
   if(!q){err.textContent=t("e_dates"); go($("#buchen")); return;}
-  if(!$("#nm").value.trim()){err.textContent=t("e_name"); $("#nm").focus(); return;}
-  if(!/^\S+@\S+\.\S+$/.test($("#em").value.trim())){err.textContent=t("e_mail"); $("#em").focus(); return;}
-  if($("#beruf").checked&&!$("#firma").value.trim()){err.textContent=t("e_firma"); $("#firma").focus(); return;}
-  if(!artF()){ const lk=[["str",3],["plz",3],["ort",2]].find(([k,n])=>$("#"+k).value.trim().length<n); if(lk){err.textContent=t("e_adr"); $("#"+lk[0]).focus(); return;} }
+  if($("#nm").value.trim().length<2){bad("nm","e_name"); return;}
+  if(!/^\S+@\S+\.\S+$/.test($("#em").value.trim())){bad("em","e_mail"); return;}
+  if(!artF()&&!telOk($("#tel").value)){bad("tel","e_tel"); return;}
+  if($("#beruf").checked&&$("#firma").value.trim().length<2){bad("firma","e_firma"); return;}
+  if(!artF()){ const lk=[["str",3],["plz",3],["ort",2]].find(([k,n])=>$("#"+k).value.trim().length<n); if(lk){bad(lk[0],"e_adr"); return;} }
   if(!artF()&&(!$("#agb").checked||!$("#wid").checked)){err.textContent=t("e_agb"); return;}
   err.textContent=""; if(HAS_API) sendBooking(q); else if(artF()) showFrage(q,{total:q.total},{a:S.a,b:S.b},""); else showDone(q);});
 
@@ -249,7 +253,7 @@ async function sendBooking(q){ const err=$("#berr"), btn=$("#bsend"), frage=artF
   btn.disabled=false; updArt();
   if(r.ok && frage){ showFrage(q,r,{a:S.a,b:S.b},body.email); $("#msg").value=""; loadBusy(); return; }   /* Auswahl bleibt stehen – so kann der Gast gleich buchen */
   if(r.ok){ const S0={a:S.a,b:S.b}; showReal(q,r,S0,body.email); S.a=null; S.b=null; S.sauna=0; $("#o_sauna").value=0; $("#msg").value=""; renderCal(); renderSum(); loadBusy(); return; }
-  const E={belegt:"e_busy",dates:"e_dates",email:"e_mail",name:"e_name",firma:"e_firma",agb:"e_agb",preis:"e_preis",adr:"e_adr"};
+  const E={belegt:"e_busy",dates:"e_dates",email:"e_mail",name:"e_name",firma:"e_firma",agb:"e_agb",preis:"e_preis",adr:"e_adr",tel:"e_tel"};
   err.textContent = r.status===429 ? t("e_limit") : t(E[r.err]||"e_net");
   if(r.err==="belegt"){ S.a=null; S.b=null; loadBusy(); }
   if(r.err==="preis") loadBusy();   /* holt die neuen Preise; die Auswahl bleibt, der Gast sieht den neuen Gesamtpreis */
