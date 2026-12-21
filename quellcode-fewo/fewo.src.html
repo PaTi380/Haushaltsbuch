@@ -1123,7 +1123,7 @@ async function postHolen(manuell){
   POSTRUN=false; if(manuell) deferRender(); }
 /* Zitat („Am … schrieb“, „>“-Zeilen) abtrennen – gleiche Regel wie ohneZitat im Server (lib.js) */
 function postKurz(text){ const z=String(text||"").split("\n");
-  const i=z.findIndex((l,k)=> (k>0 && /^\s*>/.test(l)) || /^(Am|On|Op|Le) .{6,160}(schrieb|wrote|schreef|écrit)[^\n]{0,80}:?\s*$/i.test(l)
+  const i=z.findIndex((l,k)=> (k>0 && /^\s*>/.test(l)) || /^(Am|On|Op|Le) .{6,160}(schrieb|wrote|schreef|écrit)[^\n]{0,80}:?\s*$/i.test(l) || /^.{0,120}<[^<>\s]+@[^<>\s]+>.{0,20}\b(schrieb|wrote|schreef|a écrit)\b/i.test(l)
     || /^-{2,}\s*(Original(nachricht| Message)|Ursprüngliche Nachricht|Oorspronkelijk bericht|Message d'origine)/i.test(l)
     || (/^(Von|From|Van|De):\s.+@/.test(l) && /^(Gesendet|Sent|Verzonden|Envoyé|Date|Datum):/i.test(z[k+1]||"")));
   return i>0 ? {kurz:z.slice(0,i).join("\n").trim(), zitat:true} : {kurz:String(text||"").trim(), zitat:false}; }

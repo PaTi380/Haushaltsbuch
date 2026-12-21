@@ -298,3 +298,5 @@ console.log("Alle Tests bestanden.");
   assert.strictEqual(L.postZuordnen("gast@example.org", ext, "2027-03-01"), "a1");   /* nach beiden Aufenthalten: der letzte */
 }
 console.log("Posteingang-Tests bestanden.");
+assert.strictEqual(L.ohneZitat("Ja bitte\n\nVulkaneifeloase <info@example.org> schrieb am Mo., 21. Dez.\n2026, 21:48:\n\n> Guten Tag").kurz, "Ja bitte");
+console.log("Zitat-Test (Gmail) bestanden.");

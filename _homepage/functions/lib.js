@@ -287,6 +287,7 @@ function ohneZitat(text) {
   const z = String(text || "").split("\n");
   const start = z.findIndex((l, i) => /^\s*>/.test(l) && (z.slice(i).filter(x => x.trim()).every(x => /^\s*>/.test(x) || x.trim().length < 3) || i > 0)
     || /^(Am|On|Op|Le) .{6,160}(schrieb|wrote|schreef|écrit)[^\n]{0,80}:?\s*$/i.test(l)
+    || /^.{0,120}<[^<>\s]+@[^<>\s]+>.{0,20}\b(schrieb|wrote|schreef|a écrit)\b/i.test(l)
     || /^-{2,}\s*(Original(nachricht| Message)|Ursprüngliche Nachricht|Oorspronkelijk bericht|Message d'origine)/i.test(l)
     || /^(Von|From|Van|De):\s.+@/.test(l) && /^(Gesendet|Sent|Verzonden|Envoyé|Date|Datum):/i.test(z[i + 1] || ""));
   if (start <= 0) return { kurz: String(text || "").trim(), zitat: false };
