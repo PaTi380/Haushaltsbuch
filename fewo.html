@@ -320,6 +320,7 @@ h3{font-family:var(--f-display);font-size:15px;margin:0 0 10px;font-weight:700}
 .todo.todo2{display:flex;align-items:center;gap:8px;padding:0;cursor:default}.todo2 .tmain{flex:1;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:9px 12px;cursor:pointer}.todo2 .btn{margin-right:8px;white-space:nowrap;padding:5px 10px;font-size:13px}
 .item .t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .s{grid-column:1/-1;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.post{border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;background:var(--paper)}.post.neu{border-left:4px solid var(--warn)}.post>summary{cursor:pointer;list-style:none}.post>summary::-webkit-details-marker{display:none}.post .pbet{margin-top:2px}.post.neu .pbet{font-weight:700}.ptext{margin:10px 0 4px;line-height:1.55;overflow-wrap:anywhere}.pzit>summary{cursor:pointer;color:var(--muted);font-size:13px}.tabbadge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--warn);color:#fff;font-size:11.5px;font-weight:700;line-height:18px;text-align:center}
 .pill{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
 .pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.err{background:var(--err-soft);color:var(--err)} .pill.acc{background:var(--accent-soft);color:var(--accent)}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:var(--r);cursor:pointer;font-weight:600;font-size:14px}
@@ -665,6 +666,7 @@ const store = (()=>{
       set: (p,d)=> fs.doc(p).set(clean(d)).catch(e=>{ throw err(e); }),
       merge: (p,d)=> fs.doc(p).set(clean(d),{merge:true}).catch(e=>{ throw err(e); }),
       get: async p => { const s=await fs.doc(p).get(); return s.exists?s.data():null; },
+      del: p => fs.doc(p).delete().catch(e=>{ throw err(e); }),
       transact: (p,fn)=> fs.runTransaction(async t=>{ const r=fs.doc(p); const s=await t.get(r); const {data,result}=fn(s.exists?s.data():null); t.set(r, clean(data)); return result; }).catch(e=>{ throw err(e); }),
       setField: async (p,path,v)=>{ const r=fs.doc(p); const val = v===undefined ? firebase.firestore.FieldValue.delete() : clean(v);
         try{ await r.update(new firebase.firestore.FieldPath(...path), val); }
@@ -682,6 +684,7 @@ const store = (()=>{
     set: async (p,d)=>{ D[p]=clean(d); persist(); setTimeout(emit,0); },
     merge: async (p,d)=>{ D[p]=deepMerge(D[p], clean(d)); persist(); setTimeout(emit,0); },
     get: async p => D[p]?clean(D[p]):null,
+    del: async p => { delete D[p]; persist(); setTimeout(emit,0); },
     transact: async (p,fn)=>{ const {data,result}=fn(D[p]?clean(D[p]):null); D[p]=clean(data); persist(); setTimeout(emit,0); return result; },
     setField: async (p,path,v)=>{ D[p]=D[p]||{}; let o=D[p]; for(let i=0;i<path.length-1;i++){ o=o[path[i]]=o[path[i]]||{}; } if(v===undefined) delete o[path[path.length-1]]; else o[path[path.length-1]]=clean(v); persist(); setTimeout(emit,0); },
     empty: ()=> Object.keys(D).length===0, seed: d=>{ D=clean(d); persist(); }
@@ -691,7 +694,7 @@ const store = (()=>{
 /* ================= Zustand ================= */
 const UIKEY = "vulkaneifeloase-ui";
 function loadUi(){ try{ return Object.assign({tab:"uebersicht"}, JSON.parse(localStorage.getItem(UIKEY)||"{}")); }catch(_){ return {tab:"uebersicht"}; } }
-let S = { settings: defaultSettings(), ext:{}, gbuch:{}, bookings:[], invoices:[], nextInvoiceNo:6, garages:[], notes:[], fw:{}, einst:{}, urlaub:{start:0,e:[]}, ui: loadUi(), loaded:{}, err:"" };
+let S = { settings: defaultSettings(), ext:{}, gbuch:{}, post:{}, postSt:{}, bookings:[], invoices:[], nextInvoiceNo:6, garages:[], notes:[], fw:{}, einst:{}, urlaub:{start:0,e:[]}, ui: loadUi(), loaded:{}, err:"" };
 function saveUi(){ try{ localStorage.setItem(UIKEY, JSON.stringify(S.ui)); }catch(_){} }
 function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("on"),2000); }
 function showErr(e){ const perm = e && e.code==="permission_denied";
@@ -922,7 +925,7 @@ function demoSeed(){
 function boot(){
   if(!store.fb && store.empty && store.empty()) demoSeed();
   const need = ["fewo","einst","urlaub","vset","vbu","vre","vga","vka"];
-  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); handleHash(); platStart(); } else if(S.loaded.ready){ scheduleRender(); } };
+  const done = k => { S.loaded[k]=true; if(!S.loaded.ready && need.every(x=>S.loaded[x])){ S.loaded.ready=true; applyRates(); rebuildBookings(); render(); publishBelegung(); handleHash(); platStart(); postStart(); } else if(S.loaded.ready){ scheduleRender(); } };
   const onErr = e => { showErr(e); };
   store.listenCol("fewo", m=>{ S.fw=m||{}; if(S.loaded.ready) rebuildBookings(); done("fewo"); }, onErr);
   store.listenDoc("config/einstellungen", d=>{ S.einst=d||{}; applyRates(); done("einst"); }, onErr);
@@ -931,6 +934,8 @@ function boot(){
   store.listenDoc(COLV+"/buchungen", d=>{ S.ext=(d&&d.m)||{}; Object.entries(S.ext).forEach(([k,v])=>lastExt[k]=JSON.stringify(v)); if(S.loaded.ready) rebuildBookings(); done("vbu"); }, onErr);
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
   store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenCol("fewopost", m=>{ S.post=m||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenDoc("homepage/posteingang", d=>{ S.postSt=d||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/gaestebuch", d=>{ S.gbuch=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/garagen", d=>{ if(d){ lastW[COLV+"/garagen"]=JSON.stringify(clean(d)); S.garages=d.g||[]; } done("vga"); }, onErr);
   store.listenDoc(COLV+"/kalender", d=>{ if(d){ let list = d.m ? Object.values(d.m) : (d.n||[]); if(!d.m && d.n && d.n.length){ /* alte Form einmalig umziehen */ const m={}; d.n.forEach(n=>{ n.id=n.id||uid(); m[n.id]=n; }); store.set(COLV+"/kalender", {m}).catch(()=>{}); list=Object.values(m); }
@@ -1361,6 +1366,87 @@ function kalText(){ if(KAL.lauf) return "Gleiche ab …"; if(!KAL.am) return "";
    Geschlossen/Eigennutzung; keine Plattformbuchungen, keine offenen Anfragen). Import: der Server holt alle 10 Minuten (und vor jeder Homepage-Anfrage) die Export-Kalender von Booking/Airbnb
    (icalImpBooking/icalImpAirbnb) → PLAT über POST /api/plattformen. Daraus: graue Blöcke „noch eintragen“, Hinweis „storniert?“ und Warnung vor dem
    Bestätigen einer Homepage-Anfrage. Eigene Einträge kommen über die Plattformen als „Echo“ zurück – PLAT.eigene (letzte 12 h) filtert sie heraus. */
+/* ================= Nachrichten: Posteingang info@ (Tills Wunsch 21.12.2026) =================
+   Der Server holt alle 10 Minuten neue Mails aus info@ (nur lesen) nach fewopost/<id> und ordnet sie über die Absender-Adresse einer Buchung zu.
+   Hier: Liste, Lesen, Zuordnen, Antworten (über das Antwortfeld = info@), Löschen (nur im Verwaltungsprogramm, nicht im Postfach). */
+const POST_API = MAIL_API.replace(/mail$/, "post");
+let POSTRUN = false, postGestartet = false; const POSTOPEN = new Set();
+function postStart(){ if(postGestartet) return; postGestartet=true; setTimeout(()=>postHolen(false), 2500); setInterval(()=>postHolen(false), 10*60e3); }
+const postListe = () => Object.entries(S.post||{}).filter(([,m])=>m && m.am).sort((a,b)=>String(b[1].am).localeCompare(String(a[1].am)));
+const postUngelesen = () => postListe().filter(([,m])=>!m.gelesen);
+const postErrText = e => ({login:"Anmeldung am Postfach info@ fehlgeschlagen – Passwort im Secret Manager prüfen", nopass:"Kein Postfach-Passwort hinterlegt", netz:"Postfach nicht erreichbar", limit:"Zu viele Abrufe – bitte kurz warten", server:"Fehler auf dem Server"})[e] || ("Fehler: "+e);
+async function postHolen(manuell){
+  if(POSTRUN) return;
+  let tok=null; try{ tok = store.fb ? (store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null) : (window.__mailTestToken||null); }catch(_){}
+  if(!tok){ if(manuell) toast("Nicht angemeldet – Abruf nicht möglich"); return; }
+  POSTRUN=true; if(manuell) deferRender();
+  try{ const r=await fetch(POST_API,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:"{}"});
+    const j=await r.json().catch(()=>({ok:false,err:"server"}));
+    if(manuell) toast(j.ok ? (j.neu ? `${j.neu} neue ${j.neu===1?"Nachricht":"Nachrichten"}` : "Keine neuen Nachrichten") : postErrText(j.err||"server")); }
+  catch(_){ if(manuell) toast("Abruf nicht möglich (keine Verbindung)"); }
+  POSTRUN=false; if(manuell) deferRender(); }
+/* Zitat („Am … schrieb“, „>“-Zeilen) abtrennen – gleiche Regel wie ohneZitat im Server (lib.js) */
+function postKurz(text){ const z=String(text||"").split("\n");
+  const i=z.findIndex((l,k)=> (k>0 && /^\s*>/.test(l)) || /^(Am|On|Op|Le) .{6,160}(schrieb|wrote|schreef|écrit)[^\n]{0,80}:?\s*$/i.test(l)
+    || /^-{2,}\s*(Original(nachricht| Message)|Ursprüngliche Nachricht|Oorspronkelijk bericht|Message d'origine)/i.test(l)
+    || (/^(Von|From|Van|De):\s.+@/.test(l) && /^(Gesendet|Sent|Verzonden|Envoyé|Date|Datum):/i.test(z[k+1]||"")));
+  return i>0 ? {kurz:z.slice(0,i).join("\n").trim(), zitat:true} : {kurz:String(text||"").trim(), zitat:false}; }
+const nl2br = t => esc(t).replace(/\n/g,"<br>");
+function postBuchungOpts(sel){ const T=todayISO();
+  const list=S.bookings.filter(b=>!b._draft && b.abreise>=addDays(T,-120)).sort((a,b)=>String(b.anreise).localeCompare(String(a.anreise))).slice(0,60);
+  if(sel && !list.some(b=>b.id===sel)){ const x=S.bookings.find(b=>b.id===sel); if(x) list.unshift(x); }
+  return `<option value="">– keiner Buchung zugeordnet –</option>`+list.map(b=>`<option value="${esc(b.id)}"${b.id===sel?" selected":""}>${fD(b.anreise).slice(0,6)}–${fD(b.abreise)} · ${esc(bookingLabel(b))}</option>`).join(""); }
+function postCard(id, m, mitBuchung=true){
+  const z=postKurz(m.text), bk=m.bid ? S.bookings.find(b=>b.id===m.bid) : null, auf=POSTOPEN.has(id);
+  return `<details class="post${m.gelesen?"":" neu"}" data-post="${esc(id)}"${auf?" open":""}>
+   <summary><span class="hint">${fDT(m.am)}</span>${m.gelesen?"":` <span class="pill warn">neu</span>`}${m.art==="kontakt"?` <span class="pill">Kontaktformular</span>`:""}${m.test?` <span class="pill">Test</span>`:""}
+     <div><b>${esc(m.name||m.von||"")}</b>${m.name?` <span class="hint">${esc(m.von||"")}</span>`:""}${mitBuchung&&bk?` · <span class="pill acc">${esc(bookingLabel(bk))} ${fD(bk.anreise).slice(0,6)}</span>`:""}</div>
+     <div class="pbet">${esc(m.betreff||"(ohne Betreff)")}${auf?"":` <span class="hint">– ${esc(z.kurz.replace(/\s+/g," ").slice(0,90))}${z.kurz.length>90?"…":""}</span>`}</div></summary>
+   <div class="ptext">${z.kurz?nl2br(z.kurz):`<span class="hint">(kein Text)</span>`}</div>
+   ${z.zitat?`<details class="pzit"><summary>Ganzen Verlauf zeigen</summary><div class="ptext">${nl2br(m.text)}</div></details>`:""}
+   ${(m.anh||[]).length?`<p class="hint" style="margin:6px 0">📎 ${m.anh.map(a=>esc(a.name)).join(", ")} – Anhänge bitte im Postfach öffnen.</p>`:""}
+   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="postReply" data-id="${esc(id)}">Antworten</button>
+     ${mitBuchung&&bk?`<button class="btn" data-act="goB" data-id="${esc(bk.id)}">Zur Buchung</button>`:""}
+     <label class="f" style="margin:0;min-width:220px;flex:1">Buchung<select data-postbid="${esc(id)}">${postBuchungOpts(m.bid||"")}</select></label>
+     <button class="btn" data-act="postRead" data-id="${esc(id)}">${m.gelesen?"Als ungelesen markieren":"Als gelesen markieren"}</button>
+     <button class="btn" data-act="postDel" data-id="${esc(id)}">Löschen</button></div>
+  </details>`; }
+function postStatus(){ const st=S.postSt||{};
+  if(!st.stand) return `<span class="hint">Noch kein Abruf – „Jetzt abrufen“ tippen.</span>`;
+  if(st.ok===false) return `<span class="review">${esc(postErrText(st.err||""))} (${uhr(st.stand)})</span>`;
+  return `<span class="hint">Zuletzt abgerufen ${uhr(st.stand)} · alle 10 Minuten automatisch</span>`; }
+function viewNachrichten(v){
+  const f=S.ui.postF||"alle", all=postListe();
+  const list=all.filter(([,m])=> f==="neu" ? !m.gelesen : f==="ohne" ? !m.bid : true);
+  const leer = S.postSt && S.postSt.ok && !all.length;
+  v.innerHTML = `<div class="stack"><div class="card">
+   <div class="toolbar" style="margin:0;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Nachrichten</h2><span class="sp"></span>
+     <button class="btn" data-act="postAbruf"${POSTRUN?" disabled":""}>${POSTRUN?"Wird abgerufen …":"Jetzt abrufen"}</button>
+     <button class="btn" data-act="mailNew2">✉ Neue Nachricht</button></div>
+   <p class="hint" style="margin:6px 0 10px">E-Mails an info@fewo-vulkaneifeloase.de und Nachrichten aus dem Kontaktformular. Antworten gehen über info@ und erscheinen bei der Buchung unter „E-Mails“. Löschen entfernt eine Nachricht nur hier, nicht aus dem Postfach.</p>
+   <div>${postStatus()}</div>
+   <div class="seg" style="margin:12px 0 0">${[["alle","Alle"],["neu",`Ungelesen (${postUngelesen().length})`],["ohne","Ohne Buchung"]].map(([k,l])=>`<button data-act="postF" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
+  </div>
+  ${leer && (S.postSt.imPostfach||0)===0 ? `<div class="check info"><b>Postfach info@ ist leer</b><span>Wenn info@ bei IONOS an eure private Adresse weiterleitet, bleibt dort oft keine Kopie. Bitte bei IONOS in der Weiterleitung „Kopie im Postfach behalten“ einschalten – sonst sieht das Verwaltungsprogramm die Mails nicht.</span></div>`:""}
+  ${list.length ? list.slice(0,150).map(([id,m])=>postCard(id,m)).join("") : `<p class="hint">${f==="neu"?"Keine ungelesenen Nachrichten.":f==="ohne"?"Alle Nachrichten sind einer Buchung zugeordnet.":"Noch keine Nachrichten."}</p>`}
+  </div>`; }
+function postReply(id){ const m=(S.post||{})[id]; if(!m) return;
+  const bk=m.bid ? S.bookings.find(b=>b.id===m.bid) : null, l=bk ? (bk.lang||"de") : (["en","nl"].includes(m.lang)?m.lang:"de"), T=mailT(l);
+  const betr=/^(re|aw|antw|sv|wg)\s*:/i.test(m.betreff||"") ? m.betreff : (m.art==="kontakt" ? T("Ihre Nachricht an die Vulkaneifeloase","Your message to Vulkaneifeloase","Uw bericht aan de Vulkaneifeloase") : "Re: "+(m.betreff||""));
+  const nm=(bk&&bk.gName)||m.name||"";
+  const zit=postKurz(m.text).kurz.slice(0,1500).split("\n").map(x=>"> "+x).join("\n");
+  const d={ an:m.antwortAn||m.von||"", betreff:betr, text:`${T(`Guten Tag ${nm},`,`Dear ${nm||"guest"},`,`Beste ${nm||"gast"},`)}\n\n\n\n${mailSign(l)}\n\n${T("Am","On","Op")} ${fDT(m.am)} ${T("schrieb","wrote","schreef")} ${m.name||m.von}:\n${zit}`, kopie:true, files:[], msg:"" };
+  if(!m.gelesen) store.merge("fewopost/"+id,{gelesen:true}).catch(()=>{});
+  if(bk){ MAILDRAFT[bk.id]=d; S.ui.tab="buchungen"; S.ui.selB=bk.id; S.ui.subB="mails"; }
+  else { MAILDRAFT.frei=d; FREE_MAIL=true; S.ui.tab="uebersicht"; }
+  saveUi(); render(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },60); }
+/* geöffnete Nachricht = gelesen; offen/zu merken, damit das Neuzeichnen sie nicht zuklappt */
+document.addEventListener("toggle", ev=>{ const d=ev.target; if(!d || !d.matches || !d.matches("details.post")) return; const id=d.dataset.post;
+  if(d.open){ POSTOPEN.add(id); const m=(S.post||{})[id]; if(m && !m.gelesen){ m.gelesen=true; store.merge("fewopost/"+id,{gelesen:true}).catch(()=>toast("Konnte nicht als gelesen markieren")); } }
+  else POSTOPEN.delete(id); }, true);
+document.addEventListener("change", ev=>{ const t=ev.target; if(!t || !t.dataset || t.dataset.postbid===undefined) return; const id=t.dataset.postbid;
+  store.merge("fewopost/"+id,{bid:t.value||"", bidManuell:true}).then(()=>toast(t.value?"Der Buchung zugeordnet":"Zuordnung entfernt")).catch(()=>toast("Speichern nicht möglich")); });
+
 const PLAT_API = MAIL_API.replace(/mail$/, "plattformen"), PLAT_QNAME = {booking:"Booking", airbnb:"Airbnb"};
 let PLAT = {}, platGestartet = false;
 const icalUrl = () => S.settings.icalToken ? `${String(S.settings.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/api/kalender/${S.settings.icalToken}.ics` : "";
@@ -1442,7 +1528,7 @@ function composeHtml(key, b){
   const d=mailDraft(key,b);
   return `<div class="mailbox compose" id="compose">
    <div class="toolbar" style="margin:0"><h3 style="margin:0">${b?"Nachricht an den Gast":"Neue Nachricht"}</h3><span class="sp"></span>${b?"":`<button class="btn" data-act="mailClose">Schließen</button>`}</div>
-   <p class="hint" style="margin:6px 0 10px">Geht über info@fewo-vulkaneifeloase.de – eure private Adresse bleibt verborgen. Antworten des Gastes landen wieder bei info@ und damit in eurem Postfach.</p>
+   <p class="hint" style="margin:6px 0 10px">Geht über info@fewo-vulkaneifeloase.de – eure private Adresse bleibt verborgen. Antworten des Gastes landen wieder bei info@ und erscheinen hier unter „Nachrichten“.</p>
    ${composeFields(key, d)}
    <div class="toolbar" style="margin:0"><button class="btn primary" data-act="mailSend" data-k="${key}"${d.busy?" disabled":""}>${d.busy?"Wird gesendet …":"Über info@ senden"}</button><span class="hint" id="mailMsg_${key}" role="status">${esc(d.msg||"")}</span></div>
    ${mailLogHtml(key)}
@@ -1842,10 +1928,10 @@ async function copy(text){ try { await navigator.clipboard.writeText(text); toas
 const safeName = s => String(s||"").normalize("NFKD").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_").slice(0,40);
 
 /* ================= Ansicht ================= */
-const TABS = [["uebersicht","Übersicht"],["buchungen","Buchungen"],["kalender","Kalender"],["preise","Preise"],["rechnungen","Rechnungen"],["garage","Garage"],["einstellungen","Einstellungen"],["daten","Konto & Daten"]];
-function renderTabs(){ $("#tabs").innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${S.ui.tab===k}">${l}</button>`).join(""); }
+const TABS = [["uebersicht","Übersicht"],["nachrichten","Nachrichten"],["buchungen","Buchungen"],["kalender","Kalender"],["preise","Preise"],["rechnungen","Rechnungen"],["garage","Garage"],["einstellungen","Einstellungen"],["daten","Konto & Daten"]];
+function renderTabs(){ const nu=postUngelesen().length; $("#tabs").innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" aria-current="${S.ui.tab===k}">${l}${k==="nachrichten"&&nu?` <span class="tabbadge">${nu}</span>`:""}</button>`).join(""); }
 function render(){ if(!S.loaded.ready) return; renderTabs(); $("#frameNote").hidden = !IN_FRAME; $("#modeNote").hidden = store.fb; $("#backHb").hidden = !store.fb; const v=$("#view");
-  ({uebersicht:viewUebersicht, buchungen:viewBookings, kalender:viewKalender, preise:viewPreise, rechnungen:viewInvoices, garage:viewGarage, einstellungen:viewSettings, daten:viewData}[S.ui.tab]||viewBookings)(v); }
+  ({uebersicht:viewUebersicht, nachrichten:viewNachrichten, buchungen:viewBookings, kalender:viewKalender, preise:viewPreise, rechnungen:viewInvoices, garage:viewGarage, einstellungen:viewSettings, daten:viewData}[S.ui.tab]||viewBookings)(v); }
 
 const F = (label, path, val, opts={}) => {
   const id = "f_" + path.replace(/\W/g,"_");
@@ -1954,7 +2040,7 @@ function editorBooking(b){
   else if(sub==="daten") body = formBooking(b);
   else if(sub==="beleg") body = `<div class="toolbar"><span class="hint">Ein Blatt mit allen wichtigen Daten für eure Unterlagen und die Steuer. „Drucken / PDF“ → als PDF sichern.</span><span class="sp"></span>${IN_FRAME?"":`<button class="btn primary" data-act="print" data-kind="beleg">Drucken / PDF</button><button class="btn" data-act="word" data-kind="beleg">Word-Datei</button>`}</div><div class="sheetwrap"><div class="sheet doc" id="docOut">${docBeleg(b)}</div></div>`;
   else if(sub==="bestaetigung") body = checksHtml(checksBooking(b)) + `<p class="hint" style="margin:0 0 10px">Als PDF speichern und an die E-Mail „Buchungsbestätigung“ (unter „E-Mails“) anhängen. Das Datum oben ist der heutige Tag.</p>` + docToolbar("bestaetigung", b.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docBestaetigung(b)}</div></div>`;
-  else body = docToolbar("mails", b.lang, "", true) + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map((x,i)=>[x,i]).filter(([,i])=>(i!==3||OFFEN.includes(b.status)) && (i!==4||gbVorlageOk(b)) && (i!==5||stornoVorlageOk(b)) && (i!==6||b.status==="angebot")).map(([[t,txt],i])=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div>${i===4?gbVorlageHint(b):""}<pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
+  else body = docToolbar("mails", b.lang, "", true) + (()=>{ const pl=postListe().filter(([,m])=>m.bid===b.id); return pl.length?`<h3 style="margin:0 0 8px">Nachrichten vom Gast (${pl.length})</h3><div class="stack" style="margin-bottom:16px">${pl.slice(0,30).map(([id,m])=>postCard(id,m,false)).join("")}</div>`:""; })() + composeHtml(b.id, b) + `<h3 style="margin:18px 0 8px">Vorlagen</h3>` + mails(b).map((x,i)=>[x,i]).filter(([,i])=>(i!==3||OFFEN.includes(b.status)) && (i!==4||gbVorlageOk(b)) && (i!==5||stornoVorlageOk(b)) && (i!==6||b.status==="angebot")).map(([[t,txt],i])=>`<div class="mailbox"><div class="toolbar" style="margin:0"><h3 style="margin:0">${esc(t)}</h3><span class="sp"></span><button class="btn primary" data-act="mailUse" data-i="${i}">Ins Antwortfeld</button><button class="btn" data-act="copyMail" data-i="${i}">Text kopieren</button></div>${i===4?gbVorlageHint(b):""}<pre id="mail${i}">${esc(txt)}</pre></div>`).join("");
   const canDel = b._draft || !b.core || b.src==="app";
   return `<div class="panel">
     <div class="toolbar"><h2>${esc(bookingLabel(b))}</h2><span class="pill">${esc(CH_LABEL(b))}</span><span class="sp"></span>
@@ -2107,6 +2193,7 @@ function viewUebersicht(v){
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.abreise===T).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Abreise heute</b> ${esc(bookingLabel(b))}: Wohnung prüfen${!isPlat(b)||b.saunaOpt?", genutzte Saunatage eintragen":""}</button>`));
   { const q=Math.floor(new Date().getMonth()/3); const qs=`${y}-${String(q*3+1).padStart(2,"0")}-01`; const qe=addDays(`${y}-${String(q*3+3).padStart(2,"0")}-01`,32).slice(0,7)+"-01"; const d=new Date(); if(d.getMonth()%3===0 && d.getDate()<=10){ const pq=addDays(qs,-1).slice(0,7); todo.push(`<button class="todo" data-act="openSec" data-k="oGb"><b>Quartal abgeschlossen</b> Gästebeitrag für das Quartal bis ${pq.slice(0,4)}-${pq.slice(5)} mit dem Abführungsbescheid der Gemeinde abgleichen (Tabelle unten)</button>`); } }
   Object.entries(S.gbuch||{}).filter(([,g])=>g&&g.status==="neu").forEach(([,g])=>todo.push(`<button class="todo hpneu" data-act="openSec" data-k="oGbuch"><b>Gästebuch-Eintrag prüfen</b> ${esc(g.name||"")}: „${esc(String(g.text||"").slice(0,70))}${String(g.text||"").length>70?"…":""}“${g.test?" (Test)":""}</button>`));
+  { const nu=postUngelesen(); if(nu.length){ const [,m0]=nu[0]; todo.unshift(`<button class="todo hpneu" data-tab="nachrichten"><b>${nu.length===1?"Neue Nachricht":nu.length+" neue Nachrichten"}</b> ${esc(m0.name||m0.von||"")}: ${esc(m0.betreff||"")}${nu.length>1?" …":""}</button>`); } }
   S.invoices.filter(i=>i.status==="entwurf").forEach(i=>todo.push(`<button class="todo" data-act="goI" data-id="${i.id}"><b>Rechnungsentwurf</b> ${esc((i.empf||{}).firma||(i.empf||{}).name||"")} festschreiben</button>`));
   const ys=Object.keys(by).sort(); const mx=Math.max(1,...ys.map(k=>by[k].b));
   const grp={}; L.filter(x=>x.b.anreise>=`${py}-01-01` && x.d.brutto>0 && x.d.p!=="Privat").forEach(({d})=>{ const k=d.p==="Airbnb"?`Airbnb (${d.modell==="neu"?"neues":"altes"} Modell)`:d.p; const o=grp[k]??={c:0,n:0,g:0,f:0,net:0,p:d.p}; o.c++; o.n+=d.nOcc; o.g+=d.brutto; o.f+=d.geb; o.net+=d.netto; });
@@ -2531,6 +2618,12 @@ document.addEventListener("click", async ev=>{
     case "mailRmFile": { const d=MAILDRAFT[t.dataset.k]; if(d){ d.files.splice(+t.dataset.i,1); ru(); } break; }
     case "mailNew": FREE_MAIL=true; mailDraft("frei",null); ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "mailClose": FREE_MAIL=false; ru(); break;
+    case "mailNew2": FREE_MAIL=true; mailDraft("frei",null); S.ui.tab="uebersicht"; ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
+    case "postAbruf": postHolen(true); break;
+    case "postF": S.ui.postF=t.dataset.k; ru(); break;
+    case "postReply": postReply(t.dataset.id); break;
+    case "postRead": { const id=t.dataset.id, m=(S.post||{})[id]; if(m){ const g=!m.gelesen; m.gelesen=g; if(!g) POSTOPEN.delete(id); store.merge("fewopost/"+id,{gelesen:g}).catch(()=>toast("Speichern nicht möglich")); ru(); } break; }
+    case "postDel": if(arm(t,"Wirklich löschen?")){ const id=t.dataset.id; POSTOPEN.delete(id); delete S.post[id]; store.del("fewopost/"+id).then(()=>toast("Nachricht gelöscht (im Postfach bleibt sie)")).catch(()=>toast("Löschen nicht möglich")); ru(); } break;
     case "mailUse": useTemplate(b, +t.dataset.i); break;
     case "vbFrei": S.ui.subB="mails"; useTemplate(b, 3); break;
     case "vbZusage": if(arm(t,"Wirklich? Dann wie eine Buchung bestätigen")){ b.unverbindlich=false; b.zusageManuell=todayISO(); b.vertragDatum=todayISO(); b._dirty=true; b._touched=true; save(); ru(); toast("Jetzt wie eine Buchung prüfen und bestätigen"); } break;

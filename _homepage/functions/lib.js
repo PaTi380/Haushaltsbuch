@@ -254,6 +254,46 @@ function pruefeKontakt(body) {
   return { ok: true, d: { name, email, msg, lang: LANGS.includes(f.lang) ? f.lang : "de" } };
 }
 
+
+/* ---------- Posteingang info@ (Tills Wunsch 21.12.2026): eingehende Mails im Verwaltungsprogramm ----------
+   postEintrag: aus einer zerlegten Mail (mailparser) den Eintrag für fewopost/<id> machen; null = nicht übernehmen.
+   Eigene Mails (Absender info@, z. B. Benachrichtigungen und Kopien an info@) werden übersprungen. */
+const POST_TEXT_MAX = 20000;
+const adrOf = a => { const v = a && a.value && a.value[0]; return v ? { adr: String(v.address || "").trim().toLowerCase(), name: String(v.name || "").trim().slice(0, 120) } : { adr: "", name: "" }; };
+function postZuordnen(adr, ext, today) {
+  if (!adr) return "";
+  const treffer = Object.entries(ext || {}).filter(([, e]) => e && String(e.gEmail || "").trim().toLowerCase() === adr && !e.abgelehnt);
+  if (!treffer.length) return "";
+  /* mehrere Buchungen desselben Gastes: die nächste kommende, sonst die zuletzt vergangene */
+  const an = e => String(e.anreise || e.created || "");
+  const kommend = treffer.filter(([, e]) => String(e.abreise || "") >= today).sort((a, b) => an(a[1]).localeCompare(an(b[1])));
+  if (kommend.length) return kommend[0][0];
+  return treffer.sort((a, b) => an(b[1]).localeCompare(an(a[1])))[0][0];
+}
+function postEintrag(p, { eigen, ext, today, am }) {
+  const von = adrOf(p.from), rt = adrOf(p.replyTo);
+  if (!von.adr || von.adr === eigen) return null;
+  if (/^(mailer-daemon|postmaster)@/.test(von.adr)) return null;
+  let text = String(p.text || "").replace(/\r\n/g, "\n").replace(/\n{4,}/g, "\n\n\n").trim();
+  if (text.length > POST_TEXT_MAX) text = text.slice(0, POST_TEXT_MAX) + "\n…";
+  const antwortAn = rt.adr && rt.adr !== eigen ? rt.adr : von.adr;
+  const anh = (p.attachments || []).filter(a => a && a.contentDisposition !== "inline").slice(0, 20).map(a => ({ name: String(a.filename || "Anhang").slice(0, 120), kb: Math.max(1, Math.round((a.size || 0) / 1024)) }));
+  const d = p.date instanceof Date && !isNaN(p.date) ? p.date.toISOString() : (am || new Date().toISOString());
+  return { art: "mail", am: d, von: von.adr, name: von.name, antwortAn, betreff: String(p.subject || "").replace(/[\r\n]+/g, " ").slice(0, 300), text,
+    anh, bid: postZuordnen(antwortAn, ext, today) || postZuordnen(von.adr, ext, today), gelesen: false, msgId: String(p.messageId || "").slice(0, 300) };
+}
+/* Zitierten Verlauf („Am … schrieb …“, „On … wrote:“, „>“-Zeilen, „-----Original Message-----“) abtrennen – für die kurze Anzeige */
+function ohneZitat(text) {
+  const z = String(text || "").split("\n");
+  const start = z.findIndex((l, i) => /^\s*>/.test(l) && (z.slice(i).filter(x => x.trim()).every(x => /^\s*>/.test(x) || x.trim().length < 3) || i > 0)
+    || /^(Am|On|Op|Le) .{6,160}(schrieb|wrote|schreef|écrit)[^\n]{0,80}:?\s*$/i.test(l)
+    || /^-{2,}\s*(Original(nachricht| Message)|Ursprüngliche Nachricht|Oorspronkelijk bericht|Message d'origine)/i.test(l)
+    || /^(Von|From|Van|De):\s.+@/.test(l) && /^(Gesendet|Sent|Verzonden|Envoyé|Date|Datum):/i.test(z[i + 1] || ""));
+  if (start <= 0) return { kurz: String(text || "").trim(), zitat: false };
+  return { kurz: z.slice(0, start).join("\n").trim(), zitat: true };
+}
+const POST_TAGE = 365;
+
 /* ---------- Gästebuch (Tills Vorgaben 08.12.2026: nur Text, Code aus der Dankes-Mail, erst nach Freigabe sichtbar) ---------- */
 const GB_TAGE = 120;   /* Code gilt ab der Anreise bis 120 Tage nach der Abreise */
 function pruefeGb(body) {
@@ -674,4 +714,4 @@ function mailKontakt(d, test, appUrl) {
 }
 
 module.exports = { angebotOffen, adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail };
+  CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail, postEintrag, postZuordnen, ohneZitat, POST_TAGE };

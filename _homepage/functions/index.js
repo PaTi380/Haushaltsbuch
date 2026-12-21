@@ -9,6 +9,7 @@
      POST /api/mail      E-Mail aus dem Verwaltungsprogramm über info@ (Login der Verwaltung)
      täglich 18 Uhr     Erinnerungsmail Online-Check-in an Direktgäste (2 Tage vor Anreise, nicht abgehakt), Gästedaten älter als 12 Monate löschen, Kalender-Abgleich
      GET  /api/kalender/<geheim>.ics  belegte Tage für Booking.com und Airbnb (iCal); stündlich + POST /api/plattformen: deren Kalender abrufen
+     POST /api/post      Posteingang info@ jetzt abrufen (Login der Verwaltung); sonst alle 10 Minuten automatisch → Sammlung fewopost
      POST /api/kalender  Handy-Kalender (Google-Kalender, ID in den Verwaltungs-Einstellungen gcalId) auf den Stand des Verwaltungsprogramms bringen (Login der Verwaltung)
    Läuft als eigenes Konto fewo-functions (Datenbank, Postfach-Passwort, freigegebener Google-Kalender). */
 const { onRequest } = require("firebase-functions/v2/https");
@@ -16,6 +17,8 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
+const { ImapFlow } = require("imapflow");
+const { simpleParser } = require("mailparser");
 const crypto = require("crypto");
 const L = require("./lib");
 
@@ -149,6 +152,12 @@ async function kontakt(req, res, test) {
   if (await tagesLimit("kontakt")) return send(res, 429, { ok: false, err: "limit" });
   const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test, APP_URL));
   if (!ok) return send(res, 503, { ok: false, err: "mail" });
+  try {                                                      /* auch im Verwaltungsprogramm unter „Nachrichten“ */
+    const bu = await db.doc("fewoverwaltung/buchungen").get();
+    await db.collection(POST_COL).doc("k_" + L.newId()).set({ art: "kontakt", am: new Date().toISOString(), von: p.d.email, name: p.d.name, antwortAn: p.d.email,
+      betreff: (test ? "TEST – " : "") + "Kontaktformular der Homepage", text: p.d.msg, anh: [], lang: p.d.lang, gelesen: false,
+      bid: L.postZuordnen(p.d.email, (bu.exists && bu.data().m) || {}, L.heute()), ...(test ? { test: true } : {}) });
+  } catch (e) { logger.warn("Kontakt nicht im Posteingang gespeichert", { msg: e.message }); }
   send(res, 200, { ok: true });
 }
 
@@ -353,6 +362,69 @@ async function datenBereinigen() {
   logger.info("Gästedaten bereinigt", { buchungen: aend.length, mailverlauf: mail.length });
   return { ok: true, buchungen: aend.length };
 }
+/* ---------- Posteingang info@ (IMAP bei IONOS) → Sammlung fewopost (Tills Wunsch 21.12.2026) ----------
+   Liest nur (BODY.PEEK – Mails bleiben im Postfach ungelesen), merkt sich die letzte UID in homepage/posteingang.
+   Beim ersten Abruf die Mails der letzten 60 Tage. Eigene Mails (von info@) werden nicht übernommen. */
+const POST_COL = "fewopost", POST_DOC = "homepage/posteingang";
+let postLauf = null;
+function postAbruf() { if (!postLauf) postLauf = postAbrufJetzt().finally(() => { postLauf = null; }); return postLauf; }
+async function postAbrufJetzt() {
+  const ref = db.doc(POST_DOC), now = new Date().toISOString();
+  const pass = await smtpPass();
+  if (!pass || pass === "PLATZHALTER") { await ref.set({ stand: now, ok: false, err: "nopass" }, { merge: true }); return { ok: false, err: "nopass" }; }
+  const cur = (await ref.get()).data() || {};
+  const client = new ImapFlow({ host: "imap.ionos.de", port: 993, secure: true, auth: { user: MAIL, pass }, logger: false, socketTimeout: 60000 });
+  let neu = 0, gesamt = 0, last = 0, uv = "";
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock("INBOX");
+    try {
+      uv = String(client.mailbox.uidValidity); gesamt = client.mailbox.exists || 0;
+      last = cur.uidValidity === uv ? (cur.lastUid || 0) : 0;
+      let uids;
+      if (last) uids = await client.search({ uid: `${last + 1}:*` }, { uid: true });
+      else uids = await client.search({ since: new Date(Date.now() - 60 * 864e5) }, { uid: true });
+      uids = (uids || []).filter(u => u > last).sort((a, b) => a - b).slice(0, 200);
+      if (uids.length) {
+        const bu = await db.doc("fewoverwaltung/buchungen").get(), ext = (bu.exists && bu.data().m) || {}, today = L.heute();
+        for await (const msg of client.fetch(uids.join(","), { uid: true, source: true, internalDate: true, size: true }, { uid: true })) {
+          last = Math.max(last, msg.uid);
+          if (!msg.source || msg.source.length > 25e6) continue;
+          let p; try { p = await simpleParser(msg.source, { skipImageLinks: true }); } catch (e) { logger.warn("Mail nicht lesbar", { uid: msg.uid, msg: e.message }); continue; }
+          const e = L.postEintrag(p, { eigen: MAIL, ext, today, am: msg.internalDate ? new Date(msg.internalDate).toISOString() : now });
+          if (!e) continue;
+          await db.collection(POST_COL).doc(`m_${uv}_${msg.uid}`).set({ ...e, uid: msg.uid, abgerufen: now }, { merge: true });
+          neu++;
+        }
+      }
+    } finally { lock.release(); }
+    await client.logout().catch(() => {});
+  } catch (e) {
+    try { client.close(); } catch (_) {}
+    logger.warn("Posteingang nicht abrufbar", { msg: e.message, code: e.code });
+    const err = e.authenticationFailed ? "login" : (e.code || "netz");
+    await ref.set({ stand: now, ok: false, err: String(err) }, { merge: true });
+    return { ok: false, err: String(err) };
+  }
+  await ref.set({ stand: now, ok: true, err: null, uidValidity: uv, lastUid: last, neu, imPostfach: gesamt }, { merge: true });
+  if (neu) logger.info("Posteingang", { neu });
+  return { ok: true, neu, imPostfach: gesamt };
+}
+async function postVerwaltung(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  if (zuViel(u.uid, "post", 30, 60)) return send(res, 429, { ok: false, err: "limit" });
+  send(res, 200, await postAbruf());
+}
+/* Nachrichten älter als 12 Monate löschen (täglich, wie die übrigen Gästedaten) */
+async function postBereinigen() {
+  const grenze = new Date(Date.now() - L.POST_TAGE * 864e5).toISOString();
+  const alt = await db.collection(POST_COL).where("am", "<", grenze).limit(400).get();
+  const batch = db.batch(); alt.docs.forEach(d => batch.delete(d.ref)); if (alt.size) await batch.commit();
+  return alt.size;
+}
+
 /* ---------- Kalender-Abgleich mit Booking.com und Airbnb (iCal) ----------
    GET  /api/kalender/<geheim>.ics   belegte Tage für Booking und Airbnb (Adresse in den Verwaltungs-Einstellungen icalToken)
    stündlich + POST /api/plattformen  Export-Kalender von Booking/Airbnb abrufen → fewoverwaltung/plattformKalender
@@ -428,6 +500,7 @@ exports.plattformAbruf = onSchedule({
   schedule: "every 10 minutes", timeZone: "Europe/Berlin", region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "256MiB", timeoutSeconds: 120, maxInstances: 1,
 }, async () => {
+  try { await postAbruf(); } catch (e) { logger.error("Posteingang-Abruf fehlgeschlagen", { msg: e.message }); }
   const st = await db.doc("fewoverwaltung/einstellungen").get(), s = st.exists ? st.data() : {};
   if (!String(s.icalImpBooking || "").trim() && !String(s.icalImpAirbnb || "").trim() && !s.icalToken) return;
   await plattformImport();
@@ -439,6 +512,7 @@ exports.taeglich = onSchedule({
 }, async () => {
   try { await meldeErinnerungen(); } catch (e) { logger.error("Erinnerungen fehlgeschlagen", { msg: e.message }); }
   try { await datenBereinigen(); } catch (e) { logger.error("Bereinigung fehlgeschlagen", { msg: e.message }); }
+  try { await postBereinigen(); } catch (e) { logger.error("Posteingang-Bereinigung fehlgeschlagen", { msg: e.message }); }
   await kalenderSync();                                                  /* täglicher Abgleich als Sicherheitsnetz */
 });
 
@@ -468,6 +542,7 @@ exports.api = onRequest({
       if (pfad === "/mail") return await mailVerwaltung(req, res);
       if (pfad === "/kalender") return await kalenderVerwaltung(req, res);
       if (pfad === "/plattformen") return await plattformVerwaltung(req, res);
+      if (pfad === "/post") return await postVerwaltung(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {

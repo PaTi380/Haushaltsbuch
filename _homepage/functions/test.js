@@ -287,3 +287,14 @@ assert.strictEqual(KA[0].titel, "?/AO Booking"); assert(!KA[0].text.includes("Me
   const bel = L.belegt({ cores: [], notes: [], ext: {}, today, plat: [{ a: "2027-04-10", b: "2027-04-12" }] });
   assert(!L.frei(bel, "2027-04-11", "2027-04-13") && L.frei(bel, "2027-04-12", "2027-04-14")); }
 console.log("Alle Tests bestanden.");
+
+/* Posteingang info@ */
+{ const ext = { a1: { gEmail: "Gast@Example.org", anreise: "2027-02-01", abreise: "2027-02-05" }, a2: { gEmail: "gast@example.org", anreise: "2026-05-01", abreise: "2026-05-04" } };
+  const o = { eigen: "info@fewo-vulkaneifeloase.de", ext, today: "2026-12-21" };
+  const e = L.postEintrag({ from: { value: [{ address: "GAST@example.org", name: "Max" }] }, subject: "AW: Hund", text: "Ja\n\nAm 21.12.2026 schrieb Vulkaneifeloase:\n> x", date: new Date("2026-12-21T10:00:00Z") }, o);
+  assert.strictEqual(e.bid, "a1"); assert.strictEqual(e.von, "gast@example.org"); assert.strictEqual(L.ohneZitat(e.text).kurz, "Ja");
+  assert.strictEqual(L.postEintrag({ from: { value: [{ address: "info@fewo-vulkaneifeloase.de" }] } }, o), null);   /* eigene Mails nicht übernehmen */
+  assert.strictEqual(L.postEintrag({ from: { value: [{ address: "fremd@example.org" }] }, text: "Hallo" }, o).bid, "");
+  assert.strictEqual(L.postZuordnen("gast@example.org", ext, "2027-03-01"), "a1");   /* nach beiden Aufenthalten: der letzte */
+}
+console.log("Posteingang-Tests bestanden.");
