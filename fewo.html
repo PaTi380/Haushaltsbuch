@@ -978,7 +978,7 @@ function boot(){
   setTimeout(korbPutzen, 20000); setInterval(()=>{ if(S.loaded.ready) scheduleRender(); }, 5*60e3);
   store.listenCol("fewopost", m=>{ S.post=m||{}; S.loaded.post=true; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/gaestemappe", d=>{ try{ S.gmHandy = d&&d.json ? (JSON.parse(d.json).handy||[]) : null; }catch(_){ S.gmHandy=null; } if(S.loaded.ready && !GMEDIT) scheduleRender(); }, ()=>{});
-  store.listenCol("tagessicherung", m=>{ S.nacht=m||{}; S.loaded.nacht=true; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenCol("tagessicherung", m=>{ S.nacht=m||{}; S.loaded.nacht=true; if(S.loaded.ready) scheduleRender(); pcSichern(false); }, ()=>{});
   store.listenDoc("homepage/posteingang", d=>{ S.postSt=d||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/gaestebuch", d=>{ S.gbuch=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/garagen", d=>{ if(d){ lastW[COLV+"/garagen"]=JSON.stringify(clean(d)); S.garages=d.g||[]; } done("vga"); }, onErr);
@@ -1423,6 +1423,35 @@ async function nachtJetzt(){ let tok=null; try{ tok = store.fb && store.auth.cur
   if(!tok){ toast("Nicht angemeldet"); return; } toast("Sichere …");
   try{ const r=await fetch(KAL_API.replace(/kalender$/,"sichern"),{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:"{}"}), j=await r.json(); toast(j.ok?`Gesichert: ${j.n} Einträge`:"Sicherung fehlgeschlagen"); }
   catch(_){ toast("Keine Verbindung zum Server"); } }
+/* Sicherung auf dem PC (22.12.2026, Tills Wunsch): einmal einen Ordner wählen (Chrome/Edge, File System Access), danach schreibt jedes Öffnen der
+   Verwaltung an diesem PC die neueste nächtliche Sicherung dorthin. Nur eigene Dateien (PC_NAME) werden nach 30 Tagen gelöscht. */
+const PC_KANN = typeof window.showDirectoryPicker==="function", PC_NAME = /^Vulkaneifeloase_Sicherung_(\d{4}-\d\d-\d\d)\.json$/;
+let PCS = null, pcLauf = false;                                   /* {name, st:"ok"|"frage"|"fehler", id, am} */
+function pcDb(art, wert){ return new Promise((ok,no)=>{ const o=indexedDB.open("veo-pc-sicherung",1); o.onupgradeneeded=()=>o.result.createObjectStore("k"); o.onerror=()=>no(o.error);
+  o.onsuccess=()=>{ const t=o.result.transaction("k",art==="get"?"readonly":"readwrite"), s=t.objectStore("k"), r=art==="get"?s.get("ordner"):art==="set"?s.put(wert,"ordner"):s.delete("ordner"); t.oncomplete=()=>{ ok(r.result); o.result.close(); }; t.onerror=()=>no(t.error); }; }); }
+async function pcSichern(manuell, neu){
+  if(!PC_KANN || pcLauf) return; pcLauf=true;
+  try{ const x=neu||await pcDb("get"); if(!x){ PCS=null; return; }
+    const h=x.h; PCS={name:h.name, st:"frage", id:x.id||"", am:x.am||""};
+    let p=await h.queryPermission({mode:"readwrite"}); if(p!=="granted" && manuell) p=await h.requestPermission({mode:"readwrite"});
+    if(p!=="granted") return;
+    const l=nachtListe()[0]; if(!l){ PCS.st="ok"; return; }
+    const datei=`Vulkaneifeloase_Sicherung_${l[0]}.json`; let da=false; try{ await h.getFileHandle(datei); da=true; }catch(_){}
+    if(!da || x.sha!==l[1].sha){ const txt=JSON.stringify(await nachtDatei(l[0])), f=await h.getFileHandle(datei,{create:true}), w=await f.createWritable(); await w.write(txt); await w.close(); }
+    const grenze=addDays(todayISO(),-30), weg=[]; for await (const [n,e] of h.entries()){ const m=PC_NAME.exec(n); if(m && e.kind==="file" && m[1]<=grenze) weg.push(n); } for(const n of weg) await h.removeEntry(n);
+    x.id=l[0]; x.am=l[1].am; x.sha=l[1].sha; await pcDb("set",x); PCS={name:h.name, st:"ok", id:x.id, am:x.am}; if(manuell) toast(`Gespeichert im Ordner „${h.name}“`);
+  }catch(e){ PCS=Object.assign({name:"",id:"",am:""},PCS,{st:"fehler"}); if(manuell) toast("Speichern im Ordner nicht möglich – bitte den Ordner neu wählen"); }
+  finally{ pcLauf=false; if(S.loaded.ready) scheduleRender(); } }
+async function pcWaehlen(){ let h; try{ h=await window.showDirectoryPicker({id:"veo-sicherung",mode:"readwrite",startIn:"documents"}); }catch(e){ if(e&&e.name!=="AbortError") toast("Dieser Ordner lässt sich nicht verwenden – bitte einen anderen wählen"); return; }
+  const x={h}; try{ await pcDb("set",x); }catch(_){ toast("Der Ordner konnte nicht gemerkt werden"); return; } await pcSichern(true,x); }
+async function pcAus(){ await pcDb("del").catch(()=>{}); PCS=null; toast("Wird nicht mehr auf diesem PC gespeichert"); deferRender(); }
+function pcBox(){ const k=`<h4 style="margin:16px 0 4px">Zusätzlich auf diesem PC speichern</h4>`;
+  if(!PC_KANN) return k+`<p class="hint">Automatisch geht das nur am PC mit Chrome oder Edge. Hier könnt ihr oben „Herunterladen“ nutzen.</p>`;
+  if(!PCS) return k+`<p class="hint">Einmal einen Ordner wählen. Danach legt das Programm die neueste Sicherung dort ab, sobald ihr es an diesem PC öffnet. Nach 30 Tagen löscht es die alten Dateien wieder.</p><button class="btn primary" data-act="pcWaehlen">Ordner auf dem PC wählen</button>`;
+  const akt=PCS.st==="ok" ? `<p class="hint"><b>Eingeschaltet.</b> Ordner „${esc(PCS.name)}“${PCS.id?` · zuletzt gespeichert: Sicherung vom ${fD(PCS.id)}`:""}</p>`
+    : PCS.st==="frage" ? `<p class="hint" style="color:var(--err)">Der Browser fragt noch einmal nach der Erlaubnis für den Ordner „${esc(PCS.name)}“. Bitte „Bei jedem Besuch zulassen“ wählen.</p><button class="btn primary" data-act="pcJetzt">Zugriff erlauben</button>`
+    : `<p class="hint" style="color:var(--err)">Das Speichern auf dem PC hat nicht geklappt. Gibt es den Ordner noch?</p>`;
+  return k+akt+`<div class="toolbar" style="margin-top:8px"><button class="btn" data-act="pcWaehlen">Anderen Ordner wählen</button><button class="btn" data-act="pcAus">Ausschalten</button></div>`; }
 /* Handy-Kalender: der Server gleicht den Google-Kalender ab (POST /api/kalender), immer kurz nachdem hier etwas gespeichert wurde */
 const KAL_API = MAIL_API.replace(/mail$/, "kalender"), KAL_KONTO = "fewo-functions@haushaltsbuch-b4f70.iam.gserviceaccount.com";
 let kalDirty=false, kalT=0, KAL={};
@@ -2380,6 +2409,7 @@ function viewUebersicht(v){
   { const q=Math.floor(new Date().getMonth()/3); const qs=`${y}-${String(q*3+1).padStart(2,"0")}-01`; const qe=addDays(`${y}-${String(q*3+3).padStart(2,"0")}-01`,32).slice(0,7)+"-01"; const d=new Date(); if(d.getMonth()%3===0 && d.getDate()<=10){ const pq=addDays(qs,-1).slice(0,7); todo.push(`<button class="todo" data-act="openSec" data-k="oGb"><b>Quartal abgeschlossen</b> Gästebeitrag für das Quartal bis ${pq.slice(0,4)}-${pq.slice(5)} mit dem Abführungsbescheid der Gemeinde abgleichen (Tabelle unten)</button>`); } }
   Object.entries(S.gbuch||{}).filter(([,g])=>g&&g.status==="neu").forEach(([,g])=>todo.push(`<button class="todo hpneu" data-act="openSec" data-k="oGbuch"><b>Gästebuch-Eintrag prüfen</b> ${esc(g.name||"")}: „${esc(String(g.text||"").slice(0,70))}${String(g.text||"").length>70?"…":""}“${g.test?" (Test)":""}</button>`));
   { const sp=postVerdacht().filter(([,m])=>!m.gelesen).length; if(sp) todo.push(`<button class="todo" data-act="postSpam"><b>Spam-Verdacht</b> ${sp===1?"1 E-Mail":sp+" E-Mails"} von unbekannten Absendern – kurz prüfen, ob ein Gast dabei ist</button>`); }
+  if(PCS && PCS.st!=="ok") todo.push(`<button class="todo" data-tab="daten"><b>Sicherung auf dem PC</b> ${PCS.st==="frage"?"Zugriff auf den Ordner einmal erlauben":"hat nicht geklappt, bitte Ordner prüfen"}</button>`);
   { const st=nachtStoerung(); if(st) todo.unshift(`<button class="todo" data-tab="daten" style="color:var(--err)"><b>Sicherung</b> ${esc(st)}</button>`); }
   { const st=postStoerung(); if(st) todo.unshift(`<button class="todo" data-tab="nachrichten" style="color:var(--err)"><b>Störung</b> ${esc(st)}</button>`); }
   eingangFehlt().forEach(([id,x])=>todo.unshift(`<div class="todo todo2"><span class="tmain" style="color:var(--err)"><b>${x.art==="kontakt"?"Nachricht fehlt!":"Buchungsanfrage fehlt!"}</b> Am ${fDT(x.am)} kam über die Homepage ${x.art==="kontakt"?"eine Nachricht":`eine Anfrage für ${fD(x.a)}–${fD(x.b)}`}${x.test?" (Test)":""}, die hier nicht zu finden ist – bitte in der E-Mail bei info@ nachsehen</span><button class="btn" data-act="eingOk" data-id="${esc(id)}">Erledigt</button></div>`));
@@ -2697,7 +2727,8 @@ function viewData(v){
      const z=([id,x])=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span><b>${fD(id)}</b> <span class="hint">${new Date(x.am).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr · ${x.n} Einträge</span></span><button class="btn" data-act="nachtLaden" data-id="${esc(id)}">Herunterladen</button></div>`;
      return l.slice(0,3).map(z).join("")+(l.length>3?`<details class="mini"><summary>Ältere anzeigen (${l.length-3})</summary>${l.slice(3).map(z).join("")}</details>`:""); })()}
    <div class="toolbar" style="margin-top:8px"><button class="btn" data-act="nachtJetzt">Jetzt sichern</button></div>
-   <p class="hint">Zum Zurückholen eine Sicherung herunterladen und unten mit „Sicherung einspielen“ öffnen. Dieselbe Datei passt auch ins Haushaltsbuch (Einstellungen → Sicherung). Die Kopien liegen in derselben Datenbank. Ladet deshalb ab und zu eine herunter und hebt sie zu Hause auf.</p></div>
+   ${pcBox()}
+   <p class="hint" style="margin-top:14px">Zum Zurückholen eine Sicherung herunterladen und unten mit „Sicherung einspielen“ öffnen. Dieselbe Datei passt auch ins Haushaltsbuch (Einstellungen → Sicherung). Von Hand heruntergeladene Dateien enthalten Gästedaten, bitte nach spätestens 30 Tagen löschen.</p></div>
   <div class="panel"><h3>Sicherung von Hand</h3>
    <p class="hint">Eine Sicherung enthält Verwaltung (Einstellungen, Gästedaten, Rechnungen, Garage, Kalender) und zur Ansicht auch Buchungen und Urlaubskonto. Beim Einspielen wird nur der Verwaltungsteil übernommen; Buchungen und Urlaubskonto im Haushaltsbuch bleiben unberührt. Auch Sicherungen der früheren Einzeldatei lassen sich einspielen.</p>
    <div class="toolbar">${IN_FRAME?"":`<button class="btn primary" data-act="exportJson">Sicherung herunterladen</button>`}
@@ -2881,6 +2912,9 @@ document.addEventListener("click", async ev=>{
     case "kalSync": kalSync(true); break;
     case "nachtLaden": nachtLaden(t.dataset.id); break;
     case "nachtJetzt": nachtJetzt(); break;
+    case "pcWaehlen": pcWaehlen(); break;
+    case "pcJetzt": pcSichern(true); break;
+    case "pcAus": pcAus(); break;
     case "platAbruf": platLaden(true); break;
     case "icalCopy": copy(icalUrl()); break;
     case "icalNeu": { if(S.settings.icalToken && !arm(t, "Alte Adresse wird ungültig – nochmal tippen")) break;
