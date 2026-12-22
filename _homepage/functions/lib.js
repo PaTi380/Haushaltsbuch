@@ -576,7 +576,7 @@ function bereinigung({ ext = {}, cores = [], maillog = {}, today }) {
     if (!last || last >= grenze) continue;
     const f = {};
     for (const k of BEREINIGT) if (!leer(e[k])) f[k] = Array.isArray(e[k]) ? [] : "";
-    const ohneBuchung = !c && (e.channel || "direkt") === "direkt" && (e.abgelehnt || e.unverbindlich || (e.status || "anfrage") === "anfrage");
+    const ohneBuchung = !c && (e.channel || "direkt") === "direkt" && (e.abgelehnt || e.unverbindlich || ["anfrage", "angebot"].includes(e.status || "anfrage"));
     if (ohneBuchung) {
       if (e.gName && e.gName !== "Gelöschte Anfrage") f.gName = "Gelöschte Anfrage";
       for (const k of ["gFirma", "gFirmaAdr", "notizen", "sonder"]) if (!leer(e[k])) f[k] = "";
@@ -588,6 +588,11 @@ function bereinigung({ ext = {}, cores = [], maillog = {}, today }) {
     f.datenGeloescht = today; aend.push({ id, f });
     const ml = maillog && maillog[id];
     if (Array.isArray(ml) && ml.some(x => x && x.an)) mail.push({ id, liste: ml.map(x => (x && x.an ? { ...x, an: "" } : x)) });
+  }
+  /* Antworten ohne Buchung („frei“) und Verlauf gelöschter Buchungen: Empfängeradresse nach 12 Monaten leeren */
+  for (const [id, ml] of Object.entries(maillog || {})) {
+    if ((ext || {})[id] || !Array.isArray(ml) || !ml.some(x => x && x.an && String(x.am || "").slice(0, 10) < grenze)) continue;
+    mail.push({ id, liste: ml.map(x => (x && x.an && String(x.am || "").slice(0, 10) < grenze ? { ...x, an: "" } : x)) });
   }
   return { aend, mail };
 }
@@ -601,13 +606,13 @@ const SIGN = "Patrick Morbach & Till Größges\nVulkaneifeloase · 54552 Üdersd
 
 function mailGast(d, test) {
   const l = d.lang, q = d.q, T = (de, en, fr, nl) => ({ de, en, fr, nl })[l], C = l === "fr" ? "\u00a0:" : ":";
-  const pers = T(`${d.erw} Erwachsene${d.kind ? `, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}` : ""}`,
+  const pers = T(`${d.erw} ${d.erw === 1 ? "Erwachsener" : "Erwachsene"}${d.kind ? `, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}` : ""}`,
     `${d.erw} adult${d.erw > 1 ? "s" : ""}${d.kind ? `, ${d.kind} child${d.kind > 1 ? "ren" : ""}` : ""}`,
     `${d.erw} adulte${d.erw > 1 ? "s" : ""}${d.kind ? `, ${d.kind} enfant${d.kind > 1 ? "s" : ""}` : ""}`,
     `${d.erw} volwassene${d.erw > 1 ? "n" : ""}${d.kind ? `, ${d.kind} kind${d.kind > 1 ? "eren" : ""}` : ""}`);
   const rate = d.nr ? T("Nicht erstattbar", "Non-refundable", "Non remboursable", "Niet restitueerbaar")
     : T(`Flexibel – kostenlos stornierbar bis ${fmtS(q.frei, l)}`, `Flexible – free cancellation until ${fmtS(q.frei, l)}`,
-      `Flexible – annulation gratuite jusqu'au ${fmtS(q.frei, l)}`, `Flexibel – gratis annuleren tot ${fmtS(q.frei, l)}`);
+      `Flexible – annulation gratuite jusqu'au ${fmtS(q.frei, l)}`, `Flexibel – gratis annuleren tot en met ${fmtS(q.frei, l)}`);
   const vb = d.vb;
   const subject = (test ? "[TEST] " : "") + (vb ? T("Ihre Anfrage bei der Vulkaneifeloase", "Your enquiry at Vulkaneifeloase", "Votre demande à la Vulkaneifeloase", "Uw aanvraag bij de Vulkaneifeloase")
     : T("Ihre Buchung bei der Vulkaneifeloase", "Your booking at Vulkaneifeloase", "Votre réservation à la Vulkaneifeloase", "Uw boeking bij de Vulkaneifeloase")) + ` (${fmtS(d.a, l)} – ${fmtS(d.b, l)})`;
@@ -638,7 +643,7 @@ function mailGast(d, test) {
     `${T("Rate", "Rate", "Tarif", "Tarief")}${C} ${rate}`,
     d.sauna ? `${T("Sauna vorab", "Sauna booked", "Sauna réservé", "Sauna vooraf")}${C} ${d.sauna} ${T(d.sauna === 1 ? "Tag" : "Tage", d.sauna === 1 ? "day" : "days", d.sauna === 1 ? "jour" : "jours", d.sauna === 1 ? "dag" : "dagen")}` : null,
     d.hund ? T("Hund: angefragt – Freigabe und Preis sprechen wir vor der Bestätigung mit Ihnen ab, er ist im Gesamtpreis noch nicht enthalten", "Dog: requested – we will agree approval and price with you before confirming; it is not yet included in the total", "Chien : demandé – nous conviendrons avec vous de l'accord et du prix avant la confirmation ; il n'est pas encore inclus dans le total", "Hond: aangevraagd – toestemming en prijs spreken we vóór de bevestiging met u af; hij zit nog niet in de totaalprijs") : T("Haustiere: keine (nur auf Anfrage)", "Pets: none (only on request)", "Animaux : aucun (uniquement sur demande)", "Huisdieren: geen (alleen op aanvraag)"),
-    `${vb ? T("Preis laut Homepage", "Price shown on our website", "Prix indiqué sur notre site", "Prijs volgens onze website") : T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. gastenbijdrage")}`, "",
+    `${vb ? T("Preis laut Homepage", "Price shown on our website", "Prix indiqué sur notre site", "Prijs volgens onze website") : T("Gesamtpreis", "Total price", "Prix total", "Totaalprijs")}${C} ${eur(q.total, l)}${d.beruf ? "" : T(" inkl. Gästebeitrag", " incl. guest contribution", " taxe de séjour incluse", " incl. toeristenbijdrage")}`, "",
     T("So geht es weiter", "What happens next", "La suite", "Hoe het verder gaat") + C,
     ...(vb ? [
       T("1. Wir beantworten Ihre Anfrage per E-Mail.", "1. We will answer your enquiry by e-mail.", "1. Nous répondons à votre demande par e-mail.", "1. We beantwoorden uw aanvraag per e-mail."),
@@ -651,10 +656,10 @@ function mailGast(d, test) {
         "3. La réservation ne devient définitive qu'avec notre confirmation ; vous recevrez ensuite les informations de paiement.",
         "3. Pas met onze bevestiging is de boeking definitief; daarna ontvangt u de betaalgegevens."),
     ] : [
-      T("1. Wir bestätigen Ihre Buchung per E-Mail, meist noch am selben Tag. Erst mit unserer Bestätigung ist sie verbindlich.",
-        "1. We will confirm your booking by e-mail, usually on the same day. It only becomes binding with our confirmation.",
-        "1. Nous confirmons votre réservation par e-mail, généralement le jour même. Elle ne devient définitive qu'avec notre confirmation.",
-        "1. We bevestigen uw boeking per e-mail, meestal nog dezelfde dag. Pas met onze bevestiging is hij definitief."),
+      T("1. Wir bestätigen Ihre Buchung per E-Mail, meist innerhalb eines Tages. Erst mit unserer Bestätigung ist sie verbindlich.",
+        "1. We will confirm your booking by e-mail, usually within a day. It only becomes binding with our confirmation.",
+        "1. Nous confirmons votre réservation par e-mail, en général sous 24 heures. Elle ne devient définitive qu'avec notre confirmation.",
+        "1. We bevestigen uw boeking per e-mail, meestal binnen een dag. Pas met onze bevestiging is hij definitief."),
       T("2. Mit der Bestätigung erhalten Sie die Zahlungsinformationen, die genaue Adresse, den Link zum Online-Check-in und den Zugang zur digitalen Gästemappe.",
         "2. With the confirmation you will receive the payment details, the exact address, the link to online check-in and access to the digital guest folder.",
         "2. Avec la confirmation, vous recevrez les informations de paiement, l'adresse exacte, le lien d'enregistrement en ligne et l'accès au livret d'accueil numérique.",
@@ -677,7 +682,7 @@ function mailHost(d, { test, id, appUrl, vorher }) {
   const pers = `${d.erw} ${d.erw === 1 ? "Erwachsener" : "Erwachsene"}${d.kind ? `, ${d.kind} ${d.kind === 1 ? "Kind" : "Kinder"}` : ""}`;
   const SPR = { de: "Deutsch", en: "Englisch", fr: "Französisch", nl: "Niederländisch" };
   const text = [
-    test ? "TEST von der Test-Website – im Verwaltungsprogramm nur löschen, nicht bestätigen." : null,
+    test ? "TEST von der Test-Website – zum Ausprobieren gern bestätigen, danach löschen. Kommt nie ins Haushaltsbuch." : null,
     test ? "" : null,
     d.vb ? `${d.name} fragt unverbindlich an – noch KEINE Buchung, der Zeitraum ist nicht blockiert.`
       : `${d.name} hat zahlungspflichtig gebucht. Verbindlich wird es erst mit eurer Bestätigung.`,

@@ -780,7 +780,8 @@ function invTotals(inv){
   const taxes = Object.keys(rates).map(r=>{ const br = r2(rates[r]); const net = r2(br/(1+num(r)/100)); return { rate:num(r), brutto:br, netto:net, ust:r2(br-net) }; });
   return { total:r2(total), gb:r2(gb), ohneGb:r2(total-gb), taxes };
 }
-const invNo = n => (S.settings.invPrefix||"") + String(n).padStart(num(S.settings.invPad)||1,"0");
+/* Steht als Präfix eine Jahreszahl, gilt das Jahr der jeweiligen Rechnung – sonst hieße 2027 alles noch „2026…“, und ein neues Präfix würde alte Nummern ändern */
+const invNo = (n, datum) => String(S.settings.invPrefix||"").replace(/^20\d\d/, String(datum||todayISO()).slice(0,4)) + String(n).padStart(num(S.settings.invPad)||1,"0");
 
 /* ================= Prüflisten ================= */
 function checksBooking(b){
@@ -837,7 +838,7 @@ function docRechnung(inv){
   const regel = st.steuerModus==="regel";
   const storno = !!inv.stornoVon;
   const title = storno ? T("STORNORECHNUNG","CANCELLATION INVOICE", "CREDITFACTUUR") : T("RECHNUNG","INVOICE", "FACTUUR");
-  const nr = inv.nr!=null ? invNo(inv.nr) : T("(Entwurf – Nummer bei Festschreibung)","(draft – number assigned on finalising)", "(concept – nummer wordt bij definitief maken toegekend)");
+  const nr = inv.nr!=null ? invNo(inv.nr,inv.datum) : T("(Entwurf – Nummer bei Festschreibung)","(draft – number assigned on finalising)", "(concept – nummer wordt bij definitief maken toegekend)");
   const empf = [e.firma, e.name, e.zusatz, e.strasse, [e.plz,e.ort].filter(Boolean).join(" "), e.land].filter(Boolean).map(esc).join("<br>");
   let h = `${st.rgWz?`<div class="wm" aria-hidden="true">${LOGO_KREIS_WZ}</div>`:""}<table class="hdr"><tr><td style="width:58%">
      ${st.rgLogo?`<div class="logo" role="img" aria-label="${esc(st.objName)}">${LOGO_QUER}</div>`:`<div style="font-size:12.5pt;font-weight:700">${esc(st.objName)}</div>`}
@@ -882,7 +883,7 @@ function docBestaetigung(b){
   const st=S.settings, L=b.lang||"de", T=(d,e,n)=>L==="en"?e:L==="nl"?(n??e):d, c=calc(b), M=x=>money(x,L,"sym"), D=s=>fD(s,L,true);
   const loc = L==="en"?"en-GB":L==="nl"?"nl-NL":"de-DE";
   const wd = s => { const d=pd(s); return d ? d.toLocaleDateString(loc,{weekday:"long"}) : ""; };
-  const firma = b.gTyp==="firma", ang = b.status==="angebot", ea = eaKwh(b) && num(b.eaPreis)>0 && !eaFertig(b), gz = st.eaZaehler;
+  const firma = b.gTyp==="firma", ang = b.status==="angebot", oS = c.sauna?[" und Sauna"," and sauna"," en sauna"]:["","",""], ea = eaKwh(b) && num(b.eaPreis)>0 && !eaFertig(b), gz = st.eaZaehler;
   const zD = `der Stand ${gz?"unseres geeichten Stromzählers":"unseres Stromzählers"}`, zE = `the reading of our ${gz?"calibrated ":""}electricity meter`, zN = `de stand van onze ${gz?"geijkte ":""}elektriciteitsmeter`;
   const nN = `${c.n} ${T(c.n===1?"Nacht":"Nächte", c.n===1?"night":"nights", c.n===1?"nacht":"nachten")}`;
   const gTxt = `${b.erw} ${T(num(b.erw)===1?"Erwachsener":"Erwachsene", num(b.erw)===1?"adult":"adults", num(b.erw)===1?"volwassene":"volwassenen")}${num(b.kinder)?`, ${b.kinder} ${T(num(b.kinder)===1?"Kind":"Kinder", num(b.kinder)===1?"child":"children", num(b.kinder)===1?"kind":"kinderen")}`:""}`;
@@ -892,7 +893,7 @@ function docBestaetigung(b){
   if(c.hund) rows.push([T("Haustier, pauschal je Aufenthalt","Pet, flat fee per stay","Huisdier, vast bedrag per verblijf"), c.hund]);
   c.extras.forEach(e=>rows.push([esc(e.text), e.betrag]));
   if(c.sauna) rows.push([T(`Sauna, ${num(b.saunaTage)} ${num(b.saunaTage)===1?"Tag":"Tage"} vorab gebucht`,`Sauna, ${num(b.saunaTage)} day${num(b.saunaTage)===1?"":"s"} booked in advance`,`Sauna, ${num(b.saunaTage)} dag${num(b.saunaTage)===1?"":"en"} vooraf geboekt`), c.sauna]);
-  if(c.gbBase) rows.push([`${T("Gästebeitrag","Local guest contribution","Gastenbijdrage")} (${c.gbPers} × ${nN} × ${M(st.gbSatz)})`, c.gbBase]);
+  if(c.gbBase) rows.push([`${T("Gästebeitrag","Local guest contribution","Toeristenbijdrage")} (${c.gbPers} × ${nN} × ${M(st.gbSatz)})`, c.gbBase]);
   c.gbExtras.forEach(e=>rows.push([esc(e.text), e.betrag]));
   const bank = `<table class="bs-kv">
     <tr><td class="k">${T("Kontoinhaber","Account holder","Rekeninghouder")}</td><td>${esc(st.kontoinhaber)}</td></tr>
@@ -907,7 +908,7 @@ function docBestaetigung(b){
   <table class="bs-tiles"><tr>
    <td><div class="bs-tile"><span class="l">${T("Anreise","Arrival","Aankomst")}</span><span class="v">${D(b.anreise)}</span><span class="s">${esc(wd(b.anreise))}${st.checkinAb?` · ${T("ab","from","vanaf")} ${esc(uhr(st.checkinAb))}`:""}</span></div></td>
    <td><div class="bs-tile"><span class="l">${T("Abreise","Departure","Vertrek")}</span><span class="v">${D(b.abreise)}</span><span class="s">${esc(wd(b.abreise))}${st.checkoutBis?` · ${T("bis","by","uiterlijk")} ${esc(uhr(st.checkoutBis))}`:""}</span></div></td>
-   <td><div class="bs-tile"><span class="l">${T("Gäste","Guests","Gasten")}</span><span class="v">${gTxt}</span><span class="s">${nN}${b.hund?` · ${T("mit Hund","with dog","met hond")}`:""}</span></div></td>
+   <td><div class="bs-tile"><span class="l">${T("Gäste","Guests","Gasten")}</span><span class="v">${gTxt}</span><span class="s">${nN}${b.hund?` · ${T("mit Haustier","with pet","met huisdier")}`:""}</span></div></td>
   </tr></table>
   <table class="bs-kv">
    <tr><td class="k">${T("Adresse","Address","Adres")}</td><td>${objAddr(L)}</td></tr>
@@ -924,15 +925,15 @@ function docBestaetigung(b){
     ? T(`Bitte überweisen Sie die Anzahlung von <b>${M(c.anzahl)}</b> bis zum <b>${D(c.anzFrist)}</b> und den Restbetrag von <b>${M(r2(c.zahlbar-c.anzahl))}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the deposit of <b>${M(c.anzahl)}</b> by <b>${D(c.anzFrist)}</b> and the balance of <b>${M(r2(c.zahlbar-c.anzahl))}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve de aanbetaling van <b>${M(c.anzahl)}</b> uiterlijk <b>${D(c.anzFrist)}</b> en het restbedrag van <b>${M(r2(c.zahlbar-c.anzahl))}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)
     : T(`Bitte überweisen Sie den Gesamtbetrag von <b>${M(c.zahlbar)}</b> bis zum <b>${D(c.zahlFrist)}</b>.`,`Please transfer the total amount of <b>${M(c.zahlbar)}</b> by <b>${D(c.zahlFrist)}</b>.`,`Gelieve het totaalbedrag van <b>${M(c.zahlbar)}</b> uiterlijk <b>${D(c.zahlFrist)}</b> over te maken.`)}</p>${nightsBetween(todayISO(),c.zahlFrist)<=3?`<p class="small">${T("Die Zahlungsfrist ist knapp: Bitte nutzen Sie eine Echtzeitüberweisung. Eine normale Überweisung kann einen Bankarbeitstag oder länger dauern – entscheidend ist der Eingang auf unserem Konto.","The payment deadline is short: please use an instant transfer. A normal transfer can take one banking day or longer – what counts is receipt in our account.","De betalingstermijn is kort: gebruik a.u.b. een directe overboeking. Een gewone overboeking kan een bankwerkdag of langer duren – bepalend is de ontvangst op onze rekening.")}</p>`:""}
   ${bank}
-  ${b.kautionArt==="kaution" && num(b.kautionBetrag)>0 ? `<p>${T(`<b>Kaution:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in bar bei Anreise":`per Überweisung bis zum ${D(c.zahlFrist)}`}. Sie erhalten die Kaution innerhalb von 7 Tagen nach Abreise zurück, soweit keine Schäden entstanden sind.`,`<b>Security deposit:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in cash on arrival":`by bank transfer by ${D(c.zahlFrist)}`}. It will be refunded within 7 days after departure unless there is damage.`,`<b>Borg:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"contant bij aankomst":`per overschrijving uiterlijk ${D(c.zahlFrist)}`}. U krijgt de borg binnen 14 dagen na vertrek terug, voor zover er geen schade is.`)}</p>` : ""}
+  ${b.kautionArt==="kaution" && num(b.kautionBetrag)>0 ? `<p>${T(`<b>Kaution:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in bar bei Anreise":`per Überweisung bis zum ${D(c.zahlFrist)}`}. Sie erhalten die Kaution innerhalb von 7 Tagen nach Abreise zurück, soweit keine Schäden entstanden sind.`,`<b>Security deposit:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"in cash on arrival":`by bank transfer by ${D(c.zahlFrist)}`}. It will be refunded within 7 days after departure unless there is damage.`,`<b>Borg:</b> ${M(b.kautionBetrag)} ${b.kautionZahlung==="bar"?"contant bij aankomst":`per overschrijving uiterlijk ${D(c.zahlFrist)}`}. U krijgt de borg binnen 7 dagen na vertrek terug, voor zover er geen schade is.`)}</p>` : ""}
   <h2 class="bs-h">${T("Stornierung","Cancellation","Annulering")}</h2>
   <ul class="bs-ul">${(()=>{ const li=[]; let ab=addDays(c.freiBis,1);
     if(c.nichtStorno) li.push(T("Diese Buchung ist nicht kostenfrei stornierbar.","This booking cannot be cancelled free of charge.","Deze boeking kan niet kosteloos worden geannuleerd."));
     else li.push(T(`Bis zum <b>${D(c.freiBis)}</b>, 23:59 Uhr, können Sie kostenfrei stornieren. Bereits gezahlte Beträge erstatten wir vollständig.`,`You can cancel free of charge until 23:59 on <b>${D(c.freiBis)}</b>. Any amounts already paid will be refunded in full.`,`Tot <b>${D(c.freiBis)}</b>, 23:59 uur, kunt u kosteloos annuleren. Reeds betaalde bedragen worden volledig terugbetaald.`));
-    if(!c.nichtStorno && c.staffelBis){ li.push(T(`Vom ${D(ab)} bis zum ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)} % des Preises ohne Gästebeitrag, in Ihrem Fall also ${M(c.staffelMax)}.`,`From ${D(ab)} to ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)}% of the price excluding the guest contribution, i.e. ${M(c.staffelMax)}.`,`Van ${D(ab)} tot en met ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)}% van de prijs zonder gastenbijdrage, in uw geval dus ${M(c.staffelMax)}.`)); ab=addDays(c.staffelBis,1); }
+    if(!c.nichtStorno && c.staffelBis){ li.push(T(`Vom ${D(ab)} bis zum ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)} % des Preises ohne Gästebeitrag${oS[0]}, in Ihrem Fall also ${M(c.staffelMax)}.`,`From ${D(ab)} to ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)}% of the price excluding the guest contribution${oS[1]}, i.e. ${M(c.staffelMax)}.`,`Van ${D(ab)} tot en met ${D(c.staffelBis)}: ${esc(st.stornoStaffelProzent)}% van de prijs zonder toeristenbijdrage${oS[2]}, in uw geval dus ${M(c.staffelMax)}.`)); ab=addDays(c.staffelBis,1); }
     li.push(c.nichtStorno
-      ? T(`Bei Stornierung oder Nichtanreise: ${esc(st.stornoProzent)} % des Preises ohne Gästebeitrag, in Ihrem Fall also ${M(c.stornoMax)}.`,`In case of cancellation or no-show: ${esc(st.stornoProzent)}% of the price excluding the guest contribution, i.e. ${M(c.stornoMax)}.`,`Bij annulering of niet-verschijnen: ${esc(st.stornoProzent)}% van de prijs zonder gastenbijdrage, in uw geval dus ${M(c.stornoMax)}.`)
-      : T(`Ab dem ${D(ab)} und bei Nichtanreise: ${esc(st.stornoProzent)} % des Preises ohne Gästebeitrag, in Ihrem Fall also ${M(c.stornoMax)}.`,`From ${D(ab)} and in case of no-show: ${esc(st.stornoProzent)}% of the price excluding the guest contribution, i.e. ${M(c.stornoMax)}.`,`Vanaf ${D(ab)} en bij niet-verschijnen: ${esc(st.stornoProzent)}% van de prijs zonder gastenbijdrage, in uw geval dus ${M(c.stornoMax)}.`));
+      ? T(`Bei Stornierung oder Nichtanreise: ${esc(st.stornoProzent)} % des Preises ohne Gästebeitrag${oS[0]}, in Ihrem Fall also ${M(c.stornoMax)}.`,`In case of cancellation or no-show: ${esc(st.stornoProzent)}% of the price excluding the guest contribution${oS[1]}, i.e. ${M(c.stornoMax)}.`,`Bij annulering of niet-verschijnen: ${esc(st.stornoProzent)}% van de prijs zonder toeristenbijdrage${oS[2]}, in uw geval dus ${M(c.stornoMax)}.`)
+      : T(`Ab dem ${D(ab)} und bei Nichtanreise: ${esc(st.stornoProzent)} % des Preises ohne Gästebeitrag${oS[0]}, in Ihrem Fall also ${M(c.stornoMax)}.`,`From ${D(ab)} and in case of no-show: ${esc(st.stornoProzent)}% of the price excluding the guest contribution${oS[1]}, i.e. ${M(c.stornoMax)}.`,`Vanaf ${D(ab)} en bij niet-verschijnen: ${esc(st.stornoProzent)}% van de prijs zonder toeristenbijdrage${oS[2]}, in uw geval dus ${M(c.stornoMax)}.`));
     li.push(T("Bitte per E-Mail stornieren. Ersparte Kosten und eine Weitervermietung rechnen wir an; Sie können einen geringeren Schaden nachweisen. Kein Widerrufsrecht (§ 312g Abs. 2 Nr. 9 BGB).","Please cancel by email. Saved costs and re-letting will be credited; you may prove a lower loss. No right of withdrawal (§ 312g (2) no. 9 BGB).","Annuleren graag per e-mail. Bespaarde kosten en wederverhuur worden verrekend; u mag minder schade aantonen. Geen herroepingsrecht (§ 312g lid 2 nr. 9 BGB)."));
     return li.map(x=>`<li>${x}</li>`).join(""); })()}</ul>
   ${b.mappeCode && mappeOk(b) && (st.hpMappe || b.hpTest)?`<div class="bs-gm"><div class="bs-gm-t">${T("Ihre digitale Gästemappe","Your digital guest folder","Uw digitale gastenmap")}</div>
@@ -941,7 +942,7 @@ function docBestaetigung(b){
    <div class="bs-gm-u">${T("Oder im Browser öffnen und den Code eingeben","Or open in your browser and enter the code","Of open in uw browser en voer de code in")}: ${esc(mappeLink(b).replace(/^https?:\/\//,"").split("#")[0].replace(/\/$/,""))} → ${T("Gästemappe","Guest folder","Gastenmap")}</div></div>`:""}
   <h2 class="bs-h">${T("Vor Ihrer Anreise","Before you arrive","Voor uw aankomst")}</h2>
   <div class="bs-note"><b>${T("Online-Check-in (gesetzlich vorgeschrieben)","Online check-in (required by law)","Online inchecken (wettelijk verplicht)")}:</b> ${T("Bitte füllen Sie spätestens einen Tag vor der Anreise den digitalen Meldeschein aus. Danach erhalten Sie per E-Mail Ihre digitale Gästekarte – sie kann u. a. für Bus und Bahn in der Region genutzt werden und bringt Vergünstigungen bei vielen Ausflugszielen.","Please complete the digital registration form no later than one day before arrival. You will then receive your digital guest card by e-mail – among other things it can be used for buses and trains in the region and gives discounts at many attractions.","Vul uiterlijk één dag voor aankomst het digitale inschrijfformulier in. Daarna ontvangt u per e-mail uw digitale gastenkaart – die kunt u onder meer gebruiken voor bus en trein in de regio en geeft korting bij veel uitstapjes.")}
-   ${c.gbBase?T(" Der Gästebeitrag der Gemeinde ist im Gesamtbetrag bereits enthalten, dafür fällt vor Ort nichts mehr an."," The local guest contribution is already included in the total; nothing more is due for it on site."," De gastenbijdrage van de gemeente zit al in het totaalbedrag; daarvoor betaalt u ter plaatse niets meer."):""}
+   ${c.gbBase?T(" Der Gästebeitrag der Gemeinde ist im Gesamtbetrag bereits enthalten, dafür fällt vor Ort nichts mehr an."," The local guest contribution is already included in the total; nothing more is due for it on site."," De toeristenbijdrage van de gemeente zit al in het totaalbedrag; daarvoor betaalt u ter plaatse niets meer."):""}
    ${T(" Klappt der Check-in nicht, melden Sie sich bitte rechtzeitig – wir helfen gern. Die Angaben sind gesetzlich vorgeschrieben; ohne vollständige Angaben dürfen wir Ihnen leider keinen Zugang zur Unterkunft gewähren."," If the check-in does not work, please let us know in good time – we are happy to help. The details are required by law; without complete details we unfortunately cannot give you access to the accommodation."," Lukt het inchecken niet, laat het ons dan tijdig weten – we helpen graag. De gegevens zijn wettelijk verplicht; zonder volledige gegevens kunnen we u helaas geen toegang tot de accommodatie geven.")}
    ${st.checkinLink?`<br><a href="${esc(st.checkinLink)}">${esc(st.checkinLink.replace(/^https?:\/\//,"").split(/[/?]/)[0])}</a>`:""}</div>
   ${num(b.saunaTage)>0?`<p>${T("Sauna: Bitte bringen Sie eigene Saunatücher mit. Aufgussessenzen und Duschtücher sind in der Wohnung vorhanden.","Sauna: please bring your own sauna towels. Infusion essences and shower towels are provided in the apartment.","Sauna: neem alstublieft uw eigen saunahanddoeken mee. Opgietessences en douchehanddoeken zijn in de woning aanwezig.")}</p>`:b.saunaOpt?`<p>${T(`<b>Sauna (optional):</b> Die Nutzung der Sauna ist im Gesamtbetrag nicht enthalten. Gerne können Sie sie während Ihres Aufenthalts spontan dazubuchen; ein Saunatag kostet ${M(saunaPrice(1))}, drei Tage kosten ${M(saunaPrice(3))}. Falls Sie das möchten, bringen Sie bitte eigene Saunatücher mit. Aufgussessenzen und Duschtücher sind vorhanden.`,`<b>Sauna (optional):</b> use of the sauna is not included in the total. You are welcome to add it spontaneously during your stay; one sauna day costs ${M(saunaPrice(1))}, three days cost ${M(saunaPrice(3))}. If you would like to do so, please bring your own sauna towels. Infusion essences and shower towels are provided.`,`<b>Sauna (optioneel):</b> het gebruik van de sauna is niet inbegrepen in het totaalbedrag. U kunt de sauna tijdens uw verblijf spontaan bijboeken; een saunadag kost ${M(saunaPrice(1))}, drie dagen kosten ${M(saunaPrice(3))}. Neem in dat geval alstublieft uw eigen saunahanddoeken mee. Opgietessences en douchehanddoeken zijn aanwezig.`)}</p>`:""}
@@ -1028,7 +1029,7 @@ function mails(b, opt={}){
   /* Antwort auf eine unverbindliche Anfrage: Zeitraum frei, Preis, Link zur Homepage mit eingetragenem Zeitraum (#buchen=…) */
   const nr = b.stoTage!=="" && b.stoTage!=null && num(b.stoTage)===0, P_ = num(b.erw)+num(b.kinder);
   const link = `${String(st.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#buchen=${b.anreise}_${b.abreise}_${Math.min(4,Math.max(1,num(b.erw)))}_${Math.min(3,num(b.kinder))}_${Math.min(99,num(b.saunaTage))}_${nr?"nr":"flex"}`;
-  const inkl = c.gb>0 ? T(` (inklusive Gästebeitrag${c.sauna?" und Sauna":""})`, ` (including the guest contribution${c.sauna?" and sauna":""})`, ` (inclusief gastenbijdrage${c.sauna?" en sauna":""})`) : c.sauna ? T(" (inklusive Sauna)"," (including sauna)"," (inclusief sauna)") : "";
+  const inkl = c.gb>0 ? T(` (inklusive Gästebeitrag${c.sauna?" und Sauna":""})`, ` (including the guest contribution${c.sauna?" and sauna":""})`, ` (inclusief toeristenbijdrage${c.sauna?" en sauna":""})`) : c.sauna ? T(" (inklusive Sauna)"," (including sauna)"," (inclusief sauna)") : "";
   const frei = `${T("Betreff","Subject", "Onderwerp")}: ${T("Ihre Anfrage","Your enquiry","Uw aanvraag")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(
     `vielen Dank für Ihre Anfrage. Gute Nachricht: Die Ferienwohnung ist vom ${D(b.anreise)} bis ${D(b.abreise)} noch frei.\n\nFür ${c.n} ${c.n===1?"Nacht":"Nächte"} und ${P_} ${P_===1?"Gast":"Gäste"} kostet der Aufenthalt insgesamt ${M(c.zahlbar)}${inkl}.\n\nReserviert ist der Zeitraum damit noch nicht – wer zuerst bucht, bekommt ihn. Buchen können Sie direkt über diesen Link, Zeitraum und Gäste sind schon eingetragen:\n${link}\n\nBei Fragen antworten Sie einfach auf diese E-Mail. Wir würden uns freuen, Sie bei uns zu begrüßen!`,
     `Thank you for your enquiry. Good news: the apartment is still available from ${D(b.anreise)} to ${D(b.abreise)}.\n\nFor ${c.n} ${c.n===1?"night":"nights"} and ${P_} ${P_===1?"guest":"guests"}, the total price is ${M(c.zahlbar)}${inkl}.\n\nThe dates are not yet reserved – whoever books first gets them. You can book directly via this link; your dates and number of guests are already filled in:\n${link}\n\nIf you have any questions, simply reply to this e-mail. We would be delighted to welcome you!`,
@@ -1077,7 +1078,7 @@ function docBeleg(b){
   const adr = [b.gStrasse, [b.gPlz,b.gOrt].filter(Boolean).join(" "), b.gLand].filter(Boolean).map(esc).join(", ");
   const frei = num(b.erw) ? gbFreiAnz(b) : 0;
   const ex = (b.extras||[]).filter(e=>e.text||num(e.betrag)).map(e=>`${esc(e.text||"Extra")} ${M(num(e.betrag))}${e.vorOrt?" (vor Ort)":""}`).join("; ");
-  const inv = S.invoices.filter(i=>i.bookingId===b.id && i.nr!=null).map(i=>(i.stornoVon?"Storno ":"")+invNo(i.nr)).join(", ");
+  const inv = S.invoices.filter(i=>i.bookingId===b.id && i.nr!=null).map(i=>(i.stornoVon?"Storno ":"")+invNo(i.nr,i.datum)).join(", ");
   const log = ((S.maillog||{})[b.id]||[]);
   const ud = d ? (d.ud > T ? `voraussichtlich ${D(d.ud)}` : D(d.ud)) : "";
   return `<table class="hdr"><tr><td style="width:58%">
@@ -1424,7 +1425,7 @@ const gastNachricht = b => { if(b.hpNachricht) return String(b.hpNachricht); con
 function gastBox(b){ if(isPlat(b) || b.quelle!=="homepage") return "";
   const msg = gastNachricht(b);
   const vb = !!b.unverbindlich;   /* bei einer unverbindlichen Anfrage sind Ankunftszeit und „erster Besuch“ noch kein Thema */
-  const info = [!vb&&b.hpAnkunft?`Ankunft ca. ${esc(b.hpAnkunft)} Uhr`:"", vb?"":b.hpStamm?"war schon einmal hier":"erster Besuch", b.hund?"möchte einen Hund mitbringen":"", b.hpEauto?"möchte das E-Auto laden":"", b.gTel?`Tel. ${esc(b.gTel)}`:""].filter(Boolean);
+  const info = [!vb&&b.hpAnkunft?`Ankunft ca. ${esc(b.hpAnkunft)} Uhr`:"", vb?"":b.hpStamm?"war schon einmal hier":"erster Besuch", b.hund?"möchte ein Haustier mitbringen":"", b.hpEauto?"möchte das E-Auto laden":"", b.gTel?`Tel. ${esc(b.gTel)}`:""].filter(Boolean);
   return `<div class="gastmsg"><b>Nachricht des Gastes</b>${msg?`<blockquote>${esc(msg).replace(/\n/g,"<br>")}</blockquote>`:`<div class="hint" style="margin-top:4px">Der Gast hat nichts dazugeschrieben.</div>`}${info.length?`<div class="hint" style="margin-top:6px">${info.join(" · ")}</div>`:""}</div>`; }
 function confirmPanel(b){
   const c=calc(b), d=mailDraft(b.id,b), K=CONFIRM, n=c.n;
@@ -1489,7 +1490,7 @@ const angebotGesendet = b => ((S.maillog||{})[b.id]||[]).filter(x=>/angebot|offe
 function angebotBox(b){ const g=angebotGesendet(b), ab=b.angebotBis && b.angebotBis<todayISO();
   return `<div class="check ${ab?"err":"warn"}" style="margin-bottom:14px"><b>${ab?"Angebot abgelaufen":"Angebot"}</b><span>${g?`Gesendet am ${fD(String(g.am).slice(0,10))}.`:"Noch nicht an den Gast gesendet."} Gültig bis <b>${b.angebotBis?fD(b.angebotBis):"–"}</b>${ab?" – der Zeitraum ist wieder frei. Verlängern (Datum im Formular) oder zurückziehen.":" – bis dahin ist der Zeitraum auf der Homepage und bei Booking/Airbnb gesperrt."}${overlaps(b).length?" <b>Achtung: Der Zeitraum überschneidet sich mit einer anderen Buchung.</b>":""}
     <span style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="btn${g?"":" primary"}" data-act="prepAngebot">✉ Angebot ${g?"erneut ":""}senden …</button><button class="btn${g?" primary":""}" data-act="confirmB">✓ Gast hat zugesagt – Buchungsbestätigung senden …</button><button class="btn" data-act="askGuest">Nachricht an den Gast</button><button class="btn" data-act="declineB">✕ Zurückziehen …</button></span>
-    <span class="hint" style="display:block;margin-top:8px">Preis, Hund, Extras usw. vorher im Formular eintragen – das Angebot zeigt genau das. Sagt der Gast schriftlich zu („Ich nehme das Angebot an“), auf „Gast hat zugesagt“ tippen: dann geht die Buchungsbestätigung raus und alles läuft wie bei jeder Buchung.</span></span></div>`; }
+    <span class="hint" style="display:block;margin-top:8px">Preis, Haustier, Extras usw. vorher im Formular eintragen – das Angebot zeigt genau das. Sagt der Gast schriftlich zu („Ich nehme das Angebot an“), auf „Gast hat zugesagt“ tippen: dann geht die Buchungsbestätigung raus und alles läuft wie bei jeder Buchung.</span></span></div>`; }
 /* Stornierungsbestätigung: nur Direktbuchungen (keine abgelehnten Anfragen), Gast hat E-Mail; gesendet = Mail mit „Storn…“ im Betreff nach dem Storno */
 const stornoVorlageOk = b => !isPlat(b) && !b.abgelehnt && !b.unverbindlich && (b.status==="storniert"||b.status==="storniert_bezahlt");
 /* Buchungsbestätigung beim Gast? – Mail über info@ mit passendem Betreff (nicht das Angebot) oder von Hand abgehakt (bestVersandt) */
@@ -2221,7 +2222,7 @@ function viewInvoices(v){
 }
 function listInvoices(list){ if(!list.length) return `<div class="empty">Noch keine Rechnungen in diesem Tool. Die Nummerierung setzt bei ${esc(invNo(S.nextInvoiceNo))} fort.</div>`;
   return list.map(i=>{ const t=invTotals(i), e=i.empf||{}; const st = i.status==="entwurf"?["Entwurf","warn"]:i.status==="storniert"?["Storniert","err"]:i.stornoVon?["Storno","err"]:["Festgeschrieben","ok"];
-   return `<button class="item" data-act="selI" data-id="${i.id}" aria-selected="${i.id===S.ui.selI}"><span class="t">${i.nr!=null?esc(invNo(i.nr))+" · ":""}${esc(e.firma||e.name||"Ohne Empfänger")}</span><span class="pill ${st[1]}">${st[0]}</span><span class="s">${fD(i.datum)} · ${money(t.total)}${i.leistVon?` · ${fD(i.leistVon)}–${fD(i.leistBis)}`:""}</span></button>`; }).join(""); }
+   return `<button class="item" data-act="selI" data-id="${i.id}" aria-selected="${i.id===S.ui.selI}"><span class="t">${i.nr!=null?esc(invNo(i.nr,i.datum))+" · ":""}${esc(e.firma||e.name||"Ohne Empfänger")}</span><span class="pill ${st[1]}">${st[0]}</span><span class="s">${fD(i.datum)} · ${money(t.total)}${i.leistVon?` · ${fD(i.leistVon)}–${fD(i.leistBis)}`:""}</span></button>`; }).join(""); }
 function yearTable(){ const y={}; S.invoices.filter(i=>i.status!=="entwurf").forEach(i=>{ const k=(i.datum||"").slice(0,4)||"–"; const t=invTotals(i); y[k]=y[k]||{n:0,total:0,gb:0}; y[k].n+= i.stornoVon?0:1; y[k].total+=t.total; y[k].gb+=t.gb; });
   const ks=Object.keys(y).sort().reverse(); if(!ks.length) return `<p class="hint">Noch keine festgeschriebenen Rechnungen.</p>`;
   return `<div style="overflow-x:auto"><table class="yr"><tr><th>Jahr</th><th>Anz.</th><th>Gesamt</th><th>Gästebeitr.</th><th>Ohne GB</th></tr>${ks.map(k=>`<tr><td>${k}</td><td>${y[k].n}</td><td>${money(y[k].total)}</td><td>${money(y[k].gb)}</td><td><b>${money(y[k].total-y[k].gb)}</b></td></tr>`).join("")}</table></div>`; }
@@ -2231,7 +2232,7 @@ function editorInvoice(inv){
   if(sub==="daten") body = formInvoice(inv, locked);
   else body = checksHtml(checksInvoice(inv)) + docToolbar("rechnung", inv.lang) + `<div class="sheetwrap"><div class="sheet doc" id="docOut">${docRechnung(inv)}</div></div>`;
   const e=inv.empf||{};
-  return `<div class="panel"><div class="toolbar"><h2>${inv.nr!=null?(inv.stornoVon?"Stornorechnung ":"Rechnung ")+esc(invNo(inv.nr)):"Rechnungsentwurf"}</h2><span class="sp"></span>
+  return `<div class="panel"><div class="toolbar"><h2>${inv.nr!=null?(inv.stornoVon?"Stornorechnung ":"Rechnung ")+esc(invNo(inv.nr,inv.datum)):"Rechnungsentwurf"}</h2><span class="sp"></span>
     ${!locked?`<button class="btn primary" data-act="finalI">Festschreiben (Nr. ${esc(invNo(S.nextInvoiceNo))})</button><button class="btn danger" data-act="delI">Entwurf löschen</button>`:""}
     ${locked && !inv.stornoVon && inv.status!=="storniert"?`<button class="btn danger" data-act="stornoI">Stornorechnung erstellen</button>`:""}
     ${locked?`<button class="btn" data-act="copyI">Als neuen Entwurf kopieren</button>`:""}
@@ -2298,7 +2299,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("E-Mail","vEmail",s.vEmail,{review:!s.vEmail,hint:"Am besten info@fewo-vulkaneifeloase.de, nie die private Adresse."})}${F("Telefon","vTel",s.vTel,{review:!s.vTel})}
    ${F("Name der Unterkunft","objName",s.objName)}
    ${F("Regelbelegung (Personen)","maxPers",s.maxPers,{type:"number",hint:"ohne Absprache"})}${F("Höchstens in Ausnahmefällen","maxPersAusnahme",s.maxPersAusnahme,{type:"number",hint:"nur nach Absprache"})}
-   <div class="wide">${C("Booking.com und Airbnb gleichen ihre Kalender bereits gegenseitig ab (iCal oder Channel Manager)","kalSync",s.kalSync)}<span class="hint">Wenn nicht: Das Tool erinnert bei jeder Plattformbuchung daran, die andere Plattform zu sperren. Direktbuchungen müsst ihr immer auf beiden sperren.</span></div>
+   <div class="wide">${C("Booking.com und Airbnb gleichen ihre Kalender bereits gegenseitig ab (iCal oder Channel Manager)","kalSync",s.kalSync)}<span class="hint">Wenn nicht: Das Tool erinnert bei jeder Plattformbuchung daran, die andere Plattform zu sperren. Direktbuchungen sperrt der Kalender-Abgleich (weiter unten) dort selbst, wenn die beiden Häkchen gesetzt sind.</span></div>
   </div>`));
   sec.push(Sec("eAnreise","An- und Abreise, Meldeschein", `${s.checkinAb&&s.checkoutBis?`Anreise ab ${esc(s.checkinAb)} · Abreise bis ${esc(s.checkoutBis)}`:"Uhrzeiten fehlen"} · Erinnerung an Direktgäste ${s.meldeErinnerung!==false?"an":"aus"}`+prf((!s.checkinAb)+(!s.checkoutBis)), `<div class="grid">
    ${F("Anreise ab (Uhr)","checkinAb",s.checkinAb,{ph:"15:00",review:!s.checkinAb})}${F("Abreise bis (Uhr)","checkoutBis",s.checkoutBis,{ph:"10:00",review:!s.checkoutBis})}
@@ -2314,9 +2315,9 @@ function viewSettings(v){ const s=S.settings;
    ${F("Danach / Nichtanreise %","stornoProzent",s.stornoProzent,{type:"number",hint:"Orientierung DTV: bis 90 % kurz vor Anreise"})}
   </div><p class="hint" style="margin:6px 0 0">Der Handy-Kalender erinnert euch am Tag nach der Zahlungsfrist um 9 Uhr („💶 Zahlung prüfen …“), bis die Buchung auf „Bezahlt“ steht.</p><div style="margin:10px 0">${C("Zwischenstufe verwenden (Staffel)","stornoStaffel",s.stornoStaffel)}</div>
   ${s.stornoStaffel?`<div class="grid">${F("Zwischenstufe gilt bis Tage vor Anreise","stornoStaffelTage",s.stornoStaffelTage,{type:"number",hint:`Muss kleiner sein als die kostenfreie Frist (${esc(s.stornoTage)} Tage). Beispiel: kostenfrei bis 30 Tage, 50 % bis 8 Tage, danach 90 %.${staffelOk()?"":" <b>Derzeit ungültig, Stufe wird nicht verwendet.</b>"}`})}${F("Zwischenstufe %","stornoStaffelProzent",s.stornoStaffelProzent,{type:"number"})}</div>`:""}`));
-  sec.push(Sec("ePreise","Gästebeitrag, Sauna, Hund", `Gästebeitrag ${eur(s.gbSatz)} je Erw./Nacht · Sauna ab ${eur(String(s.saunaPreise||"").split(",")[0])} · Hund ${eur(s.hundGebuehr)}`, `<div class="grid">
+  sec.push(Sec("ePreise","Gästebeitrag, Sauna, Haustier", `Gästebeitrag ${eur(s.gbSatz)} je Erw./Nacht · Sauna ab ${eur(String(s.saunaPreise||"").split(",")[0])} · Haustier ${eur(s.hundGebuehr)}`, `<div class="grid">
    ${F("Gästebeitrag pro Person/Nacht (€)","gbSatz",s.gbSatz,{dec:true})}
-   ${F("Hundegebühr Standard (€)","hundGebuehr",s.hundGebuehr,{dec:true})}
+   ${F("Haustier: Vorschlag je Aufenthalt (€)","hundGebuehr",s.hundGebuehr,{dec:true})}
    ${F("Saunapreise ab Tag 1 (€, Komma-getrennt)","saunaPreise",s.saunaPreise,{wide:true})}
    ${F("Je weiterer Saunatag (€)","saunaFolgetag",s.saunaFolgetag,{dec:true})}
   </div><div style="margin-top:10px">${C("Gästebeitrag auch für Kinder berechnen","gbKinder",s.gbKinder)}</div><div style="margin-top:10px">${C("Geeichter Stromzähler (MID) für das E-Auto-Laden ist eingebaut","eaZaehler",s.eaZaehler)}</div><p class="hint" style="margin:4px 0 0">Nötig, wenn ihr das Laden nach Kilowattstunden abrechnet. Für eine Pauschale braucht ihr ihn nicht.</p>`));
@@ -2521,7 +2522,7 @@ document.addEventListener("click", async ev=>{
       if(b._postId){ const pid=b._postId, pm=(S.post||{})[pid]; if(pm) pm.bid=b.id; store.merge("fewopost/"+pid,{bid:b.id,bidManuell:true}).catch(()=>{}); delete b._postId; delete b._erkannt; }
       if(!isPlat(b) && b.gEmail) Object.entries(S.post||{}).forEach(([pid,pm])=>{ if(pm && !pm.bid && postAdr(pm).includes(String(b.gEmail).trim().toLowerCase())) postSetBid(pid,b.id).catch(()=>{}); });   /* übrige Nachrichten desselben Gastes gleich mit zuordnen */
       if(b.status==="angebot"){ S.ui.subB="mails"; save(); useTemplate(b,6); break; }
-      rr(); window.scrollTo(0,0); zuDetail(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?"Gespeichert – jetzt bei Booking und Airbnb sperren":isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
+      rr(); window.scrollTo(0,0); zuDetail(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?(S.settings.icalBk&&S.settings.icalAb?"Gespeichert – Booking und Airbnb werden automatisch gesperrt":"Gespeichert – jetzt bei Booking und Airbnb sperren"):isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
     case "dropDraft": S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break;
     case "dupB": { const nb=newDraft(extOf(b)); Object.assign(nb,{ anreise:"", abreise:"", status:"anfrage", zahlFrist:"", eaArt:"", eaStart:"", eaEnde:"", saunaTage:0, vertragDatum:todayISO(), stoTage:"", spO:"", uO:"", auszahlung:"", kommPfl:"", extras:[] }); delete nb.beispiel; ru(); toast("Gast übernommen – Daten eintragen"); break; }
     case "delB": if(t.dataset.id && t.dataset.id!==b.id) break;
@@ -2548,7 +2549,7 @@ document.addEventListener("click", async ev=>{
       if(k==="angebot"){ html=docBestaetigung(b); name=`Angebot_${safeName(b.gTyp==="firma"?b.gFirma:b.gName)}_${b.anreise}`; }
       if(k==="bestaetigung"){ html=docBestaetigung(bestAnsicht(b)); if(!b.mappeCode && b._mappeNeu && !b._draft){ b.mappeCode=b._mappeNeu; delete b._mappeNeu; b._touched=true; save(); }   /* Code steht im PDF → muss gültig bleiben */
         name=`Buchungsbestaetigung_${safeName(b.gTyp==="firma"?b.gFirma:b.gName)}_${b.anreise}`; }
-      if(k==="rechnung"){ html=docRechnung(inv); name= inv.nr!=null ? `${inv.stornoVon?"Stornorechnung":"Rechnung"}_${invNo(inv.nr)}` : "Rechnung_Entwurf"; }
+      if(k==="rechnung"){ html=docRechnung(inv); name= inv.nr!=null ? `${inv.stornoVon?"Stornorechnung":"Rechnung"}_${invNo(inv.nr,inv.datum)}` : "Rechnung_Entwurf"; }
       if(k==="garage"){ html=docGarage(g); name=`Garagenvertrag_${safeName(g.mName)}_${g.beginn}`; }
       if(k==="beleg"){ html=docBeleg(b); name=`Buchungsbeleg_${b.anreise}_${safeName(bookingLabel(b))}`; }
       if(k==="belegjahr"){ const yy=t.dataset.y; if(!belegListe(yy).length){ toast("Keine Buchungen in "+yy); break; } html=docBelegJahr(yy); name=`Buchungsbelege_${yy}`; }
@@ -2638,14 +2639,14 @@ document.addEventListener("click", async ev=>{
     case "stornoI": { if(!arm(t,"Stornorechnung wirklich erstellen?")) break;
       try{ clearTimeout(saveT); const sid=uid(), base=clean(inv);
         const nr = await numbered(next=>{ let s=S.invoices.find(i=>i.id===sid); if(!s){ s=clean(base); s.id=sid; S.invoices.push(s); }
-          Object.assign(s,{ nr:next, status:"final", datum:todayISO(), stornoVon:base.id, stornoVonNr:invNo(base.nr), stornoVonDatum:base.datum, zahl:"verrechnet", hinweis:"", finalAm:new Date().toISOString() });
+          Object.assign(s,{ nr:next, status:"final", datum:todayISO(), stornoVon:base.id, stornoVonNr:invNo(base.nr,base.datum), stornoVonDatum:base.datum, zahl:"verrechnet", hinweis:"", finalAm:new Date().toISOString() });
           s.pos=base.pos.map(p=>({...p, preis:-Math.abs(num(p.preis))})); const o=S.invoices.find(i=>i.id===base.id); o.status="storniert"; o.stornoDurch=invNo(next); return 1; });
         S.ui.selI=sid; S.ui.subI="vorschau"; rr(); toast(`Stornorechnung ${invNo(nr)} erstellt`);
       }catch(e){ showErr(e); } break; }
     case "copyI": { const c2=clean(inv); Object.assign(c2,{id:uid(),nr:null,status:"entwurf",datum:todayISO()}); ["stornoVon","stornoVonNr","stornoVonDatum","stornoDurch","finalAm"].forEach(k=>delete c2[k]); if(inv.stornoVon){ c2.pos=c2.pos.map(p=>({...p,preis:Math.abs(num(p.preis))})); c2.zahl="ueberweisung_offen"; }
       S.invoices.push(c2); S.ui.selI=c2.id; S.ui.subI="daten"; rr(); toast("Neuer Entwurf zum Bearbeiten"); break; }
     case "csv": { const rows=[["Rechnungsnr","Rechnungsdatum","Empfänger","Leistung von","Leistung bis","Gesamt","Gästebeitrag","Ohne Gästebeitrag","Status","Zahlung"]];
-      S.invoices.filter(i=>i.status!=="entwurf").sort((a,b)=>a.nr-b.nr).forEach(i=>{ const t2=invTotals(i), e=i.empf||{}; rows.push([invNo(i.nr),fD(i.datum),e.firma||e.name,fD(i.leistVon),fD(i.leistBis),fmtNum(t2.total),fmtNum(t2.gb),fmtNum(t2.ohneGb),i.stornoVon?"Storno zu "+i.stornoVonNr:i.status==="storniert"?"storniert":"gültig",zahlText(i,"de")]); });
+      S.invoices.filter(i=>i.status!=="entwurf").sort((a,b)=>a.nr-b.nr).forEach(i=>{ const t2=invTotals(i), e=i.empf||{}; rows.push([invNo(i.nr,i.datum),fD(i.datum),e.firma||e.name,fD(i.leistVon),fD(i.leistBis),fmtNum(t2.total),fmtNum(t2.gb),fmtNum(t2.ohneGb),i.stornoVon?"Storno zu "+i.stornoVonNr:i.status==="storniert"?"storniert":"gültig",zahlText(i,"de")]); });
       download("﻿"+rows.map(r=>r.map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(";")).join("\r\n"),`Rechnungen_${todayISO()}.csv`,"text/csv"); break; }
     case "newG": { const ng=newGarage(); S.garages.push(ng); S.ui.selG=ng.id; S.ui.subG="daten"; rr(); break; }
     case "selG": S.ui.selG=t.dataset.id; ru(); zuDetail(); break;

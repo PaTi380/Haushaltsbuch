@@ -217,7 +217,7 @@ function renderSum(){
   <table>
    ${row(`${t("acc")}${q.week?` <span class="small">(${t("weekly")})</span>`:""}${q.nr?` <span class="small">(${t("nrate")})</span>`:""}`,M(q.acc))}
    ${q.beruf?row(t("gbfree"),M(0),"muted"):row(t("gb",{a:gbPers(q.A,q.Pp),n:q.n,g:M(P.gb)}),M(q.gb),"muted")}
-   ${q.sauna?row(t("sauna",{n:S.sauna}),M(q.sauna)):""}
+   ${q.sauna?row(t(S.sauna===1?"sauna1":"sauna",{n:S.sauna}),M(q.sauna)):""}
    ${q.dog?row(t("dog"),M(q.dog)):""}
    ${row(t(q.hund?"ms_tot_nd":"total"),M(q.total),"tot")}
   </table>

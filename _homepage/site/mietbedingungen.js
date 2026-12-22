@@ -65,10 +65,10 @@ secs: [
  "Only services you choose separately or use on site are charged in addition: sauna days booked in advance, sauna days used spontaneously according to the price table on our website, and services from an individual offer under § 2(4), for example for a pet, a fourth person or charging an electric car, at the price stated there.",
  "Seules les prestations que vous choisissez séparément ou utilisez sur place sont facturées en plus : jours de sauna réservés à l'avance, jours de sauna utilisés spontanément selon la grille tarifaire de notre site ainsi que les prestations d'une offre individuelle selon le § 2 al. 4, par exemple pour un animal, une quatrième personne ou la recharge d'une voiture électrique, au prix qui y est indiqué.",
  "Extra in rekening gebracht worden alleen diensten die u apart kiest of ter plaatse gebruikt: vooraf geboekte saunadagen, spontaan gebruikte saunadagen volgens de prijstabel op onze website en diensten uit een individuele offerte volgens § 2 lid 4, bijvoorbeeld voor een huisdier, een vierde persoon of het opladen van een elektrische auto, tegen de daarin genoemde prijs."],
-["Als Kleinunternehmer sind unsere Leistungen nach § 19 UStG von der Umsatzsteuer befreit; wir weisen daher keine Umsatzsteuer aus.",
- "As a small business, our services are exempt from VAT under § 19 UStG; we therefore do not show any VAT.",
- "En tant que petite entreprise, nos prestations sont exonérées de TVA en vertu du § 19 UStG ; nous n'indiquons donc pas de TVA.",
- "Als kleine ondernemer zijn onze diensten op grond van § 19 UStG vrijgesteld van btw; wij vermelden daarom geen btw."]]},
+["Wir sind Kleinunternehmer: Unsere Leistungen sind nach § 19 UStG von der Umsatzsteuer befreit, deshalb weisen wir keine Umsatzsteuer aus.",
+ "We are a small business: our services are exempt from VAT under § 19 UStG, so we do not show any VAT.",
+ "Nous sommes une petite entreprise : nos prestations sont exonérées de TVA en vertu du § 19 UStG, nous n'indiquons donc pas de TVA.",
+ "Wij zijn kleine ondernemers: onze diensten zijn op grond van § 19 UStG vrijgesteld van btw, daarom vermelden wij geen btw."]]},
 
 { h: ["Zahlung", "Payment", "Paiement", "Betaling"], p: [
 ["Sie zahlen per Überweisung auf das in der Buchungsbestätigung genannte Konto. Bei der flexiblen Rate ist der Gesamtbetrag bis zum Ende der kostenlosen Stornierungsfrist fällig, bei der nicht erstattbaren Rate und bei kurzfristigen Buchungen innerhalb von 5 Tagen nach der Buchung, jeweils spätestens am Tag vor der Anreise. Maßgeblich ist das Datum in der Buchungsbestätigung. Eine normale Überweisung kann einen Bankarbeitstag oder länger dauern; bei kurzfristigen Buchungen zahlen Sie deshalb bitte per Echtzeitüberweisung, damit das Geld rechtzeitig bei uns eingeht.",
