@@ -725,5 +725,8 @@ function mailKontakt(d, test, appUrl) {
       "Bitte nicht aus dem privaten Postfach antworten – sonst sieht der Gast eure private Adresse. Antworten immer über das Verwaltungsprogramm (geht über info@)."].filter(x => x !== null).join("\n") };
 }
 
-module.exports = { angebotOffen, adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
+/* Puffer in Stücke teilen (nächtliche Sicherung) */
+const stuecke = (buf, max) => { const r = []; for (let i = 0; i < buf.length; i += max) r.push(buf.subarray(i, i + max)); return r; };
+
+module.exports = { stuecke, angebotOffen, adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
   CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail, postEintrag, postBekannt, postZuordnen, ohneZitat, POST_TAGE };

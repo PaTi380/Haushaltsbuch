@@ -300,3 +300,8 @@ console.log("Alle Tests bestanden.");
 console.log("Posteingang-Tests bestanden.");
 assert.strictEqual(L.ohneZitat("Ja bitte\n\nVulkaneifeloase <info@example.org> schrieb am Mo., 21. Dez.\n2026, 21:48:\n\n> Guten Tag").kurz, "Ja bitte");
 console.log("Zitat-Test (Gmail) bestanden.");
+{ /* nächtliche Sicherung: teilen, zusammensetzen, entpacken */
+  const zlib = require("zlib"), crypto = require("crypto"), roh = JSON.stringify({ docs: { a: crypto.randomBytes(40000).toString("hex"), u: "Üdersdorf ✅" } }), gz = zlib.gzipSync(roh);
+  const t = L.stuecke(gz, 9000); assert.ok(t.length > 3 && t.every(x => x.length <= 9000)); assert.strictEqual(zlib.gunzipSync(Buffer.concat(t)).toString(), roh);
+  console.log("Sicherungs-Test bestanden.");
+}

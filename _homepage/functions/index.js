@@ -20,6 +20,7 @@ const nodemailer = require("nodemailer");
 const { ImapFlow } = require("imapflow");
 const { simpleParser } = require("mailparser");
 const crypto = require("crypto");
+const zlib = require("zlib");
 const L = require("./lib");
 
 admin.initializeApp();
@@ -545,6 +546,41 @@ exports.taeglich = onSchedule({
   await kalenderSync();                                                  /* täglicher Abgleich als Sicherheitsnetz */
 });
 
+/* ---------- Nächtliche Sicherung (Tills Wunsch 22.12.2026) ----------
+   Alle Sammlungen außer privat (KI-Schlüssel) und den Sicherungen selbst → JSON, gzip, in Teilen (Firestore-Grenze 1 MB je Dokument)
+   nach tagessicherung/JJJJ-MM-TT + teile/<n>. Danach zurücklesen und Prüfsumme vergleichen; erst dann alte Kopien (> 30 Tage) löschen. */
+const SICH_COL = "tagessicherung", SICH_AUS = ["privat", "sicherung", SICH_COL];
+async function sichern() {
+  const am = new Date().toISOString(), tag = L.heute(), docs = {};
+  for (const c of await db.listCollections()) {
+    if (SICH_AUS.includes(c.id)) continue;
+    (await c.get()).docs.forEach(d => { docs[c.id + "/" + d.id] = d.data(); });
+  }
+  const n = Object.keys(docs).length; if (!n) throw new Error("keine Daten");
+  const roh = JSON.stringify({ am, docs }), sha = crypto.createHash("sha256").update(roh).digest("hex");
+  const teile = L.stuecke(zlib.gzipSync(roh, { level: 9 }), 900000), ref = db.collection(SICH_COL).doc(tag), tc = ref.collection("teile");
+  for (let i = 0; i < teile.length; i++) await tc.doc(String(i).padStart(3, "0")).set({ i, d: teile[i] });
+  for (const d of (await tc.get()).docs) if (+d.id >= teile.length) await d.ref.delete();
+  const zurueck = Buffer.concat((await tc.orderBy("i").get()).docs.map(d => d.data().d));
+  if (crypto.createHash("sha256").update(zlib.gunzipSync(zurueck)).digest("hex") !== sha) throw new Error("Prüfsumme stimmt nicht");
+  await ref.set({ am, n, bytes: zurueck.length, sha, teile: teile.length });
+  const alt = (await db.collection(SICH_COL).listDocuments()).filter(r => r.id <= L.add(tag, -30));
+  for (const r of alt) await db.recursiveDelete(r);
+  logger.info("Nächtliche Sicherung", { n, bytes: zurueck.length, teile: teile.length, geloescht: alt.length });
+  return { ok: true, n, bytes: zurueck.length, teile: teile.length, geloescht: alt.length };
+}
+async function sichernVerwaltung(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  if (zuViel(u.uid, "sichern", 6, 60)) return send(res, 429, { ok: false, err: "limit" });
+  send(res, 200, await sichern());
+}
+exports.nachtsicherung = onSchedule({
+  schedule: "15 3 * * *", timeZone: "Europe/Berlin", region: "europe-west3", retryCount: 3,
+  serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "512MiB", timeoutSeconds: 300, maxInstances: 1,
+}, async () => { try { await sichern(); } catch (e) { logger.error("Nächtliche Sicherung fehlgeschlagen", { msg: e.message }); throw e; } });
+
 exports.api = onRequest({
   region: "europe-west3",
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`,
@@ -572,6 +608,7 @@ exports.api = onRequest({
       if (pfad === "/kalender") return await kalenderVerwaltung(req, res);
       if (pfad === "/plattformen") return await plattformVerwaltung(req, res);
       if (pfad === "/post") return await postVerwaltung(req, res);
+      if (pfad === "/sichern") return await sichernVerwaltung(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {

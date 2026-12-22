@@ -684,6 +684,7 @@ const store = (()=>{
       set: (p,d)=> fs.doc(p).set(clean(d)).catch(e=>{ throw err(e); }),
       merge: (p,d)=> fs.doc(p).set(clean(d),{merge:true}).catch(e=>{ throw err(e); }),
       get: async p => { const s=await fs.doc(p).get(); return s.exists?s.data():null; },
+      teile: async p => (await fs.doc(p).collection("teile").orderBy("i").get({source:"server"})).docs.map(d=>d.data().d.toUint8Array()),
       del: p => fs.doc(p).delete().catch(e=>{ throw err(e); }),
       transact: (p,fn)=> fs.runTransaction(async t=>{ const r=fs.doc(p); const s=await t.get(r); const {data,result}=fn(s.exists?s.data():null); t.set(r, clean(data)); return result; }).catch(e=>{ throw err(e); }),
       setField: async (p,path,v)=>{ const r=fs.doc(p); const val = v===undefined ? firebase.firestore.FieldValue.delete() : clean(v);
@@ -697,6 +698,7 @@ const store = (()=>{
   const colOf = c => { const m={}; Object.keys(D).forEach(k=>{ const i=k.indexOf("/"); if(k.slice(0,i)===c) m[k.slice(i+1)]=clean(D[k]); }); return m; };
   return { fb:false,
     onUser: f => setTimeout(()=>f({email:"Testmodus"}),0), login: async()=>{}, logout: ()=>{}, email: ()=>"Testmodus (nur dieser Browser)",
+    teile: async p => (window.__teile||{})[p]||[],
     listenDoc: (p,f)=>{ const s=()=>f(D[p]?clean(D[p]):null); subs.push(s); setTimeout(s,0); },
     listenCol: (c,f)=>{ const s=()=>f(colOf(c)); subs.push(s); setTimeout(s,0); },
     set: async (p,d)=>{ D[p]=clean(d); persist(); setTimeout(emit,0); },
@@ -712,7 +714,7 @@ const store = (()=>{
 /* ================= Zustand ================= */
 const UIKEY = "vulkaneifeloase-ui";
 function loadUi(){ try{ return Object.assign({tab:"uebersicht"}, JSON.parse(localStorage.getItem(UIKEY)||"{}")); }catch(_){ return {tab:"uebersicht"}; } }
-let S = { settings: defaultSettings(), ext:{}, gbuch:{}, post:{}, postSt:{}, bookings:[], invoices:[], nextInvoiceNo:6, garages:[], notes:[], fw:{}, einst:{}, urlaub:{start:0,e:[]}, ui: loadUi(), loaded:{}, err:"" };
+let S = { settings: defaultSettings(), ext:{}, gbuch:{}, post:{}, postSt:{}, nacht:{}, bookings:[], invoices:[], nextInvoiceNo:6, garages:[], notes:[], fw:{}, einst:{}, urlaub:{start:0,e:[]}, ui: loadUi(), loaded:{}, err:"" };
 function saveUi(){ try{ localStorage.setItem(UIKEY, JSON.stringify(S.ui)); }catch(_){} }
 function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("on"),2000); }
 function showErr(e){ const perm = e && e.code==="permission_denied";
@@ -976,6 +978,7 @@ function boot(){
   setTimeout(korbPutzen, 20000); setInterval(()=>{ if(S.loaded.ready) scheduleRender(); }, 5*60e3);
   store.listenCol("fewopost", m=>{ S.post=m||{}; S.loaded.post=true; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/gaestemappe", d=>{ try{ S.gmHandy = d&&d.json ? (JSON.parse(d.json).handy||[]) : null; }catch(_){ S.gmHandy=null; } if(S.loaded.ready && !GMEDIT) scheduleRender(); }, ()=>{});
+  store.listenCol("tagessicherung", m=>{ S.nacht=m||{}; S.loaded.nacht=true; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/posteingang", d=>{ S.postSt=d||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/gaestebuch", d=>{ S.gbuch=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/garagen", d=>{ if(d){ lastW[COLV+"/garagen"]=JSON.stringify(clean(d)); S.garages=d.g||[]; } done("vga"); }, onErr);
@@ -1401,6 +1404,25 @@ function docBelegJahr(y){
 
 /* ================= Antwortfeld: E-Mails über info@ (Server-Funktion /api/mail) ================= */
 const MAIL_API = "https://europe-west3-haushaltsbuch-b4f70.cloudfunctions.net/api/mail";
+/* Nächtliche Sicherung (Server, 3:15 Uhr): tagessicherung/JJJJ-MM-TT {am,n,bytes,sha,teile} + Untersammlung teile (gzip, geteilt); 30 Tage.
+   Heruntergeladen entsteht eine Datei, die beide Programme einspielen können (docs = Haushaltsbuch, verwaltung = hier). */
+const nachtListe = () => Object.entries(S.nacht||{}).filter(([,x])=>x&&x.am).sort((a,b)=>b[0].localeCompare(a[0]));
+function nachtStoerung(){ if(!store.fb || !S.loaded.nacht) return ""; const l=nachtListe()[0];
+  if(!l) return todayISO()>"2026-12-24" ? "Es gibt noch keine automatische Sicherung" : "";
+  return Date.now()-Date.parse(l[1].am) > 50*36e5 ? `Die letzte automatische Sicherung ist vom ${fD(l[0])}` : ""; }
+async function nachtDatei(id){ const kopf=(S.nacht||{})[id], t=await store.teile("tagessicherung/"+id); if(!kopf || t.length!==kopf.teile) throw new Error("unvollständig");
+  const roh=await new Response(new Blob(t).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  const sha=[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(roh)))].map(x=>x.toString(16).padStart(2,"0")).join(""); if(sha!==kopf.sha) throw new Error("beschädigt");
+  const d=JSON.parse(roh), g=k=>d.docs[COLV+"/"+k]||{}, re=g("rechnungen"), ka=g("kalender"), fw={}; Object.keys(d.docs).forEach(k=>{ if(k.startsWith("fewo/")) fw[k.slice(5)]=d.docs[k]; });
+  return { app:"haushaltsbuch-till-patrick", version:1, art:"vulkaneifeloase-sicherung", am:d.am, stand:d.am, docs:d.docs,
+    verwaltung:{ settings:g("einstellungen"), ext:g("buchungen").m||{}, invoices:re.r||[], nextInvoiceNo:re.next, garages:g("garagen").g||[], notes:ka.m?Object.values(ka.m):(ka.n||[]) },
+    haushaltsbuch:{ fewo:fw, urlaub:d.docs["config/urlaub"]||{}, fewoRegeln:(d.docs["config/einstellungen"]||{}).fewo||{} } }; }
+async function nachtLaden(id){ toast("Sicherung wird geladen …"); try{ download(JSON.stringify(await nachtDatei(id)),`Vulkaneifeloase_Sicherung_${id}_automatisch.json`,"application/json"); toast("Sicherung gespeichert"); }
+  catch(e){ toast("Die Sicherung konnte nicht geladen werden ("+((e&&e.message)||"Fehler")+")"); } }
+async function nachtJetzt(){ let tok=null; try{ tok = store.fb && store.auth.currentUser ? await store.auth.currentUser.getIdToken() : null; }catch(_){}
+  if(!tok){ toast("Nicht angemeldet"); return; } toast("Sichere …");
+  try{ const r=await fetch(KAL_API.replace(/kalender$/,"sichern"),{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+tok},body:"{}"}), j=await r.json(); toast(j.ok?`Gesichert: ${j.n} Einträge`:"Sicherung fehlgeschlagen"); }
+  catch(_){ toast("Keine Verbindung zum Server"); } }
 /* Handy-Kalender: der Server gleicht den Google-Kalender ab (POST /api/kalender), immer kurz nachdem hier etwas gespeichert wurde */
 const KAL_API = MAIL_API.replace(/mail$/, "kalender"), KAL_KONTO = "fewo-functions@haushaltsbuch-b4f70.iam.gserviceaccount.com";
 let kalDirty=false, kalT=0, KAL={};
@@ -2358,6 +2380,7 @@ function viewUebersicht(v){
   { const q=Math.floor(new Date().getMonth()/3); const qs=`${y}-${String(q*3+1).padStart(2,"0")}-01`; const qe=addDays(`${y}-${String(q*3+3).padStart(2,"0")}-01`,32).slice(0,7)+"-01"; const d=new Date(); if(d.getMonth()%3===0 && d.getDate()<=10){ const pq=addDays(qs,-1).slice(0,7); todo.push(`<button class="todo" data-act="openSec" data-k="oGb"><b>Quartal abgeschlossen</b> Gästebeitrag für das Quartal bis ${pq.slice(0,4)}-${pq.slice(5)} mit dem Abführungsbescheid der Gemeinde abgleichen (Tabelle unten)</button>`); } }
   Object.entries(S.gbuch||{}).filter(([,g])=>g&&g.status==="neu").forEach(([,g])=>todo.push(`<button class="todo hpneu" data-act="openSec" data-k="oGbuch"><b>Gästebuch-Eintrag prüfen</b> ${esc(g.name||"")}: „${esc(String(g.text||"").slice(0,70))}${String(g.text||"").length>70?"…":""}“${g.test?" (Test)":""}</button>`));
   { const sp=postVerdacht().filter(([,m])=>!m.gelesen).length; if(sp) todo.push(`<button class="todo" data-act="postSpam"><b>Spam-Verdacht</b> ${sp===1?"1 E-Mail":sp+" E-Mails"} von unbekannten Absendern – kurz prüfen, ob ein Gast dabei ist</button>`); }
+  { const st=nachtStoerung(); if(st) todo.unshift(`<button class="todo" data-tab="daten" style="color:var(--err)"><b>Sicherung</b> ${esc(st)}</button>`); }
   { const st=postStoerung(); if(st) todo.unshift(`<button class="todo" data-tab="nachrichten" style="color:var(--err)"><b>Störung</b> ${esc(st)}</button>`); }
   eingangFehlt().forEach(([id,x])=>todo.unshift(`<div class="todo todo2"><span class="tmain" style="color:var(--err)"><b>${x.art==="kontakt"?"Nachricht fehlt!":"Buchungsanfrage fehlt!"}</b> Am ${fDT(x.am)} kam über die Homepage ${x.art==="kontakt"?"eine Nachricht":`eine Anfrage für ${fD(x.a)}–${fD(x.b)}`}${x.test?" (Test)":""}, die hier nicht zu finden ist – bitte in der E-Mail bei info@ nachsehen</span><button class="btn" data-act="eingOk" data-id="${esc(id)}">Erledigt</button></div>`));
   { const nu=postUngelesen(); if(nu.length){ const [,m0]=nu[0]; todo.unshift(`<button class="todo hpneu" data-tab="nachrichten"><b>${nu.length===1?"Neue Nachricht":nu.length+" neue Nachrichten"}</b> ${esc(m0.name||m0.von||"")}: ${esc(m0.betreff||"")}${nu.length>1?" …":""}</button>`); } }
@@ -2668,7 +2691,14 @@ function viewData(v){
   <div class="panel"><h2 style="margin-bottom:8px">Konto und Daten</h2>
    <p>${store.fb?`Angemeldet als <b>${esc(store.email())}</b>. Alle Daten liegen in eurer Haushaltsbuch-Datenbank und sind auf allen Geräten von Patrick und dir gleich. Buchungen, Urlaubskonto und Belegung für Home Assistant teilt sich das Tool mit dem Haushaltsbuch.`:`<b>Testmodus:</b> Diese Ansicht ist nicht mit eurer Datenbank verbunden. Alles bleibt nur in diesem Browser. Das echte Tool öffnest du über das Haushaltsbuch (Seite <b>fewo.html</b>).`}</p>
    ${store.fb?`<button class="btn" data-act="logout">Abmelden</button>`:""}</div>
-  <div class="panel"><h3>Sicherung</h3>
+  <div class="panel"><h3>Automatische Sicherung</h3>
+   <p class="hint"><b>Läuft jede Nacht gegen 3 Uhr.</b> Gesichert werden Verwaltung, Nachrichten und das Haushaltsbuch. Jede Sicherung wird nach 30 Tagen von allein gelöscht.</p>
+   ${(()=>{ const l=nachtListe(); if(!l.length) return `<p class="hint">Noch keine Sicherung vorhanden.</p>`;
+     const z=([id,x])=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span><b>${fD(id)}</b> <span class="hint">${new Date(x.am).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr · ${x.n} Einträge</span></span><button class="btn" data-act="nachtLaden" data-id="${esc(id)}">Herunterladen</button></div>`;
+     return l.slice(0,3).map(z).join("")+(l.length>3?`<details class="mini"><summary>Ältere anzeigen (${l.length-3})</summary>${l.slice(3).map(z).join("")}</details>`:""); })()}
+   <div class="toolbar" style="margin-top:8px"><button class="btn" data-act="nachtJetzt">Jetzt sichern</button></div>
+   <p class="hint">Zum Zurückholen eine Sicherung herunterladen und unten mit „Sicherung einspielen“ öffnen. Dieselbe Datei passt auch ins Haushaltsbuch (Einstellungen → Sicherung). Die Kopien liegen in derselben Datenbank. Ladet deshalb ab und zu eine herunter und hebt sie zu Hause auf.</p></div>
+  <div class="panel"><h3>Sicherung von Hand</h3>
    <p class="hint">Eine Sicherung enthält Verwaltung (Einstellungen, Gästedaten, Rechnungen, Garage, Kalender) und zur Ansicht auch Buchungen und Urlaubskonto. Beim Einspielen wird nur der Verwaltungsteil übernommen; Buchungen und Urlaubskonto im Haushaltsbuch bleiben unberührt. Auch Sicherungen der früheren Einzeldatei lassen sich einspielen.</p>
    <div class="toolbar">${IN_FRAME?"":`<button class="btn primary" data-act="exportJson">Sicherung herunterladen</button>`}
    <label class="btn" for="impFile">Sicherung einspielen<input id="impFile" type="file" accept=".json,application/json" hidden></label></div></div>
@@ -2849,6 +2879,8 @@ document.addEventListener("click", async ev=>{
     case "askGuest": S.ui.subB="mails"; { const d=mailDraft(b.id,b); if(!d.an) d.an=b.gEmail||""; } ru(); setTimeout(()=>{ const c=$("#compose"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "subP": S.ui.subP=t.dataset.v; ru(); break;
     case "kalSync": kalSync(true); break;
+    case "nachtLaden": nachtLaden(t.dataset.id); break;
+    case "nachtJetzt": nachtJetzt(); break;
     case "platAbruf": platLaden(true); break;
     case "icalCopy": copy(icalUrl()); break;
     case "icalNeu": { if(S.settings.icalToken && !arm(t, "Alte Adresse wird ungültig – nochmal tippen")) break;
