@@ -1414,7 +1414,7 @@ function postBuchungOpts(sel){ const T=todayISO();
 function postCard(id, m, mitBuchung=true){
   const z=postKurz(m.text), bk=m.bid ? S.bookings.find(b=>b.id===m.bid) : null, auf=POSTOPEN.has(id);
   return `<details class="post${m.gelesen?"":" neu"}" data-post="${esc(id)}"${auf?" open":""}>
-   <summary><span class="hint">${fDT(m.am)}</span>${m.gelesen?"":` <span class="pill warn">neu</span>`}${m.art==="kontakt"?` <span class="pill">Kontaktformular</span>`:""}${m.test?` <span class="pill">Test</span>`:""}
+   <summary><span class="hint">${fDT(m.am)}</span>${m.gelesen?"":` <span class="pill warn">neu</span>`}${m.art==="kontakt"?` <span class="pill">Kontaktformular</span>`:""}${m.test?` <span class="pill">Test</span>`:""}${m.spam?` <span class="pill">lag im Spam-Ordner</span>`:""}
      <div><b>${esc(m.name||m.von||"")}</b>${m.name?` <span class="hint">${esc(m.von||"")}</span>`:""}${mitBuchung&&bk?` · <span class="pill acc">${esc(bookingLabel(bk))} ${fD(bk.anreise).slice(0,6)}</span>`:""}</div>
      <div class="pbet">${esc(m.betreff||"(ohne Betreff)")}${auf?"":` <span class="hint">– ${esc(z.kurz.replace(/\s+/g," ").slice(0,90))}${z.kurz.length>90?"…":""}</span>`}</div></summary>
    <div class="ptext">${z.kurz?nl2br(z.kurz):`<span class="hint">(kein Text)</span>`}</div>

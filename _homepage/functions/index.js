@@ -374,30 +374,49 @@ async function postAbrufJetzt() {
   if (!pass || pass === "PLATZHALTER") { await ref.set({ stand: now, ok: false, err: "nopass" }, { merge: true }); return { ok: false, err: "nopass" }; }
   const cur = (await ref.get()).data() || {};
   const client = new ImapFlow({ host: "imap.ionos.de", port: 993, secure: true, auth: { user: MAIL, pass }, logger: false, socketTimeout: 60000 });
-  let neu = 0, gesamt = 0, last = 0, uv = "";
+  /* Eingang und Spam-Ordner (22.12.2026): Gäste-Antworten können im Spam landen – die IONOS-Weiterleitung ins private Postfach läuft trotzdem.
+     Aus dem Spam nur übernehmen, wer ein Gast ist oder auf eine unserer Mails antwortet (L.postBekannt), sonst käme die ganze Werbung mit. */
+  const ordnerSt = { ...(cur.ordner || {}) }; if (cur.uidValidity && !ordnerSt.INBOX) ordnerSt.INBOX = { uv: cur.uidValidity, last: cur.lastUid || 0 };
+  let neu = 0, gesamt = 0, spamNeu = 0, boxNamen = []; const info = [];
   try {
     await client.connect();
-    const lock = await client.getMailboxLock("INBOX");
-    try {
-      uv = String(client.mailbox.uidValidity); gesamt = client.mailbox.exists || 0;
-      last = cur.uidValidity === uv ? (cur.lastUid || 0) : 0;
-      let uids;
-      if (last) uids = await client.search({ uid: `${last + 1}:*` }, { uid: true });
-      else uids = await client.search({ since: new Date(Date.now() - 60 * 864e5) }, { uid: true });
-      uids = (uids || []).filter(u => u > last).sort((a, b) => a - b).slice(0, 200);
-      if (uids.length) {
-        const bu = await db.doc("fewoverwaltung/buchungen").get(), ext = (bu.exists && bu.data().m) || {}, today = L.heute();
-        for await (const msg of client.fetch(uids.join(","), { uid: true, source: true, internalDate: true, size: true }, { uid: true })) {
-          last = Math.max(last, msg.uid);
-          if (!msg.source || msg.source.length > 25e6) continue;
-          let p; try { p = await simpleParser(msg.source, { skipImageLinks: true }); } catch (e) { logger.warn("Mail nicht lesbar", { uid: msg.uid, msg: e.message }); continue; }
-          const e = L.postEintrag(p, { eigen: MAIL, ext, today, am: msg.internalDate ? new Date(msg.internalDate).toISOString() : now });
-          if (!e) continue;
-          await db.collection(POST_COL).doc(`m_${uv}_${msg.uid}`).set({ ...e, uid: msg.uid, abgerufen: now }, { merge: true });
-          neu++;
+    const boxen = await client.list(); boxNamen = boxen.map(b => b.path).slice(0, 30);
+    const istSpam = b => b.specialUse === "\\Junk" || /(^|[./])(spam|junk|unerw)/i.test(b.path);
+    const ordner = [{ path: "INBOX", spam: false }, ...boxen.filter(b => b.path.toUpperCase() !== "INBOX" && istSpam(b)).slice(0, 3).map(b => ({ path: b.path, spam: true }))];
+    let ctx = null;
+    const kontext = async () => { if (ctx) return ctx;
+      const [bu, ml, po] = await Promise.all([db.doc("fewoverwaltung/buchungen").get(), db.doc("fewoverwaltung/maillog").get(), db.collection(POST_COL).orderBy("am", "desc").limit(200).get()]);
+      const ext = (bu.exists && bu.data().m) || {}, bekannt = new Set(), ids = new Set(), dazu = x => { const y = String(x || "").trim().toLowerCase(); if (y) bekannt.add(y); };
+      Object.values(ext).forEach(v => dazu(v && v.gEmail)); Object.values((ml.exists && ml.data().m) || {}).forEach(l => (l || []).forEach(v => dazu(v.an)));
+      po.docs.forEach(d => { const v = d.data(); dazu(v.von); dazu(v.antwortAn); if (v.msgId) ids.add(v.msgId); });
+      return ctx = { ext, bekannt, ids, today: L.heute() }; };
+    for (const o of ordner) {
+      const lock = await client.getMailboxLock(o.path);
+      try {
+        const uv = String(client.mailbox.uidValidity), alt = ordnerSt[o.path] || {}, anz = client.mailbox.exists || 0; let last = alt.uv === uv ? (alt.last || 0) : 0;
+        if (!o.spam) gesamt = anz;
+        const z = { name: o.path, n: anz, spam: o.spam, letzte: [] }; info.push(z);   /* letzte: nur Zeit und Art, keine Adressen – zur Fehlersuche */
+        if (anz) for await (const m of client.fetch(`${Math.max(1, anz - 7)}:*`, { uid: true, envelope: true, internalDate: true })) {
+          const f = (((m.envelope || {}).from || [])[0] || {}).address; z.letzte.push({ uid: m.uid, am: m.internalDate ? new Date(m.internalDate).toISOString() : "", eigene: String(f || "").toLowerCase() === MAIL }); }
+        let uids = !anz ? [] : last ? await client.search({ uid: `${last + 1}:*` }, { uid: true }) : await client.search({ since: new Date(Date.now() - 60 * 864e5) }, { uid: true });
+        uids = (uids || []).filter(u => u > last).sort((x, y) => x - y).slice(0, 200);
+        if (uids.length) {
+          const c = await kontext();
+          for await (const msg of client.fetch(uids.join(","), { uid: true, source: true, internalDate: true, size: true }, { uid: true })) {
+            last = Math.max(last, msg.uid);
+            if (!msg.source || msg.source.length > 25e6) continue;
+            let p; try { p = await simpleParser(msg.source, { skipImageLinks: true }); } catch (e) { logger.warn("Mail nicht lesbar", { uid: msg.uid, msg: e.message }); continue; }
+            const e = L.postEintrag(p, { eigen: MAIL, ext: c.ext, today: c.today, am: msg.internalDate ? new Date(msg.internalDate).toISOString() : now });
+            if (!e || (o.spam && !L.postBekannt(p, e, c.bekannt, MAIL))) continue;
+            if (e.msgId && c.ids.has(e.msgId)) continue;                 /* vom Spam in den Eingang verschoben → nicht doppelt */
+            if (e.msgId) c.ids.add(e.msgId);
+            await db.collection(POST_COL).doc(`${o.spam ? "s" : "m"}_${uv}_${msg.uid}`).set({ ...e, uid: msg.uid, abgerufen: now, ...(o.spam ? { spam: true } : {}) }, { merge: true });
+            neu++; if (o.spam) spamNeu++;
+          }
         }
-      }
-    } finally { lock.release(); }
+        ordnerSt[o.path] = { uv, last };
+      } finally { lock.release(); }
+    }
     await client.logout().catch(() => {});
   } catch (e) {
     try { client.close(); } catch (_) {}
@@ -406,9 +425,9 @@ async function postAbrufJetzt() {
     await ref.set({ stand: now, ok: false, err: String(err) }, { merge: true });
     return { ok: false, err: String(err) };
   }
-  await ref.set({ stand: now, ok: true, err: null, uidValidity: uv, lastUid: last, neu, imPostfach: gesamt }, { merge: true });
-  if (neu) logger.info("Posteingang", { neu });
-  return { ok: true, neu, imPostfach: gesamt };
+  await ref.set({ stand: now, ok: true, err: null, ordner: ordnerSt, info, alleOrdner: boxNamen, neu, imPostfach: gesamt }, { merge: true });
+  if (neu) logger.info("Posteingang", { neu, spamNeu });
+  return { ok: true, neu, spamNeu, imPostfach: gesamt };
 }
 async function postVerwaltung(req, res) {
   const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));

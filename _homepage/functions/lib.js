@@ -282,6 +282,12 @@ function postEintrag(p, { eigen, ext, today, am }) {
   return { art: "mail", am: d, von: von.adr, name: von.name, antwortAn, betreff: String(p.subject || "").replace(/[\r\n]+/g, " ").slice(0, 300), text,
     anh, bid: postZuordnen(antwortAn, ext, today) || postZuordnen(von.adr, ext, today), gelesen: false, msgId: String(p.messageId || "").slice(0, 300) };
 }
+/* Mail aus dem Spam-Ordner übernehmen? Nur bekannte Adressen (Buchung, schon angeschrieben) oder echte Antworten auf unsere Mails */
+function postBekannt(p, e, bekannt, eigen) {
+  if (bekannt.has(e.von) || bekannt.has(e.antwortAn)) return true;
+  const dom = "@" + String(eigen).split("@")[1], ref = [p.inReplyTo, ...[].concat(p.references || [])].filter(Boolean).join(" ").toLowerCase();
+  return ref.includes(dom + ">") || ref.endsWith(dom);
+}
 /* Zitierten Verlauf („Am … schrieb …“, „On … wrote:“, „>“-Zeilen, „-----Original Message-----“) abtrennen – für die kurze Anzeige */
 function ohneZitat(text) {
   const z = String(text || "").split("\n");
@@ -715,4 +721,4 @@ function mailKontakt(d, test, appUrl) {
 }
 
 module.exports = { angebotOffen, adresse, exportBelegt, icsText, icsTestEv, parseIcs, importUrlOk, istBuchung, eigeneMerken, eigeneListe, ohneEcho, plattformEreignisse, ECHO_STD, P, preiseAus, preiseOeffentlich, kalenderEintraege, meldeFaellig, bereinigung, mailMelde, flagge, ankunftKurz, r2, add, diff, heute, validIso, privat, saunaPrice, quote, belegt, frei, txt, pruefeAnfrage, pruefeKontakt,
-  CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail, postEintrag, postZuordnen, ohneZitat, POST_TAGE };
+  CODE_ABC, normCode, pinNach, newId, pruefeGb, gbBuchung, gbOeffentlich, mailGbHost, GB_TAGE, offeneFragen, extRecord, mailGast, mailHost, mailKontakt, antwortLink, pruefeMail, postEintrag, postBekannt, postZuordnen, ohneZitat, POST_TAGE };
