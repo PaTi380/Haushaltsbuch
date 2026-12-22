@@ -4,7 +4,7 @@
    Reihenfolge in jedem Text: [Deutsch, Englisch, Französisch, Niederländisch].
    Wer etwas ändert: „stand“ auf das neue Datum setzen. */
 window.MB = {
-stand: "21.12.2026",
+stand: "22.12.2026",
 t: ["Mietbedingungen", "Rental terms", "Conditions de location", "Huurvoorwaarden"],
 standL: ["Stand", "Version of", "Version du", "Versie van"],
 vm: ["Vermieter: Patrick Morbach und Till Größges", "Landlords: Patrick Morbach and Till Größges", "Bailleurs : Patrick Morbach et Till Größges", "Verhuurders: Patrick Morbach en Till Größges"],
@@ -79,10 +79,10 @@ secs: [
  "What counts is receipt of the money in our account. If you do not pay an amount due even after a reminder with a further period of 7 days, we may withdraw from the contract and claim compensation as for a cancellation (§ 7). You will only receive access to the apartment once the amount due has been received in full, unless otherwise agreed (for example cash payment on arrival).",
  "C'est la réception du paiement sur notre compte qui compte. Si vous ne payez pas un montant dû même après un rappel assorti d'un délai supplémentaire de 7 jours, nous pouvons résilier le contrat et demander une indemnité comme en cas d'annulation (§ 7). Vous n'avez accès à l'appartement qu'une fois le montant dû intégralement reçu, sauf accord contraire (par exemple paiement en espèces à l'arrivée).",
  "Bepalend is de ontvangst van het geld op onze rekening. Betaalt u een verschuldigd bedrag ook na een herinnering met een extra termijn van 7 dagen niet, dan kunnen wij de overeenkomst ontbinden en een vergoeding verlangen zoals bij een annulering (§ 7). Toegang tot het appartement krijgt u pas als het verschuldigde bedrag volledig bij ons is ontvangen, tenzij anders afgesproken (bijvoorbeeld contante betaling bij aankomst)."],
-["Spontan genutzte Saunatage rechnen wir nach der Preistabelle ab; Sie zahlen sie bevorzugt bar vor Ort oder per Überweisung, die spätestens am Abreisetag bei uns eingeht (bitte als Echtzeitüberweisung). Nach Absprache ist auch eine Zahlung per PayPal möglich.",
- "Sauna days used spontaneously are charged according to the price table; you pay them preferably in cash on site or by bank transfer that reaches us no later than your departure day (please as an instant transfer). Payment by PayPal is also possible by arrangement.",
- "Les jours de sauna utilisés spontanément sont facturés selon la grille tarifaire ; vous les réglez de préférence en espèces sur place ou par virement reçu au plus tard le jour du départ (si possible virement instantané). Un paiement par PayPal est aussi possible sur demande.",
- "Spontaan gebruikte saunadagen rekenen wij af volgens de prijstabel; u betaalt ze bij voorkeur contant ter plaatse of per overschrijving die uiterlijk op de dag van vertrek bij ons binnen is (graag als directe overboeking). Na overleg is ook betaling via PayPal mogelijk."]]},
+["Spontan genutzte Saunatage rechnen wir nach der Preistabelle ab; Sie zahlen sie bevorzugt bar vor Ort oder per Überweisung, die spätestens am Abreisetag bei uns eingeht (bitte als Echtzeitüberweisung). Nach Absprache ist auch eine Zahlung per PayPal möglich. Dasselbe gilt für Ladestrom, wenn wir im Angebot eine Abrechnung nach Verbrauch vereinbart haben.",
+ "Sauna days used spontaneously are charged according to the price table; you pay them preferably in cash on site or by bank transfer that reaches us no later than your departure day (please as an instant transfer). Payment by PayPal is also possible by arrangement. The same applies to charging electricity if our offer provides for billing by consumption.",
+ "Les jours de sauna utilisés spontanément sont facturés selon la grille tarifaire ; vous les réglez de préférence en espèces sur place ou par virement reçu au plus tard le jour du départ (si possible virement instantané). Un paiement par PayPal est aussi possible sur demande. Il en va de même pour l'électricité de recharge si notre offre prévoit une facturation selon la consommation.",
+ "Spontaan gebruikte saunadagen rekenen wij af volgens de prijstabel; u betaalt ze bij voorkeur contant ter plaatse of per overschrijving die uiterlijk op de dag van vertrek bij ons binnen is (graag als directe overboeking). Na overleg is ook betaling via PayPal mogelijk. Hetzelfde geldt voor laadstroom als in onze offerte afrekening naar verbruik is afgesproken."]]},
 
 {h:["Keine Kaution, Schäden","No deposit, damage","Pas de caution, dommages","Geen borg, schade"],
  p:[
