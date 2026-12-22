@@ -766,7 +766,6 @@ function checksBooking(b){
   if(!b.gEmail) W("Keine E-Mail-Adresse: Annahme, Stornierung und Belege laufen in Textform, die E-Mail ist dafür der Nachweis.");
   if(b.hund && !isPlat(b) && !num(b.hundGeb)) W("Haustier angefragt, aber noch kein Preis eingetragen. Dem Gast den Preis vor der Bestätigung per E-Mail nennen (ist er nicht einverstanden, ist er laut Mietbedingungen nicht gebunden) und unter „Preis für das Haustier“ eintragen – 0 lassen, wenn es kostenlos ist.");
   if(eaKwh(b) && !num(b.eaPreis)) E("E-Auto nach Verbrauch: Der Preis je Kilowattstunde fehlt.");
-  if(eaKwh(b) && !st.eaZaehler) W("E-Auto nach Kilowattstunden: Das geht nur mit einem geeichten Stromzähler (MID). Ohne Zähler bitte eine Pauschale vereinbaren.");
   { const pp=num(b.erw)+num(b.kinder), mx=num(st.maxPers), ma=Math.max(mx, num(st.maxPersAusnahme)||mx);
     if(mx && pp>ma) E(`Mehr Personen (${pp}) als selbst in Ausnahmefällen möglich (${ma}).`);
     else if(mx && pp>mx) W(`${pp} Personen: Ausnahme über der Regelbelegung (${mx}). Mit den Gästen absprechen und unter „Besondere Vereinbarungen“ festhalten.`); }
@@ -1811,7 +1810,7 @@ const eaKwh = b => b.eaArt==="kwh" && !isPlat(b), eaAn = b => eaKwh(b) || (b.ext
 const eaMenge = b => String(b.eaStart||"").trim()!=="" && String(b.eaEnde||"").trim()!=="" ? Math.round((num(b.eaEnde)-num(b.eaStart))*100)/100 : 0;
 function eaForm(b){ if(!eaAn(b) || isPlat(b)) return ""; const k=eaKwh(b);
   return `<div class="wuensche"><span class="hint">E-Auto laden:</span><button class="btn${k?"":" on"}" data-act="eaArt" data-k="" aria-pressed="${!k}">Pauschale</button><button class="btn${k?" on":""}" data-act="eaArt" data-k="kwh" aria-pressed="${k}">Preis pro kWh</button></div>
-  ${k?`<div class="grid" style="margin-top:10px">${F("Preis je Kilowattstunde (€)","eaPreis",b.eaPreis,{dec:true,ph:"z. B. 0,40",hint:"wird am Ende des Aufenthalts abgerechnet, nicht im Gesamtbetrag"})}</div>${S.settings.eaZaehler?"":`<div class="check warn" style="margin-top:10px"><b>Zähler</b><span>Nach Kilowattstunden darf man nur mit einem geeichten Stromzähler abrechnen (MID-Zeichen, Eichfrist nicht abgelaufen). Die Anzeige der Wallbox oder App reicht nicht, wenn die Wallbox keinen solchen Zähler hat. Ohne Zähler bitte die Pauschale nehmen. <button class="btn" data-act="goSet" data-sec="ePreise">Zähler ist da – in den Einstellungen abhaken</button></span></div>`}`:""}`; }
+  ${k?`<div class="grid" style="margin-top:10px">${F("Preis je Kilowattstunde (€)","eaPreis",b.eaPreis,{dec:true,ph:"z. B. 0,40",hint:"wird am Ende des Aufenthalts abgerechnet, nicht im Gesamtbetrag"})}</div>`:""}`; }
 function eaBox(b){ if(b._draft || !eaKwh(b) || !["bestaetigt","bezahlt","abgeschlossen"].includes(b.status)) return "";
   const x=(b.extras||[]).find(e=>e.eaAbr); if(x) return `<div class="check ok" style="margin-bottom:14px"><b>Ladestrom</b><span>Abgerechnet: ${esc(x.text)} = ${money(x.betrag)}. <button class="btn" style="margin-left:6px" data-act="eaZurueck">Abrechnung zurücknehmen</button></span></div>`;
   const m=eaMenge(b), I=(k,l)=>`<label class="f" style="max-width:170px"><span>${l}</span><input data-ea="${k}" inputmode="decimal" value="${esc(b[k]||"")}" placeholder="kWh"></label>`;
