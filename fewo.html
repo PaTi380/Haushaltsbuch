@@ -919,9 +919,26 @@ async function publishBelegung(){ try{ const T=todayISO(), von=addDays(T,-2), bi
   const j=JSON.stringify(b); if(j===_belPub) return; await store.set("public/belegung", {stand:new Date().toISOString(), b}); _belPub=j; }catch(_){} }
 async function deleteBooking(v){
   const prev = coreById(v.id);
-  if(prev){ if(prev.src!=="app") return false; await writeCore(v.id, null, prev); }
-  delete S.ext[v.id]; delete lastExt[v.id]; S.bookings = S.bookings.filter(x=>x.id!==v.id); await store.setField(COLV+"/buchungen", ["m", v.id], undefined).catch(e=>showErr(e)); kalBald(); return true;
+  if(prev && prev.src!=="app") return false;
+  /* erst in den Papierkorb, dann löschen – klappt das Sichern nicht, wird auch nicht gelöscht (22.12.2026) */
+  try{ await store.setField(COLV+"/papierkorb", ["m", v.id], {am:new Date().toISOString(), von:store.email()||"", e:extOf(v)}); }catch(e){ showErr(e); return null; }
+  delete S.ext[v.id]; delete lastExt[v.id]; S.bookings = S.bookings.filter(x=>x.id!==v.id); if(prev) await writeCore(v.id, null, prev); await store.setField(COLV+"/buchungen", ["m", v.id], undefined).catch(e=>showErr(e)); kalBald(); return true;
 }
+/* Papierkorb: gelöschte Buchungen 30 Tage zurückholen */
+const korbListe = () => Object.entries(S.korb||{}).filter(([id,x])=>x&&x.e&&!S.ext[id]).sort((a,b)=>String(b[1].am).localeCompare(String(a[1].am)));
+async function korbZurueck(id){ const x=(S.korb||{})[id]; if(!x||!x.e) return; const v=fixChannel(Object.assign(newBooking(), clean(x.e))); v.id=id; v.core=false; v._neu=true; v._touched=true; v._dirty=true;
+  S.bookings=[...S.bookings.filter(b=>b.id!==id), v]; S.ui.selB=id; S.ui.tab="buchungen"; S.ui.subB="uebersicht"; save(); render(); toast(overlaps(v).length?"Wiederhergestellt – Achtung, der Zeitraum überschneidet sich":"Buchung wiederhergestellt");
+  await syncAll(); if(S.ext[id]) store.setField(COLV+"/papierkorb", ["m", id], undefined).catch(()=>{}); }
+function korbPutzen(){ const alt=addDays(todayISO(),-30), sehrAlt=addDays(todayISO(),-60);
+  Object.entries(S.korb||{}).forEach(([id,x])=>{ if(x&&x.e&&String(x.am)<alt) store.setField(COLV+"/papierkorb",["m",id],{am:x.am,weg:true}).catch(()=>{}); else if(x&&x.weg&&String(x.am)<sehrAlt) store.setField(COLV+"/papierkorb",["m",id],undefined).catch(()=>{}); });
+  Object.entries(S.eingang||{}).forEach(([id,x])=>{ if(x&&String(x.am)<sehrAlt) store.setField("homepage/eingang",["m",id],undefined).catch(()=>{}); });
+  Object.entries(S.post||{}).forEach(([id,m])=>{ if(m&&m.weg&&String(m.weg)<alt) store.del("fewopost/"+id).catch(()=>{}); }); }
+/* Eingangsbuch des Servers: jede Anfrage/Nachricht von der Homepage muss hier auftauchen (als Buchung, Nachricht oder im Papierkorb) */
+function eingangFehlt(){ if(!S.loaded.ready || !S.korb || !S.eingang || !S.loaded.post) return []; const ab=new Date(Date.now()-30*864e5).toISOString(), bis=new Date(Date.now()-60e3).toISOString();
+  return Object.entries(S.eingang).filter(([id,x])=>x && !x.ok && x.am>ab && x.am<bis && (x.art==="kontakt" ? !(S.post||{})[id] : !S.ext[id] && !S.korb[id])); }
+/* Läuft der E-Mail-Abruf? */
+function postStoerung(){ const st=S.postSt||{}; if(!st.stand) return ""; if(st.ok===false) return `E-Mails an info@ können gerade nicht abgerufen werden (${postErrText(st.err||"")})`;
+  return Date.now()-Date.parse(st.stand)>45*60e3 ? `E-Mails an info@ wurden zuletzt ${fDT(st.stand)} abgerufen – das ist zu lange her` : ""; }
 /* Rechnungsnummern über eine Transaktion vergeben, damit nie zwei Geräte dieselbe Nummer nehmen */
 function numbered(fn){ return store.transact(COLV+"/rechnungen", cur=>{ if(cur && Array.isArray(cur.r)){ S.invoices = mergeById(cur.r, S.invoices); } const next=Math.max(num(cur&&cur.next)||0, num(S.nextInvoiceNo)||1); const used=fn(next); S.nextInvoiceNo=next+used; const data={r:clean(S.invoices), next:S.nextInvoiceNo}; lastW[COLV+"/rechnungen"]=JSON.stringify(data); return {data, result:next}; }); }
 
@@ -954,7 +971,10 @@ function boot(){
   store.listenDoc(COLV+"/buchungen", d=>{ S.ext=(d&&d.m)||{}; Object.entries(S.ext).forEach(([k,v])=>lastExt[k]=JSON.stringify(v)); if(S.loaded.ready) rebuildBookings(); done("vbu"); }, onErr);
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
   store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
-  store.listenCol("fewopost", m=>{ S.post=m||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenDoc(COLV+"/papierkorb", d=>{ S.korb=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenDoc("homepage/eingang", d=>{ S.eingang=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  setTimeout(korbPutzen, 20000); setInterval(()=>{ if(S.loaded.ready) scheduleRender(); }, 5*60e3);
+  store.listenCol("fewopost", m=>{ S.post=m||{}; S.loaded.post=true; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/gaestemappe", d=>{ try{ S.gmHandy = d&&d.json ? (JSON.parse(d.json).handy||[]) : null; }catch(_){ S.gmHandy=null; } if(S.loaded.ready && !GMEDIT) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/posteingang", d=>{ S.postSt=d||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/gaestebuch", d=>{ S.gbuch=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
@@ -1422,7 +1442,8 @@ async function gmSave(){ const L=(GMEDIT||S.gmHandy||[]).map(z=>({n:String(z.n||
 const POST_API = MAIL_API.replace(/mail$/, "post");
 let POSTRUN = false, postGestartet = false; const POSTOPEN = new Set();
 function postStart(){ if(postGestartet) return; postGestartet=true; setTimeout(()=>postHolen(false), 2500); setInterval(()=>postHolen(false), 10*60e3); }
-const postListe = () => Object.entries(S.post||{}).filter(([,m])=>m && m.am).sort((a,b)=>String(b[1].am).localeCompare(String(a[1].am)));
+const postAlle = () => Object.entries(S.post||{}).filter(([,m])=>m && m.am).sort((a,b)=>String(b[1].am).localeCompare(String(a[1].am)));
+const postListe = () => postAlle().filter(([,m])=>!m.weg && !m.verdacht), postVerdacht = () => postAlle().filter(([,m])=>m.verdacht && !m.weg), postWeg = () => postAlle().filter(([,m])=>m.weg);
 const postUngelesen = () => postListe().filter(([,m])=>!m.gelesen);
 const postErrText = e => ({login:"Anmeldung am Postfach info@ fehlgeschlagen – Passwort im Secret Manager prüfen", nopass:"Kein Postfach-Passwort hinterlegt", netz:"Postfach nicht erreichbar", limit:"Zu viele Abrufe – bitte kurz warten", server:"Fehler auf dem Server"})[e] || ("Fehler: "+e);
 async function postHolen(manuell){
@@ -1464,7 +1485,7 @@ function postCard(id, m, mitBuchung=true){ const gb0=mitBuchung&&!(m.bid&&S.book
      ${mitBuchung&&bk?`<button class="btn" data-act="goB" data-id="${esc(bk.id)}">Zur Buchung</button>`:""}
      <label class="f" style="margin:0;min-width:220px;flex:1">Buchung<select data-postbid="${esc(id)}">${postBuchungOpts(m.bid||"")}</select></label>
      <button class="btn" data-act="postRead" data-id="${esc(id)}">${m.gelesen?"Als ungelesen markieren":"Als gelesen markieren"}</button>
-     <button class="btn" data-act="postDel" data-id="${esc(id)}">Löschen</button></div>
+     ${m.verdacht&&!m.weg?`<button class="btn" data-act="postGut" data-id="${esc(id)}">Kein Spam</button>`:""}${m.weg?`<button class="btn" data-act="postHol" data-id="${esc(id)}">Zurückholen</button>`:`<button class="btn" data-act="postDel" data-id="${esc(id)}">Löschen</button>`}</div>
   </details>`; }
 function postStatus(){ const st=S.postSt||{};
   if(!st.stand) return `<span class="hint">Noch kein Abruf – „Jetzt abrufen“ tippen.</span>`;
@@ -1472,15 +1493,16 @@ function postStatus(){ const st=S.postSt||{};
   return `<span class="hint">Zuletzt abgerufen ${uhr(st.stand)} · alle 10 Minuten automatisch</span>`; }
 function viewNachrichten(v){
   const f=S.ui.postF||"alle", all=postListe();
-  const list=all.filter(([,m])=> f==="neu" ? !m.gelesen : f==="ohne" ? !m.bid : true);
+  const list=f==="spam"?postVerdacht():f==="weg"?postWeg():all.filter(([,m])=> f==="neu" ? !m.gelesen : f==="ohne" ? !m.bid : true);
   const leer = S.postSt && S.postSt.ok && !all.length;
   v.innerHTML = `<div class="stack"><div class="card">
    <div class="toolbar" style="margin:0;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Nachrichten</h2><span class="sp"></span>
      <button class="btn" data-act="postAbruf"${POSTRUN?" disabled":""}>${POSTRUN?"Wird abgerufen …":"Jetzt abrufen"}</button>
      <button class="btn" data-act="mailNew2">✉ Neue Nachricht</button></div>
-   <p class="hint" style="margin:6px 0 10px">E-Mails an info@fewo-vulkaneifeloase.de und Nachrichten aus dem Kontaktformular. Antworten gehen über info@ und erscheinen bei der Buchung unter „E-Mails“. Löschen entfernt eine Nachricht nur hier, nicht aus dem Postfach.</p>
+   <p class="hint" style="margin:6px 0 10px">E-Mails an info@fewo-vulkaneifeloase.de und Nachrichten aus dem Kontaktformular. Antworten gehen über info@ und erscheinen bei der Buchung unter „E-Mails“. Gelöschte Nachrichten lassen sich 30 Tage lang zurückholen; im Postfach bleiben sie ohnehin.</p>
+   ${f==="spam"?`<p class="hint" style="margin:0 0 10px">Diese E-Mails hat IONOS als Spam einsortiert und der Absender ist euch unbekannt. Meist ist es Werbung. Ist doch ein Gast dabei: „Kein Spam“ tippen.</p>`:""}
    <div>${postStatus()}</div>
-   <div class="seg" style="margin:12px 0 0">${[["alle","Alle"],["neu",`Ungelesen (${postUngelesen().length})`],["ohne","Ohne Buchung"]].map(([k,l])=>`<button data-act="postF" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
+   <div class="seg" style="margin:12px 0 0">${[["alle","Alle"],["neu",`Ungelesen (${postUngelesen().length})`],["ohne","Ohne Buchung"],...(postVerdacht().length?[["spam",`Spam-Verdacht (${postVerdacht().length})`]]:[]),...(postWeg().length?[["weg",`Gelöscht (${postWeg().length})`]]:[])].map(([k,l])=>`<button data-act="postF" data-k="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
   </div>
   ${leer && (S.postSt.imPostfach||0)===0 ? `<div class="check info"><b>Postfach info@ ist leer</b><span>Wenn info@ bei IONOS an eure private Adresse weiterleitet, bleibt dort oft keine Kopie. Bitte bei IONOS in der Weiterleitung „Kopie im Postfach behalten“ einschalten – sonst sieht das Verwaltungsprogramm die Mails nicht.</span></div>`:""}
   ${list.length ? list.slice(0,150).map(([id,m])=>postCard(id,m)).join("") : `<p class="hint">${f==="neu"?"Keine ungelesenen Nachrichten.":f==="ohne"?"Alle Nachrichten sind einer Buchung zugeordnet.":"Noch keine Nachrichten."}</p>`}
@@ -2118,7 +2140,7 @@ function viewBookings(v){
   v.innerHTML = `<div class="split"><div class="col stack">
     ${b&&b._draft?"":`<div class="panel newbk"><h3>Neue Buchung eintragen</h3>${newBtns()}</div>`}
     <div><div class="listhead"><h2>Buchungen</h2><select id="bFilter" aria-label="Auswahl"><option value="kommend"${(S.ui.bFilter||"kommend")==="kommend"?" selected":""}>Kommende</option>${years.map(y=>`<option${S.ui.bFilter===y?" selected":""}>${y}</option>`).join("")}<option value="alle"${S.ui.bFilter==="alle"?" selected":""}>Alle</option></select></div>
-    <div class="list" id="bList">${listBookings()}</div></div></div>
+    <div class="list" id="bList">${listBookings()}</div>${korbListe().length?`<details class="more" style="margin-top:12px"><summary><b>Papierkorb</b> <span class="hint">${korbListe().length} gelöscht, 30 Tage aufbewahrt</span></summary>${korbListe().map(([id,x])=>`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 160px">${esc(bookingLabel(Object.assign({id},x.e)))} · ${fD(x.e.anreise).slice(0,6)}–${fD(x.e.abreise)}<br><span class="hint">gelöscht ${fDT(x.am)}</span></span><button class="btn" data-act="korbZu" data-id="${esc(id)}">Wiederherstellen</button></div>`).join("")}</details>`:""}</div></div>
     <div class="col">${b?editorBooking(b):`<div class="panel empty">Wähle links eine Buchung. Eine neue Buchung trägst du oben mit einem Tipp auf Booking.com, Airbnb, Angebot oder Privat ein; Anfragen von der Homepage erscheinen von selbst (gelb). Für Homepage-Buchungen entstehen hier Bestätigung, E-Mails und Rechnung.</div>`}</div></div>`;
 }
 function listBookings(){ const l=filteredBookings(); if(!l.length) return `<div class="empty">Keine Buchungen in dieser Auswahl.</div>`;
@@ -2177,7 +2199,7 @@ function editorBooking(b){
       ${b._draft?"":`
       <button class="btn" data-act="mkInv">Rechnung erstellen</button>
       ${direct?`<button class="btn" data-act="dupB">Gast erneut buchen</button>`:""}
-      ${canDel?`<button class="btn danger" data-act="delB">Löschen</button>`:""}`}</div>
+      ${canDel?`<button class="btn danger" data-act="delB" data-id="${esc(b.id)}">Löschen</button>`:""}`}</div>
     ${b._draft?"":`<div class="subtabs">${tabs.map(([k,l])=>`<button data-act="subB" data-v="${k}" aria-current="${sub===k}">${l}</button>`).join("")}</div>`}
     ${body}
     ${b._draft?`<div class="savebar"><button class="btn primary" data-act="saveDraft">${b.status==="angebot"?"Speichern und weiter zur E-Mail":"Buchung speichern"}</button><button class="btn" data-act="dropDraft">Verwerfen</button><span class="hint">${b.status==="angebot"?"Gesendet wird erst, wenn ihr in der E-Mail auf „Über info@ senden“ tippt.":isPlat(b)?"Danach steht sie im Haushaltsbuch, auf dem Urlaubskonto und im Kalender.":"Danach könnt ihr sie bestätigen und die Bestätigung senden."}</span></div>`:""}</div>`;
@@ -2334,6 +2356,9 @@ function viewUebersicht(v){
   S.bookings.filter(b=>!b._draft && b.core && b.status!=="storniert" && b.status!=="storniert_bezahlt" && b.abreise===T).forEach(b=>todo.push(`<button class="todo" data-act="goB" data-id="${b.id}"><b>Abreise heute</b> ${esc(bookingLabel(b))}: Wohnung prüfen${!isPlat(b)||b.saunaOpt?", genutzte Saunatage eintragen":""}</button>`));
   { const q=Math.floor(new Date().getMonth()/3); const qs=`${y}-${String(q*3+1).padStart(2,"0")}-01`; const qe=addDays(`${y}-${String(q*3+3).padStart(2,"0")}-01`,32).slice(0,7)+"-01"; const d=new Date(); if(d.getMonth()%3===0 && d.getDate()<=10){ const pq=addDays(qs,-1).slice(0,7); todo.push(`<button class="todo" data-act="openSec" data-k="oGb"><b>Quartal abgeschlossen</b> Gästebeitrag für das Quartal bis ${pq.slice(0,4)}-${pq.slice(5)} mit dem Abführungsbescheid der Gemeinde abgleichen (Tabelle unten)</button>`); } }
   Object.entries(S.gbuch||{}).filter(([,g])=>g&&g.status==="neu").forEach(([,g])=>todo.push(`<button class="todo hpneu" data-act="openSec" data-k="oGbuch"><b>Gästebuch-Eintrag prüfen</b> ${esc(g.name||"")}: „${esc(String(g.text||"").slice(0,70))}${String(g.text||"").length>70?"…":""}“${g.test?" (Test)":""}</button>`));
+  { const sp=postVerdacht().filter(([,m])=>!m.gelesen).length; if(sp) todo.push(`<button class="todo" data-act="postSpam"><b>Spam-Verdacht</b> ${sp===1?"1 E-Mail":sp+" E-Mails"} von unbekannten Absendern – kurz prüfen, ob ein Gast dabei ist</button>`); }
+  { const st=postStoerung(); if(st) todo.unshift(`<button class="todo" data-tab="nachrichten" style="color:var(--err)"><b>Störung</b> ${esc(st)}</button>`); }
+  eingangFehlt().forEach(([id,x])=>todo.unshift(`<div class="todo todo2"><span class="tmain" style="color:var(--err)"><b>${x.art==="kontakt"?"Nachricht fehlt!":"Buchungsanfrage fehlt!"}</b> Am ${fDT(x.am)} kam über die Homepage ${x.art==="kontakt"?"eine Nachricht":`eine Anfrage für ${fD(x.a)}–${fD(x.b)}`}${x.test?" (Test)":""}, die hier nicht zu finden ist – bitte in der E-Mail bei info@ nachsehen</span><button class="btn" data-act="eingOk" data-id="${esc(id)}">Erledigt</button></div>`));
   { const nu=postUngelesen(); if(nu.length){ const [,m0]=nu[0]; todo.unshift(`<button class="todo hpneu" data-tab="nachrichten"><b>${nu.length===1?"Neue Nachricht":nu.length+" neue Nachrichten"}</b> ${esc(m0.name||m0.von||"")}: ${esc(m0.betreff||"")}${nu.length>1?" …":""}</button>`); } }
   S.bookings.filter(bestOffen).forEach(b=>todo.unshift(`<button class="todo hpneu" data-act="goB" data-id="${b.id}"><b>Bestätigung noch nicht verschickt</b> ${esc(bookingLabel(b))} · ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)}: Der Gast hat noch keine Buchungsbestätigung bekommen</button>`));
   S.invoices.filter(i=>i.status==="entwurf").forEach(i=>todo.push(`<button class="todo" data-act="goI" data-id="${i.id}"><b>Rechnungsentwurf</b> ${esc((i.empf||{}).firma||(i.empf||{}).name||"")} festschreiben</button>`));
@@ -2732,6 +2757,7 @@ document.addEventListener("click", async ev=>{
     case "exHund": b.hund=!b.hund; b._dirty=true; b._touched=true; b._draft?ru():rr(); if(b.hund){ const f=$("#f_hundGeb"); if(f){ f.focus({preventScroll:true}); f.select(); } } break;
     case "exEauto": { b.extras=b.extras||[]; const i=b.extras.findIndex(istEauto); if(eaKwh(b)){ b.eaArt=""; b._dirty=true; b._touched=true; b._draft?ru():rr(); break; } if(i>=0) b.extras.splice(i,1); else b.extras.push({text:EAUTO_TXT[b.lang]||EAUTO_TXT.de, betrag:"", vorOrt:false}); b._dirty=true; b._touched=true; b._draft?ru():rr(); if(i<0){ const f=document.querySelector(`[data-f="extras.${b.extras.length-1}.betrag"]`); if(f) f.focus({preventScroll:true}); } break; }
     case "gmSave": gmSave(); break;
+    case "postSpam": S.ui.postF="spam"; S.ui.tab="nachrichten"; ru(); window.scrollTo(0,0); break;
     case "postZu": postSetBid(t.dataset.id,t.dataset.b).catch(()=>toast("Speichern nicht möglich")); S.ui.selB=t.dataset.b; S.ui.tab="buchungen"; S.ui.subB="uebersicht"; ru(); window.scrollTo(0,0); toast("Nachricht zugeordnet"); break;
     case "postAngebot": angebotAusPost(t.dataset.id); ru(); window.scrollTo(0,0); zuDetail(); break;
     case "navMehr": S.ui.navAuf=!S.ui.navAuf; renderTabs(); break;
@@ -2762,8 +2788,12 @@ document.addEventListener("click", async ev=>{
       rr(); window.scrollTo(0,0); zuDetail(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?"Gespeichert – jetzt bei Booking und Airbnb sperren":isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
     case "dropDraft": S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break;
     case "dupB": { const nb=newDraft(extOf(b)); Object.assign(nb,{ anreise:"", abreise:"", status:"anfrage", zahlFrist:"", eaArt:"", eaStart:"", eaEnde:"", saunaTage:0, vertragDatum:todayISO(), stoTage:"", spO:"", uO:"", auszahlung:"", kommPfl:"", extras:[] }); delete nb.beispiel; ru(); toast("Gast übernommen – Daten eintragen"); break; }
-    case "delB": if(arm(t,"Wirklich löschen?")){ if(b._draft){ S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break; }
-      const ok = await deleteBooking(b); if(!ok){ toast("Übernommene Buchungen bitte stornieren statt löschen"); break; } S.ui.selB=null; ru(); toast("Buchung gelöscht"); } break;
+    case "delB": if(t.dataset.id && t.dataset.id!==b.id) break;
+      if(hpNeu(b) && !b.hpTest){ toast("Neue Buchungsanfrage: bitte bestätigen oder ablehnen, nicht löschen"); break; }
+      if(arm(t, b._draft?"Wirklich verwerfen?":`${bookingLabel(b)}, ${fD(b.anreise).slice(0,6)}–${fD(b.abreise)} löschen?`)){ if(b._draft){ S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break; }
+      const ok = await deleteBooking(b); if(ok===null){ toast("Nicht gelöscht – bitte noch einmal versuchen"); break; } if(!ok){ toast("Übernommene Buchungen bitte stornieren statt löschen"); break; } S.ui.selB=null; ru(); toast("In den Papierkorb gelegt – 30 Tage lang wiederherstellbar"); } break;
+    case "korbZu": korbZurueck(t.dataset.id); break;
+    case "eingOk": store.setField("homepage/eingang",["m",t.dataset.id,"ok"],true).catch(showErr); break;
     case "stornoFrei": if(arm(t,"Wirklich stornieren?")){ b.status="storniert"; b._dirty=true; b._touched=true; rr(); if(stornoVorlageOk(b)&&b.gEmail){ S.ui.subB="mails"; useTemplate(b,5); toast("Storniert – die Stornobestätigung steht im Antwortfeld: prüfen und senden"); } else toast("Storniert – Urlaubskonto-Eintrag entfernt"); } break;
     case "stornoBez": if(arm(t,"Geld kommt trotzdem?")){ b.status="storniert_bezahlt"; b._dirty=true; b._touched=true; rr(); if(stornoVorlageOk(b)&&b.gEmail){ S.ui.subB="mails"; useTemplate(b,5); toast("Storniert – die Stornobestätigung mit Stornokosten steht im Antwortfeld: prüfen und senden"); } else toast("Storniert, Gast zahlt – kein Gästebeitrag"); } break;
     case "reakt": if(b.abgelehnt && !isPlat(b)){ b.abgelehnt=false; b.abgelehntAm=""; b.status="anfrage"; } else b.status="bestaetigt"; b._dirty=true; b._touched=true; rr(); toast(b.status==="anfrage"?"Wieder offen als Anfrage":"Wieder aktiv"); break;
@@ -2798,7 +2828,9 @@ document.addEventListener("click", async ev=>{
     case "postF": S.ui.postF=t.dataset.k; ru(); break;
     case "postReply": postReply(t.dataset.id); break;
     case "postRead": { const id=t.dataset.id, m=(S.post||{})[id]; if(m){ const g=!m.gelesen; m.gelesen=g; if(!g) POSTOPEN.delete(id); store.merge("fewopost/"+id,{gelesen:g}).catch(()=>toast("Speichern nicht möglich")); ru(); } break; }
-    case "postDel": if(arm(t,"Wirklich löschen?")){ const id=t.dataset.id; POSTOPEN.delete(id); delete S.post[id]; store.del("fewopost/"+id).then(()=>toast("Nachricht gelöscht (im Postfach bleibt sie)")).catch(()=>toast("Löschen nicht möglich")); ru(); } break;
+    case "postDel": if(arm(t,"Wirklich löschen?")){ const id=t.dataset.id, w=new Date().toISOString(); POSTOPEN.delete(id); if(S.post[id]) S.post[id].weg=w; store.merge("fewopost/"+id,{weg:w}).then(()=>toast("Gelöscht – 30 Tage lang unter „Gelöscht“ zurückzuholen")).catch(()=>toast("Löschen nicht möglich")); deferRender(); } break;
+    case "postHol": { const id=t.dataset.id; if(S.post[id]) S.post[id].weg=""; if(S.ui.postF==="weg"&&!postWeg().length) S.ui.postF="alle"; store.merge("fewopost/"+id,{weg:""}).then(()=>toast("Nachricht zurückgeholt")).catch(()=>toast("Speichern nicht möglich")); deferRender(); break; }
+    case "postGut": { const id=t.dataset.id; if(S.post[id]) S.post[id].verdacht=false; if(!postVerdacht().length) S.ui.postF="alle"; store.merge("fewopost/"+id,{verdacht:false}).then(()=>toast("Steht jetzt bei den normalen Nachrichten")).catch(()=>toast("Speichern nicht möglich")); deferRender(); break; }
     case "mailUse": useTemplate(b, +t.dataset.i); break;
     case "vbFrei": S.ui.subB="mails"; useTemplate(b, 3); break;
     case "vbZusage": if(arm(t,"Wirklich? Dann wie eine Buchung bestätigen")){ b.unverbindlich=false; b.zusageManuell=todayISO(); b.vertragDatum=todayISO(); b._dirty=true; b._touched=true; save(); ru(); toast("Jetzt wie eine Buchung prüfen und bestätigen"); } break;

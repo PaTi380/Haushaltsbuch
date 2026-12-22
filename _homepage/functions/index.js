@@ -112,6 +112,10 @@ async function belegung(test, frisch) {
   return v;
 }
 
+/* Eingangsbuch (22.12.2026): jede Buchungsanfrage und Kontaktnachricht mit Kennung und Zeit, ohne Namen und Adressen.
+   Die Verwaltung vergleicht es mit ihren Buchungen/Nachrichten und meldet, wenn etwas fehlt. */
+async function eingangsbuch(id, e) { await db.doc("homepage/eingang").set({ m: { [id]: { am: new Date().toISOString(), ...e, test: !!e.test } } }, { merge: true }); }
+
 /* ---------- Wege ---------- */
 async function frei(req, res, test) {
   const [v, Q] = await Promise.all([belegung(test), preise()]);
@@ -135,6 +139,7 @@ async function anfrage(req, res, test) {
   const rec = L.extRecord(d, { today, test, id, vorher });
   const FP = (...k) => new admin.firestore.FieldPath("m", ...k);
   const extra = vorher.flatMap(o => [FP(o, "status"), "storniert", FP(o, "abgelehnt"), true, FP(o, "abgelehntAm"), today, FP(o, "erledigtDurch"), id]);
+  await eingangsbuch(id, { art: "anfrage", a: d.a, b: d.b, test });   /* zuerst ins Eingangsbuch: fehlt die Buchung später, schlägt die Verwaltung Alarm */
   try { await ref.update(FP(id), rec, ...extra); } catch (e) { if (e.code === 5) await ref.set({ m: { [id]: rec } }, { merge: true }); else throw e; }
   belCache = null;
   logger.info(d.vb ? "Neue unverbindliche Anfrage" : "Neue Buchung", { id, test, a: d.a, b: d.b, vorher });
@@ -150,14 +155,18 @@ async function kontakt(req, res, test) {
   const p = L.pruefeKontakt(req.body);
   if (!p.ok) { if (p.err === "spam") return send(res, 200, { ok: true }); return send(res, 400, p); }
   if (await tagesLimit("kontakt")) return send(res, 429, { ok: false, err: "limit" });
-  const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test, APP_URL));
-  if (!ok) return send(res, 503, { ok: false, err: "mail" });
-  try {                                                      /* auch im Verwaltungsprogramm unter „Nachrichten“ */
+  let gespeichert = false;                                   /* erst speichern, dann mailen – eins von beiden reicht, damit nichts verloren geht */
+  try {                                                      /* im Verwaltungsprogramm unter „Nachrichten“ */
+    const kid = "k_" + L.newId();
+    await eingangsbuch(kid, { art: "kontakt", test });
     const bu = await db.doc("fewoverwaltung/buchungen").get();
-    await db.collection(POST_COL).doc("k_" + L.newId()).set({ art: "kontakt", am: new Date().toISOString(), von: p.d.email, name: p.d.name, antwortAn: p.d.email,
+    await db.collection(POST_COL).doc(kid).set({ art: "kontakt", am: new Date().toISOString(), von: p.d.email, name: p.d.name, antwortAn: p.d.email,
       betreff: (test ? "TEST – " : "") + "Kontaktformular der Homepage", text: p.d.msg, anh: [], lang: p.d.lang, gelesen: false,
       bid: L.postZuordnen(p.d.email, (bu.exists && bu.data().m) || {}, L.heute()), ...(test ? { test: true } : {}) });
-  } catch (e) { logger.warn("Kontakt nicht im Posteingang gespeichert", { msg: e.message }); }
+    gespeichert = true;
+  } catch (e) { logger.error("Kontakt nicht im Posteingang gespeichert", { msg: e.message }); }
+  const ok = await mailSicher(await hostAdresse(), L.mailKontakt(p.d, test, APP_URL));
+  if (!ok && !gespeichert) return send(res, 503, { ok: false, err: "mail" });
   send(res, 200, { ok: true });
 }
 
@@ -407,10 +416,11 @@ async function postAbrufJetzt() {
             if (!msg.source || msg.source.length > 25e6) continue;
             let p; try { p = await simpleParser(msg.source, { skipImageLinks: true }); } catch (e) { logger.warn("Mail nicht lesbar", { uid: msg.uid, msg: e.message }); continue; }
             const e = L.postEintrag(p, { eigen: MAIL, ext: c.ext, today: c.today, am: msg.internalDate ? new Date(msg.internalDate).toISOString() : now });
-            if (!e || (o.spam && !L.postBekannt(p, e, c.bekannt, MAIL))) continue;
+            if (!e) continue;
+            const fremd = o.spam && !L.postBekannt(p, e, c.bekannt, MAIL);   /* unbekannter Absender im Spam: trotzdem übernehmen, in der Verwaltung unter „Spam-Verdacht“ */
             if (e.msgId && c.ids.has(e.msgId)) continue;                 /* vom Spam in den Eingang verschoben → nicht doppelt */
             if (e.msgId) c.ids.add(e.msgId);
-            await db.collection(POST_COL).doc(`${o.spam ? "s" : "m"}_${uv}_${msg.uid}`).set({ ...e, uid: msg.uid, abgerufen: now, ...(o.spam ? { spam: true } : {}) }, { merge: true });
+            await db.collection(POST_COL).doc(`${o.spam ? "s" : "m"}_${uv}_${msg.uid}`).set({ ...e, uid: msg.uid, abgerufen: now, ...(o.spam ? { spam: true } : {}), ...(fremd ? { verdacht: true } : {}) }, { merge: true });
             neu++; if (o.spam) spamNeu++;
           }
         }
