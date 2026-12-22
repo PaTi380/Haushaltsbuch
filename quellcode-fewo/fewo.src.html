@@ -285,12 +285,13 @@ textarea.io{width:100%;min-height:160px;font-family:ui-monospace,Menlo,Consolas,
 .doc .wm svg{display:block;width:100%;height:auto}
 #print-root{display:none}
 @media print{
-  @page{size:A4;margin:15mm 16mm 17mm}
+  @page{size:A4;margin:0}   /* Rand 0: sonst druckt der Browser Adresse, Datum und Seitentitel an den Rand. Abstand je Seite kommt aus .prand */
   html,body{background:#fff !important}
   body > *:not(#print-root){display:none !important}
   #print-root{display:block !important}
   .doc{font-size:10.2pt}
   .doc .wm{position:fixed}
+  .prand{width:100%;border-collapse:collapse;table-layout:fixed} .prand>*>tr>td{padding:0 16mm;border:0;vertical-align:top} .prand>thead>tr>td{height:12mm} .prand>tfoot>tr>td{height:11mm}
 }
 </style>
 
@@ -350,7 +351,7 @@ function defaultSettings(){ return {
   saunaPreise:"20, 40, 55, 70, 90, 110, 125", saunaFolgetag:15,
   checkinAb:"", checkoutBis:"",
   checkinLink:"https://selfcheck-in-meldeschein.avs.de/?hash=C7AC0E732829C9B67CD0881E4441A96D955D9B03C5EE96ED9BB5F87CF1216A30",
-  zahlTage:14, anzahlProzent:0, anzahlTage:7, angebotTage:3,
+  zahlTage:14, anzahlProzent:0, anzahlTage:7, angebotTage:1,
   stornoTage:7, stornoProzent:90, stornoStaffel:false, stornoStaffelTage:3, stornoStaffelProzent:50,
   invPrefix:"", invPad:3,
   rgLogo:true, rgWz:true,
@@ -874,7 +875,7 @@ function docBestaetigung(b){
   <table class="hdr bs-hdr"><tr><td style="width:55%">${st.rgLogo?`<div class="logo" role="img" aria-label="${esc(st.objName)}">${LOGO_QUER}</div>`:`<div style="font-size:12.5pt;font-weight:700">${esc(st.objName)}</div>`}</td>
    <td style="text-align:right;vertical-align:bottom"><div class="bs-title">${ang?T("Angebot","Offer","Offerte"):T("Buchungsbestätigung","Booking confirmation","Boekingsbevestiging")}</div>
    <div class="bs-sub">${ang?`${T("Gültig bis","Valid until","Geldig tot")} ${D(b.angebotBis)}`:`${T("Bestätigt am","Confirmed on","Bevestigd op")} ${D(todayISO())}`}</div></td></tr></table>
-  <p class="bs-hello">${anr}<br>${ang?T(`vielen Dank für Ihre Anfrage! Gerne bieten wir Ihnen den folgenden Aufenthalt an. Das Angebot gilt bis zum ${D(b.angebotBis)}; bis dahin halten wir den Zeitraum für Sie frei. Nehmen Sie es in Textform an (z. B. per E-Mail: „Ich nehme das Angebot an“), ist die Buchung verbindlich und Sie erhalten unsere Buchungsbestätigung.`,`thank you for your enquiry! We are happy to offer you the following stay. The offer is valid until ${D(b.angebotBis)}; until then we keep the dates free for you. If you accept it in text form (e.g. by e-mail: "I accept the offer"), your booking is binding and you will receive our booking confirmation.`,`hartelijk dank voor uw aanvraag! Graag bieden wij u het volgende verblijf aan. De offerte is geldig tot ${D(b.angebotBis)}; tot dan houden wij de periode voor u vrij. Aanvaardt u deze schriftelijk (bijv. per e-mail: "Ik neem de offerte aan"), dan is de boeking bindend en ontvangt u onze boekingsbevestiging.`):T("vielen Dank für Ihre Buchung! Hiermit bestätigen wir Ihren Aufenthalt verbindlich. Wir freuen uns auf Ihren Besuch in der Vulkaneifel.","thank you for your booking! We hereby confirm your stay. We look forward to welcoming you to the Volcanic Eifel.","hartelijk dank voor uw boeking! Hierbij bevestigen wij uw verblijf definitief. Wij verheugen ons op uw bezoek aan de Vulkaaneifel.")}</p>
+  <p class="bs-hello">${anr}<br>${ang?T(`vielen Dank für Ihre Anfrage! Gerne bieten wir Ihnen den folgenden Aufenthalt an. Das Angebot gilt bis zum ${D(b.angebotBis)}, 23:59 Uhr; bis dahin halten wir den Zeitraum für Sie frei. Nehmen Sie es in Textform an (z. B. per E-Mail: „Ich nehme das Angebot an“), ist die Buchung verbindlich und Sie erhalten unsere Buchungsbestätigung.`,`thank you for your enquiry! We are happy to offer you the following stay. The offer is valid until ${D(b.angebotBis)}, 23:59; until then we keep the dates free for you. If you accept it in text form (e.g. by e-mail: "I accept the offer"), your booking is binding and you will receive our booking confirmation.`,`hartelijk dank voor uw aanvraag! Graag bieden wij u het volgende verblijf aan. De offerte is geldig tot ${D(b.angebotBis)}, 23:59 uur; tot dan houden wij de periode voor u vrij. Aanvaardt u deze schriftelijk (bijv. per e-mail: "Ik neem de offerte aan"), dan is de boeking bindend en ontvangt u onze boekingsbevestiging.`):T("vielen Dank für Ihre Buchung! Hiermit bestätigen wir Ihren Aufenthalt verbindlich. Wir freuen uns auf Ihren Besuch in der Vulkaneifel.","thank you for your booking! We hereby confirm your stay. We look forward to welcoming you to the Volcanic Eifel.","hartelijk dank voor uw boeking! Hierbij bevestigen wij uw verblijf definitief. Wij verheugen ons op uw bezoek aan de Vulkaaneifel.")}</p>
   <table class="bs-tiles"><tr>
    <td><div class="bs-tile"><span class="l">${T("Anreise","Arrival","Aankomst")}</span><span class="v">${D(b.anreise)}</span><span class="s">${esc(wd(b.anreise))}${st.checkinAb?` · ${T("ab","from","vanaf")} ${esc(uhr(st.checkinAb))}`:""}</span></div></td>
    <td><div class="bs-tile"><span class="l">${T("Abreise","Departure","Vertrek")}</span><span class="v">${D(b.abreise)}</span><span class="s">${esc(wd(b.abreise))}${st.checkoutBis?` · ${T("bis","by","uiterlijk")} ${esc(uhr(st.checkoutBis))}`:""}</span></div></td>
@@ -1020,9 +1021,9 @@ function mails(b, opt={}){
   const eM = eaKwh(b) && num(b.eaPreis)>0 && !eaFertig(b), eaS = eM ? T(` Hinzu kommt nur der Ladestrom für Ihr E-Auto: ${M(b.eaPreis)} je Kilowattstunde, abgerechnet nach Verbrauch am Ende des Aufenthalts.`,` The only addition is the electricity for charging your car: ${M(b.eaPreis)} per kilowatt-hour, settled by consumption at the end of your stay.`,` Daar komt alleen de laadstroom voor uw elektrische auto bij: ${M(b.eaPreis)} per kilowattuur, afgerekend naar verbruik aan het einde van het verblijf.`) : "";
   const fehltD=und(oA,"Ihre Anschrift",oT?(oA?"Telefonnummer":"Ihre Telefonnummer"):""," und "), fehltE=und(oA,"your address",oT?(oA?"phone number":"your phone number"):""," and "), fehltN=und(oA,"uw adres",oT?(oA?"telefoonnummer":"uw telefoonnummer"):""," en ");
   const angTxt = `${T("Betreff","Subject", "Onderwerp")}: ${T("Ihr Angebot","Your offer","Uw offerte")} – ${st.objName}, ${fD(b.anreise,L)}–${fD(b.abreise,L)}\n\n${anr}\n\n${T(
-    `vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen den Aufenthalt vom ${D(b.anreise)} bis ${D(b.abreise)} an. Der Gesamtpreis beträgt ${M(c.zahlbar)}.${eaS} Alle Einzelheiten – Preis, Zahlung, Stornierung, Mietbedingungen und Hausregeln – finden Sie unten in dieser E-Mail.\n\nDas Angebot gilt bis zum ${D(b.angebotBis)}; bis dahin halten wir den Zeitraum für Sie frei. Wenn Sie es annehmen möchten, antworten Sie bitte auf diese E-Mail mit: „Ich nehme das Angebot an.“ Damit ist die Buchung verbindlich, und Sie erhalten von uns die Buchungsbestätigung.${fehltD?` Bitte nennen Sie uns dabei auch ${fehltD}.`:""}\n\nBei Fragen melden Sie sich gerne.`,
-    `Thank you for your enquiry. We are happy to offer you a stay from ${D(b.anreise)} to ${D(b.abreise)}. The total price is ${M(c.zahlbar)}.${eaS} You will find all details – price, payment, cancellation, rental terms and house rules – below in this e-mail.\n\nThe offer is valid until ${D(b.angebotBis)}; until then we keep the dates free for you. If you would like to accept it, please reply to this e-mail with: "I accept the offer." Your booking is then binding and you will receive our booking confirmation.${fehltE?` Please also include ${fehltE}.`:""}\n\nIf you have any questions, please let us know.`,
-    `Hartelijk dank voor uw aanvraag. Graag bieden wij u een verblijf aan van ${D(b.anreise)} tot ${D(b.abreise)}. De totaalprijs bedraagt ${M(c.zahlbar)}.${eaS} Alle details – prijs, betaling, annulering, huurvoorwaarden en huisregels – vindt u onderaan deze e-mail.\n\nDe offerte is geldig tot ${D(b.angebotBis)}; tot dan houden wij de periode voor u vrij. Wilt u de offerte aannemen, beantwoord deze e-mail dan met: "Ik neem de offerte aan." Daarmee is de boeking bindend en ontvangt u van ons de boekingsbevestiging.${fehltN?` Vermeld daarbij ook ${fehltN}.`:""}\n\nHeeft u vragen, laat het ons gerust weten.`)}\n\n${sign}`;
+    `vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen den Aufenthalt vom ${D(b.anreise)} bis ${D(b.abreise)} an. Der Gesamtpreis beträgt ${M(c.zahlbar)}.${eaS} Alle Einzelheiten – Preis, Zahlung, Stornierung, Mietbedingungen und Hausregeln – finden Sie unten in dieser E-Mail.\n\nDas Angebot gilt bis zum ${D(b.angebotBis)}, 23:59 Uhr; bis dahin halten wir den Zeitraum für Sie frei. Wenn Sie es annehmen möchten, antworten Sie bitte auf diese E-Mail mit: „Ich nehme das Angebot an.“ Damit ist die Buchung verbindlich, und Sie erhalten von uns die Buchungsbestätigung.${fehltD?` Bitte nennen Sie uns dabei auch ${fehltD}.`:""}\n\nBei Fragen melden Sie sich gerne.`,
+    `Thank you for your enquiry. We are happy to offer you a stay from ${D(b.anreise)} to ${D(b.abreise)}. The total price is ${M(c.zahlbar)}.${eaS} You will find all details – price, payment, cancellation, rental terms and house rules – below in this e-mail.\n\nThe offer is valid until ${D(b.angebotBis)}, 23:59; until then we keep the dates free for you. If you would like to accept it, please reply to this e-mail with: "I accept the offer." Your booking is then binding and you will receive our booking confirmation.${fehltE?` Please also include ${fehltE}.`:""}\n\nIf you have any questions, please let us know.`,
+    `Hartelijk dank voor uw aanvraag. Graag bieden wij u een verblijf aan van ${D(b.anreise)} tot ${D(b.abreise)}. De totaalprijs bedraagt ${M(c.zahlbar)}.${eaS} Alle details – prijs, betaling, annulering, huurvoorwaarden en huisregels – vindt u onderaan deze e-mail.\n\nDe offerte is geldig tot ${D(b.angebotBis)}, 23:59 uur; tot dan houden wij de periode voor u vrij. Wilt u de offerte aannemen, beantwoord deze e-mail dan met: "Ik neem de offerte aan." Daarmee is de boeking bindend en ontvangt u van ons de boekingsbevestiging.${fehltN?` Vermeld daarbij ook ${fehltN}.`:""}\n\nHeeft u vragen, laat het ons gerust weten.`)}\n\n${sign}`;
   return [[T("Buchungsbestätigung","Booking confirmation", "Boekingsbevestiging"),accept],[T("Zahlungserinnerung mit Nachfrist","Payment reminder with deadline", "Betalingsherinnering met termijn"),remind],[T("Absage auf eine Anfrage","Declining an enquiry","Afwijzing van een aanvraag"),decline],[T("Antwort auf eine unverbindliche Anfrage: Zeitraum frei","Reply to an enquiry: dates available","Antwoord op een aanvraag: periode vrij"),frei],[T("Dank nach dem Aufenthalt mit Gästebuch-Link","Thank you after the stay with guestbook link","Bedankt na het verblijf met gastenboeklink"),dank],[T("Bestätigung der Stornierung","Cancellation confirmation","Bevestiging van de annulering"),stornoTxt],[T("Angebot","Offer","Offerte"),angTxt]];
 }
 
@@ -1154,7 +1155,12 @@ function postBuchungOpts(sel){ const T=todayISO();
   const list=S.bookings.filter(b=>!b._draft && b.abreise>=addDays(T,-120)).sort((a,b)=>String(b.anreise).localeCompare(String(a.anreise))).slice(0,60);
   if(sel && !list.some(b=>b.id===sel)){ const x=S.bookings.find(b=>b.id===sel); if(x) list.unshift(x); }
   return `<option value="">– keiner Buchung zugeordnet –</option>`+list.map(b=>`<option value="${esc(b.id)}"${b.id===sel?" selected":""}>${fD(b.anreise).slice(0,6)}–${fD(b.abreise)} · ${esc(bookingLabel(b))}</option>`).join(""); }
-function postCard(id, m, mitBuchung=true){
+/* Schon eine laufende Direktbuchung / ein Angebot dieses Gastes? (gleiche E-Mail-Adresse) → Nachricht dorthin statt neues Angebot */
+const postAdr = m => [m.antwortAn,m.von].map(x=>String(x||"").trim().toLowerCase()).filter(Boolean);
+function postGast(m){ const A=postAdr(m), T=todayISO(); return S.bookings.filter(b=>!b._draft && !isPlat(b) && b.status!=="storniert" && b.status!=="storniert_bezahlt" && (b.abreise||"")>=T && b.gEmail && A.includes(String(b.gEmail).trim().toLowerCase())).sort((a,b)=>String(a.anreise).localeCompare(String(b.anreise)))[0]||null; }
+function postSetBid(id, bid){ const m=(S.post||{})[id]; if(m) m.bid=bid||""; if(bid){ const d=S.bookings.filter(x=>x._draft&&x._postId===id); if(d.length){ S.bookings=S.bookings.filter(x=>!d.includes(x)); if(d.some(x=>x.id===S.ui.selB)) S.ui.selB=bid; } }   /* angefangener Entwurf aus dieser Nachricht ist damit überflüssig */
+  return store.merge("fewopost/"+id,{bid:bid||"", bidManuell:true}); }
+function postCard(id, m, mitBuchung=true){ const gb0=mitBuchung&&!(m.bid&&S.bookings.some(b=>b.id===m.bid))?postGast(m):null;
   const z=postKurz(m.text), bk=m.bid ? S.bookings.find(b=>b.id===m.bid) : null, auf=POSTOPEN.has(id);
   return `<details class="post${m.gelesen?"":" neu"}" data-post="${esc(id)}"${auf?" open":""}>
    <summary><span class="hint">${fDT(m.am)}</span>${m.gelesen?"":` <span class="pill warn">neu</span>`}${m.art==="kontakt"?` <span class="pill">Kontaktformular</span>`:""}${m.test?` <span class="pill">Test</span>`:""}${m.spam?` <span class="pill">lag im Spam-Ordner</span>`:""}
@@ -1163,7 +1169,7 @@ function postCard(id, m, mitBuchung=true){
    <div class="ptext">${z.kurz?nl2br(z.kurz):`<span class="hint">(kein Text)</span>`}</div>
    ${z.zitat?`<details class="pzit"><summary>Ganzen Verlauf zeigen</summary><div class="ptext">${nl2br(m.text)}</div></details>`:""}
    ${(m.anh||[]).length?`<p class="hint" style="margin:6px 0">📎 ${m.anh.map(a=>esc(a.name)).join(", ")} – Anhänge bitte im Postfach öffnen.</p>`:""}
-   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="postReply" data-id="${esc(id)}">Antworten</button>${mitBuchung&&!bk?`<button class="btn" data-act="postAngebot" data-id="${esc(id)}">Angebot erstellen …</button>`:""}
+   <div class="toolbar" style="margin:10px 0 0;flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="postReply" data-id="${esc(id)}">Antworten</button>${gb0?`<button class="btn" data-act="postZu" data-id="${esc(id)}" data-b="${esc(gb0.id)}">Gehört zu ${gb0.status==="angebot"?"Angebot":"Buchung"} ${fD(gb0.anreise).slice(0,6)}–${fD(gb0.abreise)}</button>`:""}${mitBuchung&&!bk?`<button class="btn" data-act="postAngebot" data-id="${esc(id)}">${gb0?"Weiteres Angebot erstellen …":"Angebot erstellen …"}</button>`:""}
      ${mitBuchung&&bk?`<button class="btn" data-act="goB" data-id="${esc(bk.id)}">Zur Buchung</button>`:""}
      <label class="f" style="margin:0;min-width:220px;flex:1">Buchung<select data-postbid="${esc(id)}">${postBuchungOpts(m.bid||"")}</select></label>
      <button class="btn" data-act="postRead" data-id="${esc(id)}">${m.gelesen?"Als ungelesen markieren":"Als gelesen markieren"}</button>
@@ -1203,7 +1209,7 @@ document.addEventListener("toggle", ev=>{ const d=ev.target; if(!d || !d.matches
   if(d.open){ POSTOPEN.add(id); const m=(S.post||{})[id]; if(m && !m.gelesen){ m.gelesen=true; store.merge("fewopost/"+id,{gelesen:true}).catch(()=>toast("Konnte nicht als gelesen markieren")); } }
   else POSTOPEN.delete(id); }, true);
 document.addEventListener("change", ev=>{ const t=ev.target; if(!t || !t.dataset || t.dataset.postbid===undefined) return; const id=t.dataset.postbid;
-  store.merge("fewopost/"+id,{bid:t.value||"", bidManuell:true}).then(()=>toast(t.value?"Der Buchung zugeordnet":"Zuordnung entfernt")).catch(()=>toast("Speichern nicht möglich")); });
+  postSetBid(id,t.value).then(()=>toast(t.value?"Der Buchung zugeordnet":"Zuordnung entfernt")).catch(()=>toast("Speichern nicht möglich")); });
 
 const PLAT_API = MAIL_API.replace(/mail$/, "plattformen"), PLAT_QNAME = {booking:"Booking", airbnb:"Airbnb"};
 let PLAT = {}, platGestartet = false;
@@ -1672,7 +1678,7 @@ function docCss(){ const out=[]; [...document.styleSheets].forEach(s=>{ let rule
   return out.join("\n"); }
 function printDoc(html, name){
   html = html.replace(/(id="|url\(#|href="#)(v[qk][a-z]+)/g, "$1$2p"); /* eigene IDs im Druckbereich, sonst greift der Zuschnitt im Logo nicht (Vorschau ist beim Drucken ausgeblendet) */
-  const pr = $("#print-root"); pr.innerHTML = `<div class="doc">${html}</div>`;
+  const pr = $("#print-root"); pr.innerHTML = `<table class="prand"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td><div class="doc">${html}</div></td></tr></tbody></table>`;
   const old = document.title; document.title = name;
   setTimeout(()=>{ window.print(); document.title = old; }, 50);
 }
@@ -1751,7 +1757,7 @@ function filteredBookings(){ const f=S.ui.bFilter||"kommend", T=todayISO();
 const NEU_ART = [["booking","Booking.com","Preis aus Booking übertragen","ch-booking"],["airbnb","Airbnb","Preis aus Airbnb übertragen","ch-airbnb"],["angebot","Angebot","Haustier, E-Auto, 4. Person","ch-tent"],["direkt","Privat","Telefon, Bekannte, Stammgäste","ch-direkt"]];
 const newBtns = (data="") => `<div class="newbtns">${NEU_ART.map(([k,l,h,c])=>`<button class="nb" data-act="newB" data-k="${k}"${data}><b><i class="dot ${c}"></i>${l}</b><span>${h}</span></button>`).join("")}</div>`;
 const artOf = b => isPlat(b) ? b.channel : b.status==="angebot" ? "angebot" : "direkt";
-function setArt(b, k){ if(k==="booking"||k==="airbnb"){ b.channel=k; b.status="bestaetigt"; } else { b.channel="direkt"; b.status = k==="angebot" ? "angebot" : "anfrage"; if(k==="angebot" && !b.angebotBis) b.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||3); } }
+function setArt(b, k){ if(k==="booking"||k==="airbnb"){ b.channel=k; b.status="bestaetigt"; } else { b.channel="direkt"; b.status = k==="angebot" ? "angebot" : "anfrage"; if(k==="angebot" && !b.angebotBis) b.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||1); } }
 /* Warnungen zu Datum und Belegung – werden schon beim Eintippen aktualisiert (#bWarn) */
 function bookWarn(b){ if(b.status==="storniert") return ""; const c0=calc(b); if(b.anreise && b.abreise && c0.n<=0) return `<div class="check err" style="margin-bottom:12px"><b>Fehler</b><span>Die Abreise liegt nicht nach der Anreise. Diese Buchung wird so nicht ins Haushaltsbuch übernommen.</span></div>`;
   const ov=overlaps(b), nc=noteClash(b), pk=platKonflikt(b); if(!ov.length && !nc.length && !pk.length) return "";
@@ -1789,7 +1795,7 @@ function wunschAus(text, heute){ const t=" "+String(text||"").toLowerCase().repl
   r.lang = nl>de&&nl>=en ? "nl" : en>de ? "en" : "de";
   return r; }
 const wunschText = w => [w.a?`Zeitraum ${fD(w.a)}–${fD(w.b)}`:"", w.erw?`${w.erw} ${w.erw===1?"Erwachsener":"Erwachsene"}`:"", w.kinder?`${w.kinder} ${w.kinder===1?"Kind":"Kinder"}`:"", w.hund?"Haustier":"", w.eauto?"E-Auto laden":""].filter(Boolean).join(", ");
-function angebotAusPost(id){ const m=(S.post||{})[id]; if(!m) return; const w=wunschAus((m.betreff||"")+" . "+postKurz(m.text).kurz);
+function angebotAusPost(id){ const m=(S.post||{})[id]; if(!m) return; { const d=S.bookings.find(x=>x._draft&&x._postId===id); if(d){ S.ui.selB=d.id; S.ui.subB="daten"; S.ui.tab="buchungen"; return; } } const w=wunschAus((m.betreff||"")+" . "+postKurz(m.text).kurz);
   const nb=newDraft({ gName:m.name&&!/@/.test(m.name)?m.name:"", gEmail:m.antwortAn||m.von||"", lang:["en","nl","de"].includes(m.lang)?m.lang:w.lang, _postId:id, _erkannt:wunschText(w) }); setArt(nb,"angebot"); nb._touched=true;
   if(w.a){ nb.anreise=w.a; nb.abreise=w.b; } if(w.erw) nb.erw=w.erw; if(w.kinder) nb.kinder=w.kinder; if(w.hund) nb.hund=true; if(w.eauto) nb.extras.push({text:EAUTO_TXT[nb.lang]||EAUTO_TXT.de, betrag:""});
   const v=hpVorschlag(nb); if(v) nb.preis=String(v).replace(".",",");
@@ -2243,7 +2249,7 @@ function viewSettings(v){ const s=S.settings;
   <p class="hint" style="margin:6px 0 0">Euch selbst erinnert der Handy-Kalender am selben Tag um 9 Uhr („🔔 Meldeschein prüfen …“), bei allen Buchungen.</p>`));
   sec.push(Sec("eZahlung","Zahlung und Stornierung", `Zahlung ${esc(s.zahlTage)} Tage vor Anreise · kostenlos stornierbar bis ${esc(s.stornoTage)} Tage vorher, danach ${esc(s.stornoProzent)} %`, `<div class="grid">
    ${F("Zahlungsfrist: Tage vor Anreise","zahlTage",s.zahlTage,{type:"number"})}
-   ${F("Angebot gilt (Tage)","angebotTage",s.angebotTage,{type:"number",hint:"So lange ist der Zeitraum für den Gast frei gehalten."})}
+   ${F("Angebot gilt (Tage)","angebotTage",s.angebotTage,{type:"number",hint:"1 = bis zum Ende des nächsten Tages (23:59 Uhr). So lange ist der Zeitraum für den Gast frei gehalten."})}
    ${F("Anzahlung % (0 = keine)","anzahlProzent",s.anzahlProzent,{type:"number"})}
    ${F("Anzahlung fällig: Tage nach Buchung","anzahlTage",s.anzahlTage,{type:"number"})}
    ${F("Kostenfrei stornierbar bis Tage vor Anreise","stornoTage",s.stornoTage,{type:"number"})}
@@ -2388,7 +2394,7 @@ function onField(ev){
   setPath(obj, el.dataset.f, val);
   if(ent==="settings") setDirty.add(el.dataset.f.split(".")[0]);
   if(ent==="booking" && el.dataset.f==="status" && !isPlat(obj) && (OFFEN.includes(stVor) || abgVor) && !OFFEN.includes(obj.status) && obj.status!=="storniert"){ obj.status=stVor; toast("Bitte über „✓ Buchung bestätigen“ in der Übersicht bestätigen"); deferRender(); return; }
-  if(ent==="booking" && el.dataset.f==="status" && obj.status==="angebot" && !obj.angebotBis) obj.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||3);
+  if(ent==="booking" && el.dataset.f==="status" && obj.status==="angebot" && !obj.angebotBis) obj.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||1);
   if(ent==="booking" && el.dataset.f==="status" && !isPlat(obj)){ if(OFFEN.includes(stVor) && obj.status==="storniert"){ obj.abgelehnt=true; obj.abgelehntAm=todayISO(); } else if(obj.status!=="storniert"){ obj.abgelehnt=false; } }
   if(ent==="booking"){ obj._dirty=true; obj._touched=true; if(el.dataset.f==="channel" && isPlat(obj) && OFFEN.includes(obj.status)) obj.status="bestaetigt"; if(el.dataset.f==="channel" && !isPlat(obj) && obj._draft) obj.status="anfrage"; }
   if(ent!=="booking") save(); else if(onChangeOnly && !obj._draft) save(); else saveUi();
@@ -2428,6 +2434,7 @@ document.addEventListener("click", async ev=>{
     case "hpPreis": { const v=hpVorschlag(b); if(v){ b.preisModus="gesamt"; b.preis=String(v).replace(".",","); b._dirty=true; b._touched=true; b._draft?ru():rr(); } break; }
     case "exHund": b.hund=!b.hund; b._dirty=true; b._touched=true; b._draft?ru():rr(); if(b.hund){ const f=$("#f_hundGeb"); if(f){ f.focus({preventScroll:true}); f.select(); } } break;
     case "exEauto": { b.extras=b.extras||[]; const i=b.extras.findIndex(istEauto); if(eaKwh(b)){ b.eaArt=""; b._dirty=true; b._touched=true; b._draft?ru():rr(); break; } if(i>=0) b.extras.splice(i,1); else b.extras.push({text:EAUTO_TXT[b.lang]||EAUTO_TXT.de, betrag:"", vorOrt:false}); b._dirty=true; b._touched=true; b._draft?ru():rr(); if(i<0){ const f=document.querySelector(`[data-f="extras.${b.extras.length-1}.betrag"]`); if(f) f.focus({preventScroll:true}); } break; }
+    case "postZu": postSetBid(t.dataset.id,t.dataset.b).catch(()=>toast("Speichern nicht möglich")); S.ui.selB=t.dataset.b; S.ui.tab="buchungen"; S.ui.subB="uebersicht"; ru(); window.scrollTo(0,0); toast("Nachricht zugeordnet"); break;
     case "postAngebot": angebotAusPost(t.dataset.id); ru(); window.scrollTo(0,0); zuDetail(); break;
     case "navMehr": S.ui.navAuf=!S.ui.navAuf; renderTabs(); break;
     case "selB": S.ui.selB=t.dataset.id; ru(); zuDetail(); break;
@@ -2452,6 +2459,7 @@ document.addEventListener("click", async ev=>{
       if(!isPlat(b) && !b.zahlFrist && c.zahlFrist!==addDays(b.anreise,-num(S.settings.zahlTage))) b.zahlFrist=c.zahlFrist;
       delete b._draft; b._neu=true; b._touched=true; b._dirty=true; S.ui.subB="uebersicht"; S.ui.bFilter="kommend";
       if(b._postId){ const pid=b._postId, pm=(S.post||{})[pid]; if(pm) pm.bid=b.id; store.merge("fewopost/"+pid,{bid:b.id,bidManuell:true}).catch(()=>{}); delete b._postId; delete b._erkannt; }
+      if(!isPlat(b) && b.gEmail) Object.entries(S.post||{}).forEach(([pid,pm])=>{ if(pm && !pm.bid && postAdr(pm).includes(String(b.gEmail).trim().toLowerCase())) postSetBid(pid,b.id).catch(()=>{}); });   /* übrige Nachrichten desselben Gastes gleich mit zuordnen */
       if(b.status==="angebot"){ S.ui.subB="mails"; save(); useTemplate(b,6); break; }
       rr(); window.scrollTo(0,0); zuDetail(); toast(!isPlat(b)&&!OFFEN.includes(b.status)?"Gespeichert – jetzt bei Booking und Airbnb sperren":isPlat(b)?"Gespeichert – Urlaubskonto aktualisiert":"Gespeichert"); break; }
     case "dropDraft": S.bookings=S.bookings.filter(x=>x!==b); S.ui.selB=null; ru(); break;
@@ -2497,7 +2505,7 @@ document.addEventListener("click", async ev=>{
     case "prepConfirm": S.ui.subB="mails"; useTemplate(b, 0); break;
     case "bestAnders": if(arm(t,"Wirklich schon beim Gast?")){ b.bestVersandt=todayISO(); b._dirty=true; b._touched=true; rr(); toast("Vermerkt – Hinweis ausgeblendet"); } break;
     case "prepStorno": S.ui.subB="mails"; useTemplate(b, 5); break;
-    case "prepAngebot": if(!b.angebotBis){ b.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||3); b._dirty=true; b._touched=true; rr(); } S.ui.subB="mails"; useTemplate(b, 6); break;
+    case "prepAngebot": if(!b.angebotBis || (!angebotGesendet(b) && b.angebotBis<=todayISO())){ b.angebotBis=addDays(todayISO(), num(S.settings.angebotTage)||1); b._dirty=true; b._touched=true; rr(); } S.ui.subB="mails"; useTemplate(b, 6); break;
     case "confirmB": case "declineB": confirmOpen(b, a==="declineB"?"nein":"ja"); ru(); setTimeout(()=>{ const c=$("#confirmPanel"); if(c) c.scrollIntoView({behavior:"smooth",block:"start"}); },50); break;
     case "confirmCancel": CONFIRM=null; ru(); break;
     case "mailPreview": { const k=t.dataset.k, d=MAILDRAFT[k]; if(!d) break; const bk=k==="frei"?null:S.bookings.find(x=>x.id===k);
