@@ -691,6 +691,7 @@ function boot(){
   store.listenDoc(COLV+"/rechnungen", d=>{ if(d){ lastW[COLV+"/rechnungen"]=JSON.stringify(clean(d)); S.invoices=d.r||[]; S.nextInvoiceNo=d.next||S.nextInvoiceNo; } done("vre"); }, onErr);
   store.listenDoc(COLV+"/maillog", d=>{ S.maillog=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenCol("fewopost", m=>{ S.post=m||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
+  store.listenDoc("homepage/gaestemappe", d=>{ try{ S.gmHandy = d&&d.json ? (JSON.parse(d.json).handy||[]) : null; }catch(_){ S.gmHandy=null; } if(S.loaded.ready && !GMEDIT) scheduleRender(); }, ()=>{});
   store.listenDoc("homepage/posteingang", d=>{ S.postSt=d||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/gaestebuch", d=>{ S.gbuch=(d&&d.m)||{}; if(S.loaded.ready) scheduleRender(); }, ()=>{});
   store.listenDoc(COLV+"/garagen", d=>{ if(d){ lastW[COLV+"/garagen"]=JSON.stringify(clean(d)); S.garages=d.g||[]; } done("vga"); }, onErr);
@@ -1142,6 +1143,18 @@ function kalText(){ if(KAL.lauf) return "Gleiche ab …"; if(!KAL.am) return "";
 /* ================= Nachrichten: Posteingang info@ (Tills Wunsch 21.12.2026) =================
    Der Server holt alle 10 Minuten neue Mails aus info@ (nur lesen) nach fewopost/<id> und ordnet sie über die Absender-Adresse einer Buchung zu.
    Hier: Liste, Lesen, Zuordnen, Antworten (über das Antwortfeld = info@), Löschen (nur im Verwaltungsprogramm, nicht im Postfach). */
+/* Handynummern in der digitalen Gästemappe (22.12.2026): stehen nur in homepage/gaestemappe (json.handy=[{n,t,w}]), nie im Code */
+let GMEDIT=null;
+function gmBox(){ const L=GMEDIT||S.gmHandy||[], Z=[0,1].map(i=>L[i]||{n:"",t:"",w:true});
+  return `<div style="margin-top:14px"><b>Handynummern in der Gästemappe</b><p class="hint" style="margin:2px 0 8px">Sehen nur Gäste mit bestätigter Buchung und Zugangscode, nicht die öffentliche Homepage. Leer lassen = wird nicht angezeigt.</p>
+   ${Z.map((z,i)=>`<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:8px"><input data-gmh="${i}.n" value="${esc(z.n||"")}" placeholder="Name, z. B. Till" aria-label="Name ${i+1}" style="flex:1 1 130px;min-width:0"><input data-gmh="${i}.t" value="${esc(z.t||"")}" type="tel" inputmode="tel" placeholder="Handynummer" aria-label="Handynummer ${i+1}" style="flex:1 1 170px;min-width:0"><label class="chk"><input type="checkbox" data-gmh="${i}.w"${z.w?" checked":""}> auch WhatsApp</label></div>`).join("")}
+   <button type="button" class="btn" data-act="gmSave">In die Gästemappe übernehmen</button></div>`; }
+document.addEventListener("input", ev=>{ const k=ev.target&&ev.target.dataset&&ev.target.dataset.gmh; if(!k) return; if(!GMEDIT) GMEDIT=[0,1].map(i=>Object.assign({n:"",t:"",w:true},(S.gmHandy||[])[i])); const [i,f]=k.split("."); GMEDIT[+i][f]=f==="w"?ev.target.checked:ev.target.value; });
+async function gmSave(){ const L=(GMEDIT||S.gmHandy||[]).map(z=>({n:String(z.n||"").trim().slice(0,40), t:String(z.t||"").trim().slice(0,30), w:!!z.w})).filter(z=>z.t);
+  const x=L.find(z=>!/^(\+|0)[\d\s\/()-]{7,}$/.test(z.t)); if(x){ toast("Bitte die Handynummer prüfen – sie muss mit 0 oder + beginnen"); return; }
+  try{ const ok=await store.transact("homepage/gaestemappe", d=>{ if(!d||!d.json) throw new Error("leer"); const j=JSON.parse(d.json); j.handy=L; return {data:Object.assign({},d,{json:JSON.stringify(j)}), result:true}; });
+    if(ok){ S.gmHandy=L; GMEDIT=null; deferRender(); toast(L.length?"Handynummern stehen jetzt in der Gästemappe":"Keine Handynummern in der Gästemappe"); } }
+  catch(_){ toast("Speichern hat nicht geklappt – bitte noch einmal versuchen"); } }
 const POST_API = MAIL_API.replace(/mail$/, "post");
 let POSTRUN = false, postGestartet = false; const POSTOPEN = new Set();
 function postStart(){ if(postGestartet) return; postGestartet=true; setTimeout(()=>postHolen(false), 2500); setInterval(()=>postHolen(false), 10*60e3); }
@@ -2316,7 +2329,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("Adresse der Homepage","hpUrl",s.hpUrl,{wide:true})}
    ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
    ${F("Preis: gesparte Gebühren an den Gast (%)","hpAnteil",s.hpAnteil,{dec:true,hint:"0 % = Gast zahlt so viel wie bei Booking, 100 % = ihr bekommt so viel wie bei Booking."})}
-  </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen (Booking-Tarife inkl. <b>Genius-Rabatt</b>, Booking-Gebühren, Gästebeitrag, Saunapreise, Anteil oben) – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div>`));
+  </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen (Booking-Tarife inkl. <b>Genius-Rabatt</b>, Booking-Gebühren, Gästebeitrag, Saunapreise, Anteil oben) – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div>${gmBox()}`));
   { const url=icalUrl(), bk=!!s.icalBk, ab=!!s.icalAb;
     const sum = !url ? `<span class="review">noch nicht eingerichtet</span>` : `Adresse ${bk&&ab?"bei Booking und Airbnb eingetragen":bk?"bei Booking eingetragen":ab?"bei Airbnb eingetragen":"<span class=\"review\">noch nirgends eingetragen</span>"}${platAn()?` · Abruf: ${esc(platText())}`:""}`;
     sec.push(Sec("eAbgleich","Kalender-Abgleich mit Booking und Airbnb", sum, `
@@ -2454,6 +2467,7 @@ document.addEventListener("click", async ev=>{
     case "hpPreis": { const v=hpVorschlag(b); if(v){ b.preisModus="gesamt"; b.preis=String(v).replace(".",","); b._dirty=true; b._touched=true; b._draft?ru():rr(); } break; }
     case "exHund": b.hund=!b.hund; b._dirty=true; b._touched=true; b._draft?ru():rr(); if(b.hund){ const f=$("#f_hundGeb"); if(f){ f.focus({preventScroll:true}); f.select(); } } break;
     case "exEauto": { b.extras=b.extras||[]; const i=b.extras.findIndex(istEauto); if(eaKwh(b)){ b.eaArt=""; b._dirty=true; b._touched=true; b._draft?ru():rr(); break; } if(i>=0) b.extras.splice(i,1); else b.extras.push({text:EAUTO_TXT[b.lang]||EAUTO_TXT.de, betrag:"", vorOrt:false}); b._dirty=true; b._touched=true; b._draft?ru():rr(); if(i<0){ const f=document.querySelector(`[data-f="extras.${b.extras.length-1}.betrag"]`); if(f) f.focus({preventScroll:true}); } break; }
+    case "gmSave": gmSave(); break;
     case "postZu": postSetBid(t.dataset.id,t.dataset.b).catch(()=>toast("Speichern nicht möglich")); S.ui.selB=t.dataset.b; S.ui.tab="buchungen"; S.ui.subB="uebersicht"; ru(); window.scrollTo(0,0); toast("Nachricht zugeordnet"); break;
     case "postAngebot": angebotAusPost(t.dataset.id); ru(); window.scrollTo(0,0); zuDetail(); break;
     case "navMehr": S.ui.navAuf=!S.ui.navAuf; renderTabs(); break;

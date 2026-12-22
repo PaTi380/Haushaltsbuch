@@ -430,6 +430,9 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   const sym=s=>s.replace(/\{(MODE|PWR|SUN|B1|B2)\}/g,(m,k)=>SYM[k]);
   const hd=(i,k)=>`<div class="mhd">${I[i]}<h3>${PX(k)}</h3></div>`;
   const tel=(n,l,cls="")=>`<div class="tel ${cls}"><span>${l}</span><a href="tel:${n.replace(/\s/g,"").replace(/^0/,"+49")}">${n}</a></div>`;
+  /* Handynummern der Gastgeber (MX.handy=[{n,t,w}], in der Verwaltung eingetragen, stehen nur in der Datenbank) */
+  const intl=n=>{ let x=String(n).replace(/[^\d+]/g,""); if(x.startsWith("00")) x=x.slice(2); else if(x.startsWith("0")) x="49"+x.slice(1); return x.replace(/\D/g,""); };
+  const handy=(Array.isArray(MX.handy)?MX.handy:[]).filter(x=>x&&x.t&&intl(x.t).length>7).map(x=>`<div class="tel host mob"><span>${x.n?esc(x.n)+" · ":""}${t("mp_mob")}</span><a href="tel:+${intl(x.t)}">${esc(x.t)}</a>${x.w?`<a class="wa" href="https://wa.me/${intl(x.t)}" target="_blank" rel="noopener">${t("mp_wa")}</a>`:""}</div>`).join("");
   const own=!!(MINFO&&MINFO.pin);
   const ex=own?MINFO.pin:pick(MX.pin_x).split("→").pop().trim();
   const exTxt=own?`${pd(MINFO.anreise).toLocaleDateString(LOC[L],{day:"numeric",month:"long"})} → ${MINFO.pin}`:PX("pin_x");
@@ -438,7 +441,7 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   <div class="card tall">${hd("key","key_h")}<p>${PX("key_p1")}</p><p>${PX("key_p2")}</p>
     <div class="pin"><b>${PX("pin_l")}</b><span>${PX("pin_r")}</span><div class="dg" aria-hidden="true">${[...ex].map((d,i)=>(i===2?"<i>·</i>":"")+`<span>${d}</span>`).join("")}</div><span class="small">${esc(exTxt)}</span></div>
     <p class="small">${PX("key_loc")}</p><p class="small">${PX("key_s")}</p></div>
-  <div class="card">${hd("tel","call_h")}${tel(MX.host_tel,PX("host"),"host")}${tel("112",PX("e112"))}${tel("110",PX("e110"))}${tel("116 117",PX("e116"))}</div>
+  <div class="card">${hd("tel","call_h")}${tel(MX.host_tel,PX("host"),"host")}${handy}${tel("112",PX("e112"))}${tel("110",PX("e110"))}${tel("116 117",PX("e116"))}</div>
   <div class="card">${hd("wifi","wifi_h")}<p>${PX("wifi_p")}</p></div>
   <div class="card w2">${hd("out","dep_h")}<p>${PX("dep_p")}</p></div>
   <div class="card wide">${`<div class="mhd">${I.park}<h3>${t("mp_park_h")}</h3></div>`}<div class="park"><a class="parkimg" href="img/parken.jpg" target="_blank" rel="noopener"><img src="img/parken.jpg" alt="${esc(t("mp_park_alt"))}" loading="lazy"></a><p>${t("mp_park_p")}</p></div></div>
