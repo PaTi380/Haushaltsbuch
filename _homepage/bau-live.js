@@ -56,7 +56,7 @@ function seite(l) {
     }
     s = s.replace(/<[^>]*data-tp="([^"]+)"[^>]*>/g, (x, k) => x.replace(/placeholder="[^"]*"/, () => `placeholder="${attr(tr(k))}"`)).replace('<html lang="de">', `<html lang="${l}">`);
   }
-  const kopf = [`<title>${attr(TITEL[l])}</title>`, `<meta name="description" content="${attr(TEXT[l])}">`, `<link rel="canonical" href="${BASE}${PFAD[l]}">`,
+  const kopf = [`<title>${attr(TITEL[l])}</title>`, /* Google Search Console: nicht entfernen */ `<meta name="google-site-verification" content="Fk_FwkRVplG3nS2BzA2L1jNXS5NAIs_YmbOC2_eJBGA">`, `<meta name="description" content="${attr(TEXT[l])}">`, `<link rel="canonical" href="${BASE}${PFAD[l]}">`,
     ...LANGS.map(x => `<link rel="alternate" hreflang="${x}" href="${BASE}${PFAD[x]}">`), `<link rel="alternate" hreflang="x-default" href="${BASE}/">`,
     `<meta property="og:type" content="website">`, `<meta property="og:site_name" content="Vulkaneifeloase">`, `<meta property="og:title" content="${attr(TITEL[l])}">`,
     `<meta property="og:description" content="${attr(TEXT[l])}">`, `<meta property="og:url" content="${BASE}${PFAD[l]}">`, `<meta property="og:image" content="${BASE}/img/u07.jpg">`,
