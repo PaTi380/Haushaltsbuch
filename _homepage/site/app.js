@@ -7,9 +7,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const DE={}; $$("[data-t]").forEach(el=>{DE[el.dataset.t]=el.innerHTML}); $$("[data-tp]").forEach(el=>{DE[el.dataset.tp]=el.placeholder}); if(window.DE_TXT) Object.assign(DE,window.DE_TXT);   /* data-tp = übersetzter Platzhalter */
 const t=(k,v)=>{let s=(window.T_DYN[k]||[])[L]??(window.T_DYN[k]||[])[0]??k; if(v)for(const x in v)s=s.split("{"+x+"}").join(v[x]); return s};
 const pick=a=>a[L]??a[0];
+/* Browser-Übersetzer (Google Translate) sollen den Namen nicht übersetzen („Vulkanische Eifel-Oase“, Tills Fund 22.12.2026) */
+const nt=h=>String(h).replace(/Vulkaneifeloase/g,'<span class="notranslate" translate="no">Vulkaneifeloase</span>');
 function applyLang(){
   document.documentElement.lang=LANGS[L];
-  $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
+  $$("[data-t]").forEach(el=>{const k=el.dataset.t; el.innerHTML = nt(L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]));});
   $$("[data-tp]").forEach(el=>{const k=el.dataset.tp; el.placeholder = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
   $("#lang").value=LANGS[L]; if(typeof navFit==="function") navFit(); renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
@@ -20,7 +22,10 @@ if(vonPfad>0) L=vonPfad;
 else try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2), i=LANGS.indexOf(n); if(i>0){ if(PFADE&&location.hash.length<2) HINW=i; else L=i; } else if(PFADE&&i<0&&location.hash.length<2) HINW=1; }}catch(e){}
 if(HINW>0){ const p=document.createElement("div"); p.className="lhint"; p.lang=LANGS[HINW]; p.innerHTML=`<a href="${PFADE[LANGS[HINW]]}">${["","View this page in English","Voir cette page en français","Deze pagina in het Nederlands bekijken"][HINW]} →</a>`; document.body.prepend(p); }
 function langUrl(){ if(!PFADE) return; document.title=window.VEO_TITEL[LANGS[L]]; try{ history.replaceState(null,"",PFADE[LANGS[L]]+location.search+location.hash); }catch(x){} const h=$(".lhint"); if(h) h.remove(); }
-$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} langUrl(); applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG); if(GBL) gbDraw();});
+$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){}
+  /* Läuft gerade ein Browser-Übersetzer (Chrome setzt translated-…), die Seite in der gewählten Sprache neu laden – sonst übersetzt er den neuen Text weiter */
+  if(PFADE && /\btranslated-/.test(document.documentElement.className)){ location.assign(PFADE[LANGS[L]]+location.hash); return; }
+  langUrl(); applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG); if(GBL) gbDraw();});
 
 /* ---------- Ansichten: jede Seite zeigt nur ihren Bereich, damit nichts vom Scrollen abhängt ---------- */
 const VIEWS={wohnung:["wohnung","grundriss"],sauna:["sauna"],buchen:["buchen"],umgebung:["umgebung"],hausregeln:["hausregeln"],anreise:["anreise"],gaestebuch:["gaestebuch","gaestemappe"],gaestemappe:["gaestemappe"],faq:["faq"],kontakt:["kontakt"]};
@@ -384,7 +389,7 @@ document.addEventListener("click",e=>{ const d=e.target.closest("[data-mbde]"); 
   if(e.target.closest("[data-mbprint]")){ e.preventDefault(); try{window.print()}catch(x){} } });
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); if(!o) return; e.preventDefault(); const k=o.dataset.open;
   if(k==="mb") mbDraw();
-  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf<br>Deutschland</p><p>${t("tel")}: <a href="tel:+4965969005132">06596 9005132</a><br>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p>`;
+  if(k==="imp") $("#mbody").innerHTML=`<h3>${t("imp")}</h3><p><b>${t("imp_an")}</b><br>Ferienwohnung <span class="notranslate" translate="no">Vulkaneifeloase<br>Patrick Morbach und Till Größges<br>Dauner Straße 23<br>54552 Üdersdorf</span><br>Deutschland</p><p>${t("tel")}: <a href="tel:+4965969005132">06596 9005132</a><br>E-Mail: <a href="mailto:info@fewo-vulkaneifeloase.de">info@fewo-vulkaneifeloase.de</a></p><p class="small">${t("imp_ust")}</p><p class="small">${t("imp_vs")}</p>`;
   if(k==="rules") $("#mbody").innerHTML=`<h3>${pick(["Hausregeln","House rules","Règlement intérieur","Huisregels"])}</h3>${window.T_DYN.rules.map(r=>`<p><b>${pick(r[0])}</b><br><span class="small">${pick(r[1])}</span></p>`).join("")}`;
   if(k==="ds") legalDraw("ds");
   openModal();});
@@ -443,7 +448,7 @@ function renderMappe(){const c=$("#mcontent"); if(c.hidden) return; const D0=win
   const ex=own?MINFO.pin:pick(MX.pin_x).split("→").pop().trim();
   const exTxt=own?`${pd(MINFO.anreise).toLocaleDateString(LOC[L],{day:"numeric",month:"long"})} → ${MINFO.pin}`:PX("pin_x");
   const food=MX.food.map(([cat,list])=>`<div class="fg${list.length>1?" full":""}"><h4>${pick(MX.cat[cat])}</h4><div>`+list.map(([n,k,adr,ph])=>`<div class="fi"><b>${esc(n)}</b>${k?` <span class="k">· ${pick(MX.kind[k])}</span>`:""}<br><span class="k">${esc(adr)}</span><div class="ln"><a href="tel:${ph.replace(/\s/g,"").replace(/^0/,"+49")}">${ph}</a><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(n+", "+adr)}" target="_blank" rel="noopener">${PX("map")} ↗</a></div></div>`).join("")+`</div></div>`).join("");
-  c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${t("mp_t")}</h3>${MINFO?`<p style="color:#fff;margin:-4px 0 16px">${t("m_hallo",{n:esc(MINFO.name||"")})} ${t("m_zeit",{a:fmtD(MINFO.anreise),b:fmtD(MINFO.abreise)})}</p>`:""}<div class="mgrid">
+  c.innerHTML=`<h3 style="color:#fff;margin-top:24px">${nt(t("mp_t"))}</h3>${MINFO?`<p style="color:#fff;margin:-4px 0 16px">${t("m_hallo",{n:esc(MINFO.name||"")})} ${t("m_zeit",{a:fmtD(MINFO.anreise),b:fmtD(MINFO.abreise)})}</p>`:""}<div class="mgrid">
   <div class="card tall">${hd("key","key_h")}<p>${PX("key_p1")}</p><p>${PX("key_p2")}</p>
     <div class="pin"><b>${PX("pin_l")}</b><span>${PX("pin_r")}</span><div class="dg" aria-hidden="true">${[...ex].map((d,i)=>(i===2?"<i>·</i>":"")+`<span>${d}</span>`).join("")}</div><span class="small">${esc(exTxt)}</span></div>
     <p class="small">${PX("key_loc")}</p><p class="small">${PX("key_s")}</p></div>
