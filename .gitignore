@@ -9,3 +9,6 @@ _homepage/site/mappe.js
 
 # Abhängigkeiten der Server-Funktion (werden beim Hochladen installiert)
 _homepage/functions/node_modules/
+
+# Öffentliche Homepage, wird beim Hochladen aus _homepage/site gebaut
+_homepage/live/

@@ -15,7 +15,7 @@
   "hosting": [
     {
       "target": "live",
-      "public": "public",
+      "public": "live",
       "cleanUrls": true,
       "ignore": [
         "**/.*"
@@ -24,10 +24,6 @@
         {
           "source": "**",
           "headers": [
-            {
-              "key": "X-Robots-Tag",
-              "value": "noindex, nofollow"
-            },
             {
               "key": "X-Content-Type-Options",
               "value": "nosniff"
@@ -43,6 +39,24 @@
             {
               "key": "Permissions-Policy",
               "value": "camera=(), microphone=(), geolocation=()"
+            }
+          ]
+        },
+        {
+          "source": "/fonts/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        },
+        {
+          "source": "/img/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=604800"
             }
           ]
         },
@@ -63,17 +77,27 @@
               "value": "no-cache"
             }
           ]
+        },
+        {
+          "source": "/@(en|fr|nl)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
         }
       ],
       "rewrites": [
         {
-          "source": "/api/kalender/**",
+          "source": "/api/**",
           "function": {
             "functionId": "api",
             "region": "europe-west3"
           }
         }
-      ]
+      ],
+      "trailingSlash": false
     },
     {
       "target": "test",

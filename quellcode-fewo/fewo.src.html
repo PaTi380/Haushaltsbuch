@@ -376,7 +376,7 @@ function defaultSettings(){ return {
   kostenAufenthalt:0, kostenNacht:0, saunaKwh:18, stromPreis:0.35,
   aufteilProzent:30, aufteilFix:5,
   /* Homepage fewo-vulkaneifeloase.de */
-  hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:false, hpAnteil:50,
+  hpUrl:"https://fewo-vulkaneifeloase.de", hpMail:"info@fewo-vulkaneifeloase.de", hpMappe:true, hpAnteil:50,
   /* Handy-Kalender: Google-Kalender, den der Server füllt */
   gcalId:"",
   /* Kalender-Abgleich mit Booking.com und Airbnb (iCal): geheime Export-Adresse, „dort eingetragen“-Häkchen, Export-Links der Plattformen */
@@ -518,13 +518,13 @@ const mappeFmt = c => c ? c.slice(0,4)+"-"+c.slice(4) : "";
 /* Gästebuch: Dank-Vorlage nur für Homepage-/Direktbuchungen (Booking/Airbnb bleiben unberührt, Tills Vorgabe 08.12.2026), nach der Anreise, nicht bei Anfragen/Stornos; Code beim Benutzen der Vorlage speichern */
 const gbVorlageOk = b => !b._draft && !isPlat(b) && !!b.anreise && b.anreise <= todayISO() && !OFFEN.includes(b.status) && !/^storniert/.test(b.status||"");
 function gbVorlageHint(b){ const h=[];
-  if(!b.hpTest && !S.settings.hpMappe) h.push("Die Homepage ist noch nicht live – der Link funktioniert erst danach.");
+  if(!b.hpTest && !S.settings.hpMappe) h.push("Die Gästemappe ist in den Einstellungen ausgeschaltet.");
   if(Object.values(S.gbuch||{}).some(g=>g&&g.bid===b.id)) h.push("Dieser Gast hat schon ins Gästebuch geschrieben.");
   return h.length?`<p class="hint" style="margin:6px 0 0">${h.map(esc).join(" ")}</p>`:""; }
 function gbCodeSichern(b){ if(b && !b.gbCode){ b.gbCode = b._gbNeu || mappeCodeNeu(); b._touched=true; save(); } }
 const mappeLink = b => `${b.hpTest ? "https://fewo-vulkaneifeloase-test.web.app" : String(S.settings.hpUrl||"https://fewo-vulkaneifeloase.de").replace(/\/+$/,"")}/#mappe=${b.mappeCode}`;
 function mappeBox(b){ if(!b.mappeCode || !mappeOk(b)) return "";
-  return `<div class="check info" style="margin-top:14px"><b>Gästemappe</b><span>Zugangscode <b>${mappeFmt(b.mappeCode)}</b> (gilt bis zum Tag nach der Abreise). ${S.settings.hpMappe||b.hpTest?"Steht in der Buchungsbestätigung.":"Noch nicht in der Bestätigung – erst nach dem Livegang der Homepage in den Einstellungen einschalten."} <button class="btn" style="margin-left:6px" data-act="copyMappe">Link kopieren</button></span></div>`; }
+  return `<div class="check info" style="margin-top:14px"><b>Gästemappe</b><span>Zugangscode <b>${mappeFmt(b.mappeCode)}</b> (gilt bis zum Tag nach der Abreise). ${S.settings.hpMappe||b.hpTest?"Steht in der Buchungsbestätigung.":"Steht nicht in der Bestätigung – in den Einstellungen unter „Homepage“ ausgeschaltet."} <button class="btn" style="margin-left:6px" data-act="copyMappe">Link kopieren</button></span></div>`; }
 function extOf(v){ const o = clean(v); ["core","_d","_draft","_base","_dirty","_touched","_mappeNeu","_gbNeu","_postId","_erkannt","_neu","hbNotiz","src"].forEach(k=>delete o[k]); return o; }
 function coreFromView(v, prev){
   const R=FR(), c=calc(v); const p = v.channel==="booking"?"Booking.com":v.channel==="airbnb"?"Airbnb":"Privat";
@@ -2355,7 +2355,7 @@ function viewSettings(v){ const s=S.settings;
    ${F("Adresse der Homepage","hpUrl",s.hpUrl,{wide:true})}
    ${F("Benachrichtigung bei neuen Buchungen und Kontakt an","hpMail",s.hpMail,{wide:true,hint:"Am besten info@ – das wird an euer privates Postfach weitergeleitet."})}
    ${F("Preis: gesparte Gebühren an den Gast (%)","hpAnteil",s.hpAnteil,{dec:true,hint:"0 % = Gast zahlt so viel wie bei Booking, 100 % = ihr bekommt so viel wie bei Booking."})}
-  </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen (Booking-Tarife inkl. <b>Genius-Rabatt</b>, Booking-Gebühren, Gästebeitrag, Saunapreise, Anteil oben) – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben (erst nach dem Livegang der Homepage einschalten)","hpMappe",s.hpMappe)}</div>${gmBox()}`));
+  </div><p class="hint" style="margin:8px 0 0">Die Homepage rechnet ihre Preise immer mit diesen Einstellungen (Booking-Tarife inkl. <b>Genius-Rabatt</b>, Booking-Gebühren, Gästebeitrag, Saunapreise, Anteil oben) – genau wie „Preise → Rechner“. Änderungen gelten dort nach etwa 2 Minuten.</p><div style="margin:10px 0 0">${C("Gästemappe-Code in die Buchungsbestätigung schreiben","hpMappe",s.hpMappe)}</div>${gmBox()}`));
   { const url=icalUrl(), bk=!!s.icalBk, ab=!!s.icalAb;
     const sum = !url ? `<span class="review">noch nicht eingerichtet</span>` : `Adresse ${bk&&ab?"bei Booking und Airbnb eingetragen":bk?"bei Booking eingetragen":ab?"bei Airbnb eingetragen":"<span class=\"review\">noch nirgends eingetragen</span>"}${platAn()?` · Abruf: ${esc(platText())}`:""}`;
     sec.push(Sec("eAbgleich","Kalender-Abgleich mit Booking und Airbnb", sum, `

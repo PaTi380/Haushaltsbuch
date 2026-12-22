@@ -49,10 +49,11 @@ jobs:
           npm install --no-audit --no-fund --omit=dev
           node test.js
 
-      - name: Firebase (Funktion + Hosting live = Platzhalter, test = komplette Homepage)
+      - name: Firebase (Funktion + Hosting live = öffentliche Homepage, test = Test-Website)
         working-directory: _homepage
         run: |
           test ! -e site/mappe.js || { echo "mappe.js darf nicht veröffentlicht werden"; exit 1; }
+          node bau-live.js
           npx --yes firebase-tools@latest deploy --only functions,hosting --project haushaltsbuch-b4f70 --non-interactive --force
 
       - name: Alte Bau-Abbilder der Funktion automatisch löschen (spart Speicherkosten)

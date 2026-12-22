@@ -4,7 +4,7 @@ const LANGS=["de","en","fr","nl"], LOC=["de-DE","en-GB","fr-FR","nl-NL"];
 let L=0;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const DE={}; $$("[data-t]").forEach(el=>{DE[el.dataset.t]=el.innerHTML}); $$("[data-tp]").forEach(el=>{DE[el.dataset.tp]=el.placeholder});   /* data-tp = übersetzter Platzhalter */
+const DE={}; $$("[data-t]").forEach(el=>{DE[el.dataset.t]=el.innerHTML}); $$("[data-tp]").forEach(el=>{DE[el.dataset.tp]=el.placeholder}); if(window.DE_TXT) Object.assign(DE,window.DE_TXT);   /* data-tp = übersetzter Platzhalter */
 const t=(k,v)=>{let s=(window.T_DYN[k]||[])[L]??(window.T_DYN[k]||[])[0]??k; if(v)for(const x in v)s=s.split("{"+x+"}").join(v[x]); return s};
 const pick=a=>a[L]??a[0];
 function applyLang(){
@@ -13,8 +13,14 @@ function applyLang(){
   $$("[data-tp]").forEach(el=>{const k=el.dataset.tp; el.placeholder = L===0 ? DE[k] : ((window.T_STATIC[k]||[])[L-1] ?? DE[k]);});
   $("#lang").value=LANGS[L]; if(typeof navFit==="function") navFit(); renderStatic(); zahlenTexte(); renderCal(); renderSum(); if(typeof calNote==="function") calNote(); updArt();
 }
-try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2); if(LANGS.includes(n)) L=LANGS.indexOf(n);}}catch(e){}
-$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG); if(GBL) gbDraw();});
+/* Öffentliche Homepage (bau-live.js): /en, /fr, /nl legen die Sprache fest; auf „/“ bleibt es Deutsch (so liest es auch Google), Gäste mit anderer
+   Browsersprache bekommen oben einen Link in ihrer Sprache. Links aus unseren E-Mails (#mappe, #buchen …) öffnen weiter gleich in der Browsersprache. */
+const PFADE=window.VEO_PFAD||null, vonPfad=PFADE?LANGS.indexOf((location.pathname.match(/^\/(en|fr|nl)\/?$/)||[])[1]):-1; let HINW=-1;
+if(vonPfad>0) L=vonPfad;
+else try{const s=localStorage.getItem("veo-lang"); if(s&&LANGS.includes(s)) L=LANGS.indexOf(s); else {const n=(navigator.language||"de").slice(0,2), i=LANGS.indexOf(n); if(i>0){ if(PFADE&&location.hash.length<2) HINW=i; else L=i; } else if(PFADE&&i<0&&location.hash.length<2) HINW=1; }}catch(e){}
+if(HINW>0){ const p=document.createElement("div"); p.className="lhint"; p.lang=LANGS[HINW]; p.innerHTML=`<a href="${PFADE[LANGS[HINW]]}">${["","View this page in English","Voir cette page en français","Deze pagina in het Nederlands bekijken"][HINW]} →</a>`; document.body.prepend(p); }
+function langUrl(){ if(!PFADE) return; document.title=window.VEO_TITEL[LANGS[L]]; try{ history.replaceState(null,"",PFADE[LANGS[L]]+location.search+location.hash); }catch(x){} const h=$(".lhint"); if(h) h.remove(); }
+$("#lang").addEventListener("change",e=>{L=LANGS.indexOf(e.target.value); try{localStorage.setItem("veo-lang",LANGS[L])}catch(x){} langUrl(); applyLang(); if(!$("#modal").hidden && $("#mbody .mbtx")) legalDraw(LEG); if(GBL) gbDraw();});
 
 /* ---------- Ansichten: jede Seite zeigt nur ihren Bereich, damit nichts vom Scrollen abhängt ---------- */
 const VIEWS={wohnung:["wohnung","grundriss"],sauna:["sauna"],buchen:["buchen"],umgebung:["umgebung"],hausregeln:["hausregeln"],anreise:["anreise"],gaestebuch:["gaestebuch","gaestemappe"],gaestemappe:["gaestemappe"],faq:["faq"],kontakt:["kontakt"]};
@@ -385,7 +391,7 @@ document.addEventListener("click",e=>{const o=e.target.closest("[data-open]"); i
 
 /* ---------- Gästebuch, Gästemappe, Kontakt ---------- */
 /* Gästebuch: mit Server echte Einträge (GET /api/gaestebuch, nur freigegebene) und Code aus der Dankes-Mail (POST, erst nach Freigabe sichtbar) */
-if(HAS_API) $("#gbdemo").hidden=true;
+if(HAS_API) $("#gbdemo")?.remove();
 let GBL=null;
 function gbMonat(m){ return /^\d{4}-\d{2}$/.test(m||"") ? new Date(m+"-15T12:00:00").toLocaleDateString(LOC[L],{month:"long",year:"numeric"}) : ""; }
 function gbDraw(){ const box=$("#gbentries"); if(!GBL||!GBL.length){ box.className="empty"; box.setAttribute("data-t","gb_e"); box.textContent=t("gb_e"); return; }
