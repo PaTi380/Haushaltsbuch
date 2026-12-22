@@ -576,6 +576,15 @@ async function sichernVerwaltung(req, res) {
   if (zuViel(u.uid, "sichern", 6, 60)) return send(res, 429, { ok: false, err: "limit" });
   send(res, 200, await sichern());
 }
+/* Anmeldung am Postausgang prüfen, ohne etwas zu verschicken (nach Änderungen am Mailversand) */
+async function mailTest(req, res) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ""));
+  let u = null; if (m) { try { u = await admin.auth().verifyIdToken(m[1]); } catch (_) {} }
+  if (!u || !u.email_verified || !VERWALTUNG.includes(String(u.email || "").toLowerCase())) return send(res, 401, { ok: false, err: "login" });
+  if (zuViel(u.uid, "mailtest", 6, 60)) return send(res, 429, { ok: false, err: "limit" });
+  const tp = nodemailer.createTransport({ host: "smtp.ionos.de", port: 465, secure: true, auth: { user: MAIL, pass: await smtpPass() } });
+  try { await tp.verify(); send(res, 200, { ok: true }); } catch (e) { send(res, 502, { ok: false, err: "smtp", msg: String(e.message || "").slice(0, 200) }); } finally { tp.close(); }
+}
 exports.nachtsicherung = onSchedule({
   schedule: "15 3 * * *", timeZone: "Europe/Berlin", region: "europe-west3", retryCount: 3,
   serviceAccount: `fewo-functions@${PROJECT}.iam.gserviceaccount.com`, memory: "512MiB", timeoutSeconds: 300, maxInstances: 1,
@@ -609,6 +618,7 @@ exports.api = onRequest({
       if (pfad === "/plattformen") return await plattformVerwaltung(req, res);
       if (pfad === "/post") return await postVerwaltung(req, res);
       if (pfad === "/sichern") return await sichernVerwaltung(req, res);
+      if (pfad === "/mailtest") return await mailTest(req, res);
     }
     send(res, 404, { ok: false, err: "weg" });
   } catch (e) {
